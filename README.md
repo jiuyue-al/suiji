@@ -70,12 +70,14 @@
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10/11 x64 | `suiji-1.5.0-windows-setup.exe` | NSIS 安装版 |
-| Windows 10/11 x64 | `suiji-1.5.0-windows-portable.exe` | 便携版，双击即用 |
-| macOS（Apple 芯片 M1–M4） | `suiji-1.5.0-macos-arm64.dmg` | 未签名，见下方提示 |
-| macOS（Intel） | `suiji-1.5.0-macos-x64.dmg` | 未签名，见下方提示 |
+| Windows 10/11 x64 | `suiji-<版本>-windows-setup.exe` | NSIS 安装版 |
+| Windows 10/11 x64 | `suiji-<版本>-windows-portable.exe` | 便携版，双击即用 |
+| macOS（Apple 芯片 M1–M4） | `suiji-<版本>-macos-arm64.dmg` | 未签名，见下方提示 |
+| macOS（Intel） | `suiji-<版本>-macos-x64.dmg` | 未签名，见下方提示 |
 | Android 8.0+ | `app-debug.apk` | debug 签名，可直装，不可上架 |
 | iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
+
+> 具体版本号以 Releases 页面上的实际文件名为准（当前源码版本见 `package.json`）。
 
 > **macOS 首次打开**：右键 App →「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/随记.app`
 > **iOS 安装**：未签名 ipa 不能直装；用 Sideloadly 搭配免费 Apple ID（7 天有效），或自备开发者证书签名。
