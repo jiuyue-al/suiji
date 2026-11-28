@@ -151,7 +151,8 @@ capacitor.config.ts  移动端壳配置
 
 ## 📝 更新记录
 
-见 **[docs/开发日志.md](docs/开发日志.md)** —— 记录真实改动、踩坑与未完成项。
+- **[CHANGELOG.md](CHANGELOG.md)** —— 每个版本的新增 / 改进 / 修复
+- **[docs/开发日志.md](docs/开发日志.md)** —— 记录真实改动、踩坑与未完成项
 
 ---
 
