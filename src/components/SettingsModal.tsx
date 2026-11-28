@@ -1,0 +1,1593 @@
+import React, { useEffect, useState } from 'react';
+import {
+  X,
+  Palette,
+  Type,
+  Network,
+  Database,
+  RotateCcw,
+  Download,
+  MonitorDown,
+  Sun,
+  Moon,
+  Sparkles,
+  FolderOpen,
+  FolderInput,
+  Package,
+  Upload,
+  Compass,
+  Keyboard,
+} from 'lucide-react';
+import { useWorkspaceStore } from '../store/useWorkspaceStore';
+import { AIProviderManager } from './AIProviderManager';
+import {
+  EditorFontFamily,
+  EditorWidthMode,
+  MindMapEdgeStyle,
+  MindMapLayout,
+  MindMapTheme,
+} from '../types';
+import { UI_SURFACE_THEMES, UI_THEME_PALETTES } from '../utils/colors';
+import {
+  DEFAULT_SHORTCUTS,
+  SHORTCUT_DEFINITIONS,
+  ShortcutActionId,
+  eventToShortcut,
+  formatShortcutLabel,
+  getEffectiveShortcut,
+  toElectronAccelerator,
+} from '../utils/shortcuts';
+
+type TabKey = 'appearance' | 'editor' | 'mindmap' | 'shortcuts' | 'ai' | 'data';
+
+export const SettingsModal: React.FC = () => {
+  const {
+    settingsOpen,
+    setSettingsOpen,
+    settings,
+    updateSettings,
+    resetSettings,
+    hydrate,
+    theme,
+    setTheme,
+    mindMapLayout,
+    setMindMapLayout,
+    mindMapTheme,
+    setMindMapTheme,
+    dataFilePath,
+    folders,
+    documents,
+  } = useWorkspaceStore();
+
+  const [tab, setTab] = useState<TabKey>('editor');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
+
+  const flash = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(null), 2400);
+  };
+
+  const applyShortcutChange = (id: ShortcutActionId, nextCombo: string) => {
+    const nextMap = { ...(settings.shortcuts ?? {}), [id]: nextCombo };
+    updateSettings({ shortcuts: nextMap });
+    if (id === 'quickNote' || id === 'toggleMainWindow') {
+      const qn = getEffectiveShortcut(nextMap, 'quickNote');
+      const tm = getEffectiveShortcut(nextMap, 'toggleMainWindow');
+      void window.electronAPI?.syncGlobalShortcuts?.({
+        quickNote: toElectronAccelerator(qn),
+        toggleMainWindow: toElectronAccelerator(tm),
+      });
+    }
+    flash(nextCombo ? `已绑定快捷键：${formatShortcutLabel(nextCombo)}` : '已清除该快捷键');
+  };
+
+  useEffect(() => {
+    if (!recordingId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setRecordingId(null);
+        return;
+      }
+      if (e.key === 'Backspace' && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        applyShortcutChange(recordingId, '');
+        setRecordingId(null);
+        return;
+      }
+      const combo = eventToShortcut(e);
+      if (!combo) return;
+
+      // Check for duplicate binding with another action
+      const conflict = SHORTCUT_DEFINITIONS.find(
+        (d) =>
+          d.id !== recordingId &&
+          getEffectiveShortcut(settings.shortcuts, d.id).toLowerCase() === combo.toLowerCase()
+      );
+      if (conflict) {
+        flash(`快捷键 ${formatShortcutLabel(combo)} 已被「${conflict.label}」占用，请换一个组合键`);
+        return;
+      }
+      applyShortcutChange(recordingId, combo);
+      setRecordingId(null);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recordingId, settings.shortcuts]);
+
+  if (!settingsOpen) return null;
+
+  const handleBackupAll = async () => {
+    const content = JSON.stringify({ folders, documents, settings, exportedAt: new Date().toISOString() }, null, 2);
+    if (window.electronAPI) {
+      const res = await window.electronAPI.exportFile({
+        defaultName: `suiji-backup-${new Date().toISOString().slice(0, 10)}.json`,
+        filters: [{ name: '全量工作区备份 JSON', extensions: ['json'] }],
+        content,
+      });
+      if (res.ok) flash('工作区全量备份已导出');
+    }
+  };
+
+  const handleShortcut = async () => {
+    if (!window.electronAPI?.createDesktopShortcut) return;
+    const res = await window.electronAPI.createDesktopShortcut();
+    flash(res.ok ? '已更新桌面白色图标快捷方式' : '创建失败');
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+      onClick={() => setSettingsOpen(false)}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl h-[540px] flex rounded-2xl border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] shadow-2xl overflow-hidden"
+      >
+        {/* Left Navigation */}
+        <div className="w-44 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-3 flex flex-col">
+          <div className="px-2.5 py-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+            偏好设置
+          </div>
+          <nav className="space-y-1 text-xs mt-1">
+            {(
+              [
+                { id: 'editor', label: '编辑器与排版', icon: Type },
+                { id: 'mindmap', label: '思维导图', icon: Network },
+                { id: 'appearance', label: '外观与主题', icon: Palette },
+                { id: 'shortcuts', label: '快捷键设置', icon: Keyboard },
+                { id: 'ai', label: 'AI 模型与 API', icon: Sparkles },
+                { id: 'data', label: '数据与系统', icon: Database },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 font-medium transition ${
+                    tab === item.id
+                      ? 'bg-white dark:bg-slate-800 text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)] shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/50 border border-transparent'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <button
+            type="button"
+            onClick={() => {
+              resetSettings();
+              flash('已恢复默认设置');
+            }}
+            className="mt-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-2 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> 恢复默认
+          </button>
+        </div>
+
+        {/* Right Content */}
+        <div className="flex-1 flex flex-col min-w-0">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
+            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              {tab === 'editor' && '编辑器与排版'}
+              {tab === 'mindmap' && '思维导图偏好'}
+              {tab === 'appearance' && '外观与主题'}
+              {tab === 'shortcuts' && '快捷键与自定义绑定'}
+              {tab === 'ai' && '多渠道 AI 模型与 API 配置'}
+              {tab === 'data' && '数据存储与系统'}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(false)}
+              className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 text-xs">
+            {tab === 'editor' && (
+              <>
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">正文字号</span>
+                    <span className="tabular-nums font-semibold text-[var(--ui-accent-text)]">{settings.fontSize} px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={13}
+                    max={22}
+                    step={1}
+                    value={settings.fontSize}
+                    onChange={(e) => updateSettings({ fontSize: Number(e.target.value) })}
+                    className="w-full accent-[var(--ui-accent)] cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[11px] text-slate-400 mt-1">
+                    <span>紧凑 (13px)</span>
+                    <span>标准 (15px)</span>
+                    <span>大号 (22px)</span>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">行间距</span>
+                    <span className="tabular-nums font-semibold text-[var(--ui-accent-text)]">{settings.lineHeight.toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1.4}
+                    max={2.0}
+                    step={0.05}
+                    value={settings.lineHeight}
+                    onChange={(e) => updateSettings({ lineHeight: Number(e.target.value) })}
+                    className="w-full accent-[var(--ui-accent)] cursor-pointer"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">字体风格</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (window.electronAPI?.pickFont) {
+                          const res = await window.electronAPI.pickFont();
+                          if (res.ok && res.name && res.dataUrl) {
+                            const existing = settings.customFonts ?? [];
+                            const next = [
+                              ...existing.filter((f) => f.name !== res.name),
+                              { name: res.name, dataUrl: res.dataUrl },
+                            ];
+                            updateSettings({ customFonts: next, fontFamily: res.name });
+                            flash(`已导入并应用自定义字体：${res.name}`);
+                          }
+                        } else {
+                          const input = document.createElement('input');
+                          input.type = 'file';
+                          input.accept = '.ttf,.otf,.woff,.woff2';
+                          input.onchange = () => {
+                            const file = input.files?.[0];
+                            if (!file) return;
+                            const name = file.name.replace(/\.[^.]+$/, '');
+                            const r = new FileReader();
+                            r.onload = () => {
+                              const dataUrl = String(r.result || '');
+                              const existing = settings.customFonts ?? [];
+                              const next = [...existing.filter((f) => f.name !== name), { name, dataUrl }];
+                              updateSettings({ customFonts: next, fontFamily: name });
+                              flash(`已导入并应用自定义字体：${name}`);
+                            };
+                            r.readAsDataURL(file);
+                          };
+                          input.click();
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                    >
+                      <Upload className="size-3" /> 导入自定义字体 (.ttf/.otf/.woff2)
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {(
+                      [
+                        { id: 'sans', label: '系统默认' },
+                        { id: 'modern-sans', label: '现代无衬线' },
+                        { id: 'serif', label: '优雅衬线体' },
+                        { id: 'mono', label: '等宽代码体' },
+                      ] as { id: EditorFontFamily; label: string }[]
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => updateSettings({ fontFamily: f.id })}
+                        className={`rounded-xl border py-2 px-2.5 font-medium transition ${
+                          settings.fontFamily === f.id
+                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  {(settings.customFonts?.length ?? 0) > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {settings.customFonts!.map((cf) => {
+                        const active = settings.fontFamily === cf.name;
+                        return (
+                          <div
+                            key={cf.name}
+                            onClick={() => updateSettings({ fontFamily: cf.name })}
+                            style={{ fontFamily: `"${cf.name}", "Microsoft YaHei UI", sans-serif` }}
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs cursor-pointer transition ${
+                              active
+                                ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-medium'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className="truncate max-w-[140px]">{cf.name}</span>
+                            <button
+                              type="button"
+                              title="移除此自定义字体"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const rest = (settings.customFonts ?? []).filter((x) => x.name !== cf.name);
+                                updateSettings({
+                                  customFonts: rest,
+                                  fontFamily: settings.fontFamily === cf.name ? 'sans' : settings.fontFamily,
+                                });
+                              }}
+                              className="opacity-50 hover:opacity-100"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Font Scope & Font Weight Controls */}
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 p-3">
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                        字体应用范围
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(
+                          [
+                            { id: 'document', label: '仅文档内容' },
+                            { id: 'global', label: '全软件界面' },
+                          ] as const
+                        ).map((sc) => {
+                          const active = (settings.fontScope ?? 'document') === sc.id;
+                          return (
+                            <button
+                              key={sc.id}
+                              type="button"
+                              onClick={() => {
+                                updateSettings({ fontScope: sc.id });
+                                flash(sc.id === 'global' ? '字体已切换为全软件生效' : '字体已切换为仅文档内容生效');
+                              }}
+                              className={`rounded-lg border py-1.5 px-2 text-[11px] font-medium transition ${
+                                active
+                                  ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              {sc.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                        字体粗细（字重）
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(
+                          [
+                            { id: 'normal', label: '普通' },
+                            { id: 'medium', label: '适中' },
+                            { id: 'bold', label: '加粗' },
+                          ] as const
+                        ).map((w) => {
+                          const active = (settings.fontWeight ?? 'normal') === w.id;
+                          return (
+                            <button
+                              key={w.id}
+                              type="button"
+                              onClick={() => updateSettings({ fontWeight: w.id })}
+                              className={`rounded-lg border py-1.5 px-2 text-[11px] transition ${
+                                w.id === 'bold' ? 'font-bold' : w.id === 'medium' ? 'font-medium' : 'font-normal'
+                              } ${
+                                active
+                                  ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              {w.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                  <p className="mt-1.5 text-[10.5px] text-slate-400">
+                    提示：若导入的自定义字体缺少生僻字或符号，系统会自动使用默认中文字体补齐，不会出现乱码方框。
+                  </p>
+                </div>
+
+                <div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">页面内容宽度</div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {(
+                      [
+                        { id: 'narrow', label: '专注窄版' },
+                        { id: 'medium', label: '标准适中' },
+                        { id: 'wide', label: '宽屏视野' },
+                        { id: 'full', label: '全宽铺满' },
+                      ] as { id: EditorWidthMode; label: string }[]
+                    ).map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => updateSettings({ editorWidth: w.id })}
+                        className={`rounded-xl border py-2 px-2 font-medium transition ${
+                          settings.editorWidth === w.id
+                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {w.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-3 pt-1">
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">显示大纲层级引导竖线</span>
+                    <input
+                      type="checkbox"
+                      checked={settings.showGuideLines}
+                      onChange={(e) => updateSettings({ showGuideLines: e.target.checked })}
+                      className="w-4 h-4 accent-[var(--ui-accent)]"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">显示底部字数与节点统计</span>
+                    <input
+                      type="checkbox"
+                      checked={settings.showBottomStats}
+                      onChange={(e) => updateSettings({ showBottomStats: e.target.checked })}
+                      className="w-4 h-4 accent-[var(--ui-accent)]"
+                    />
+                  </label>
+                </div>
+              </>
+            )}
+
+            {tab === 'mindmap' && (
+              <>
+                <div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">默认导图结构</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'logic-right', label: '逻辑结构图' },
+                        { id: 'mindmap-both', label: '思维导图' },
+                        { id: 'org-down', label: '组织架构图' },
+                      ] as { id: MindMapLayout; label: string }[]
+                    ).map((l) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => setMindMapLayout(l.id)}
+                        className={`rounded-xl border py-2 px-3 font-medium transition ${
+                          mindMapLayout === l.id
+                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {l.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">连线样式</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'curve', label: '平滑贝塞尔曲线' },
+                        { id: 'polyline', label: '直角折线' },
+                        { id: 'straight', label: '极简直线' },
+                      ] as { id: MindMapEdgeStyle; label: string }[]
+                    ).map((e) => (
+                      <button
+                        key={e.id}
+                        type="button"
+                        onClick={() => updateSettings({ mindMapEdgeStyle: e.id })}
+                        className={`rounded-xl border py-2 px-3 font-medium transition ${
+                          settings.mindMapEdgeStyle === e.id
+                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {e.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">节点边框圆角</span>
+                    <span className="tabular-nums font-semibold text-[var(--ui-accent-text)]">{settings.mindMapNodeRadius} px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={4}
+                    max={22}
+                    step={1}
+                    value={settings.mindMapNodeRadius}
+                    onChange={(e) => updateSettings({ mindMapNodeRadius: Number(e.target.value) })}
+                    className="w-full accent-[var(--ui-accent)] cursor-pointer"
+                  />
+                </div>
+
+                <div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">默认配色方案</div>
+                  <div className="grid grid-cols-5 gap-2">
+                    {(
+                      [
+                        { id: 'ocean', label: '极简蓝' },
+                        { id: 'emerald', label: '鼠尾草' },
+                        { id: 'morandi', label: '莫兰迪' },
+                        { id: 'amber', label: '暖杏陶' },
+                        { id: 'slate', label: '商务暗黑' },
+                      ] as { id: MindMapTheme; label: string }[]
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setMindMapTheme(t.id)}
+                        className={`rounded-xl border py-2 text-center font-medium transition ${
+                          mindMapTheme === t.id
+                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {tab === 'appearance' && (
+              <>
+                <div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">界面明暗模式</div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setTheme('light')}
+                      className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 font-medium transition ${
+                        theme === 'light'
+                          ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <Sun className="w-4 h-4" /> 极简浅色
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTheme('dark')}
+                      className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 font-medium transition ${
+                        theme === 'dark'
+                          ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <Moon className="w-4 h-4" /> 护眼深色
+                    </button>
+                  </div>
+                </div>
+
+                {/* Unified UI Theme Palette Swatches + Custom Color Card */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">整体 UI 主题色卡</span>
+                    <span className="text-[11px] text-slate-400">支持低饱和高明度、清晰明快或自定义配色</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {UI_THEME_PALETTES.map((p) => {
+                      const active = (settings.uiPalette ?? 'morandi-slate') === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            updateSettings({ uiPalette: p.id });
+                            flash(`已切换主题色卡：${p.label}`);
+                          }}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                            active
+                              ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] shadow-xs'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="font-medium truncate">{p.label}</div>
+                            <div className="text-[10px] opacity-70 truncate">{p.tag}</div>
+                          </div>
+                          <div className="flex items-center -space-x-1 shrink-0">
+                            {p.swatches.map((hex, i) => (
+                              <span
+                                key={i}
+                                className="w-3.5 h-3.5 rounded-full border border-white dark:border-slate-900 shadow-xs"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Custom Palette Builder */}
+                  <div
+                    className={`mt-2.5 rounded-xl border p-3 transition ${
+                      settings.uiPalette === 'custom'
+                        ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)]'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">自定义主题色卡</span>
+                      <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
+                          <span>主强调色</span>
+                          <input
+                            type="color"
+                            value={settings.customUiPalette?.accent || '#637d96'}
+                            onChange={(e) =>
+                              updateSettings({
+                                uiPalette: 'custom',
+                                customUiPalette: {
+                                  ...(settings.customUiPalette || { accent: '#637d96' }),
+                                  accent: e.target.value,
+                                },
+                              })
+                            }
+                            className="w-6 h-5 rounded cursor-pointer border border-slate-300 dark:border-slate-600 bg-transparent"
+                          />
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
+                          <span>柔和辅色</span>
+                          <input
+                            type="color"
+                            value={settings.customUiPalette?.softBg || '#eef3f7'}
+                            onChange={(e) =>
+                              updateSettings({
+                                uiPalette: 'custom',
+                                customUiPalette: {
+                                  accent: settings.customUiPalette?.accent || '#637d96',
+                                  ...settings.customUiPalette,
+                                  softBg: e.target.value,
+                                },
+                              })
+                            }
+                            className="w-6 h-5 rounded cursor-pointer border border-slate-300 dark:border-slate-600 bg-transparent"
+                          />
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
+                          <span>界面底色</span>
+                          <input
+                            type="color"
+                            value={settings.customUiPalette?.surfaceBg || '#ffffff'}
+                            onChange={(e) =>
+                              updateSettings({
+                                uiPalette: 'custom',
+                                customUiPalette: {
+                                  accent: settings.customUiPalette?.accent || '#637d96',
+                                  ...settings.customUiPalette,
+                                  surfaceBg: e.target.value,
+                                },
+                              })
+                            }
+                            className="w-6 h-5 rounded cursor-pointer border border-slate-300 dark:border-slate-600 bg-transparent"
+                          />
+                        </label>
+                        {settings.uiPalette === 'custom' && (
+                          <button
+                            type="button"
+                            onClick={() => updateSettings({ uiPalette: 'morandi-slate', customUiPalette: undefined })}
+                            className="text-[11px] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline"
+                          >
+                            恢复默认
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Overall UI Shell / Surface Background Color Theme */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">整体 UI 界面底色</span>
+                    <span className="text-[11px] text-slate-400">作用于侧边栏、标签栏与页面整体背景</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {UI_SURFACE_THEMES.map((s) => {
+                      const active = (settings.uiSurface ?? 'pure-white') === s.id;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            updateSettings({ uiSurface: s.id });
+                            flash(`已切换整体界面底色：${s.label}`);
+                          }}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                            active
+                              ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] shadow-xs'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="font-medium truncate">{s.label}</div>
+                            <div className="text-[10px] opacity-70 truncate">{s.tag}</div>
+                          </div>
+                          <div className="flex items-center -space-x-1 shrink-0">
+                            <span
+                              className="w-4 h-4 rounded-full border border-slate-300/80 dark:border-slate-600 shadow-2xs"
+                              style={{ backgroundColor: s.sidebarBg }}
+                            />
+                            <span
+                              className="w-4 h-4 rounded-full border border-slate-300/80 dark:border-slate-600 shadow-2xs"
+                              style={{ backgroundColor: s.appBg }}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="font-medium text-slate-600 dark:text-slate-300">自定义整体底色</span>
+                    <div className="flex items-center gap-3">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
+                        <span>页面主底色</span>
+                        <input
+                          type="color"
+                          value={
+                            settings.customUiSurface?.appBg ||
+                            UI_SURFACE_THEMES.find((x) => x.id === settings.uiSurface)?.appBg ||
+                            (theme === 'dark' ? '#1d2028' : '#ffffff')
+                          }
+                          onChange={(e) => {
+                            const curSidebar =
+                              settings.customUiSurface?.sidebarBg ||
+                              UI_SURFACE_THEMES.find((x) => x.id === settings.uiSurface)?.sidebarBg ||
+                              (theme === 'dark' ? '#161920' : '#f5f6f8');
+                            updateSettings({
+                              uiSurface: 'custom',
+                              customUiSurface: {
+                                appBg: e.target.value,
+                                sidebarBg: curSidebar,
+                              },
+                            });
+                          }}
+                          className="w-6 h-5 rounded cursor-pointer border border-slate-300 dark:border-slate-600 bg-transparent"
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
+                        <span>侧边/顶栏色</span>
+                        <input
+                          type="color"
+                          value={
+                            settings.customUiSurface?.sidebarBg ||
+                            UI_SURFACE_THEMES.find((x) => x.id === settings.uiSurface)?.sidebarBg ||
+                            (theme === 'dark' ? '#161920' : '#f8f8f9')
+                          }
+                          onChange={(e) => {
+                            const curApp =
+                              settings.customUiSurface?.appBg ||
+                              UI_SURFACE_THEMES.find((x) => x.id === settings.uiSurface)?.appBg ||
+                              (theme === 'dark' ? '#1d2028' : '#ffffff');
+                            updateSettings({
+                              uiSurface: 'custom',
+                              customUiSurface: {
+                                appBg: curApp,
+                                sidebarBg: e.target.value,
+                              },
+                            });
+                          }}
+                          className="w-6 h-5 rounded cursor-pointer border border-slate-300 dark:border-slate-600 bg-transparent"
+                        />
+                      </label>
+                      {settings.uiSurface && settings.uiSurface !== 'pure-white' && (
+                        <button
+                          type="button"
+                          onClick={() => updateSettings({ uiSurface: 'pure-white', customUiSurface: undefined })}
+                          className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline"
+                        >
+                          重置
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">界面 UI 整体缩放大小</span>
+                    <span className="tabular-nums font-semibold text-[var(--ui-accent-text)]">
+                      {Math.round((settings.uiScale ?? 1) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.85}
+                    max={1.25}
+                    step={0.05}
+                    value={settings.uiScale ?? 1}
+                    onChange={(e) => updateSettings({ uiScale: Number(e.target.value) })}
+                    className="w-full accent-[var(--ui-accent)] cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[11px] text-slate-400 mt-1">
+                    <span>精致紧凑 (85%)</span>
+                    <span>标准 (100%)</span>
+                    <span>大屏清晰 (125%)</span>
+                  </div>
+                </div>
+
+                {/* Global Spotlight (Ctrl+Space) Customizer */}
+                {(() => {
+                  const sp = settings.spotlightStyle ?? {};
+                  const patchSp = (patch: Partial<NonNullable<typeof settings.spotlightStyle>>) =>
+                    updateSettings({ spotlightStyle: { ...sp, ...patch } });
+                  const op = sp.opacity ?? 96;
+                  const rad = sp.borderRadius ?? 22;
+                  const bw = sp.borderWidth ?? 1;
+                  const minR = sp.minRows ?? 3;
+                  const sh = sp.shadowLevel ?? 'medium';
+                  const topGlow = sp.topGlow !== false;
+                  const glassSheen = sp.glassSheen !== false;
+                  const previewBg = sp.bgColor?.trim() || (theme === 'dark' ? '#0f172a' : '#ffffff');
+                  const previewBorder =
+                    sp.borderColor?.trim() || (theme === 'dark' ? 'rgba(148,163,184,0.32)' : 'rgba(148,163,184,0.48)');
+                  const previewGlow = sp.glowColor?.trim() || 'var(--ui-accent)';
+                  const presets: Array<{
+                    label: string;
+                    style: NonNullable<typeof settings.spotlightStyle>;
+                  }> = [
+                    {
+                      label: '极简纯白',
+                      style: {
+                        opacity: 100,
+                        borderRadius: 20,
+                        borderWidth: 1,
+                        borderColor: '',
+                        topGlow: false,
+                        glassSheen: false,
+                        shadowLevel: 'soft',
+                        bgColor: '',
+                      },
+                    },
+                    {
+                      label: '柔光玻璃',
+                      style: {
+                        opacity: 88,
+                        borderRadius: 24,
+                        borderWidth: 1,
+                        borderColor: '',
+                        topGlow: true,
+                        glowColor: '',
+                        glassSheen: true,
+                        shadowLevel: 'medium',
+                        bgColor: '',
+                      },
+                    },
+                    {
+                      label: '极光高亮边',
+                      style: {
+                        opacity: 94,
+                        borderRadius: 22,
+                        borderWidth: 1.5,
+                        borderColor: '#60a5fa',
+                        topGlow: true,
+                        glowColor: '#3b82f6',
+                        glassSheen: true,
+                        shadowLevel: 'deep',
+                        bgColor: '',
+                      },
+                    },
+                    {
+                      label: '深邃曜石',
+                      style: {
+                        opacity: 92,
+                        borderRadius: 22,
+                        borderWidth: 1,
+                        borderColor: '#475569',
+                        topGlow: true,
+                        glowColor: '#818cf8',
+                        glassSheen: true,
+                        shadowLevel: 'deep',
+                        bgColor: '#0f172a',
+                      },
+                    },
+                  ];
+
+                  return (
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-slate-700 dark:text-slate-200">
+                            全局智能调板（Ctrl+Space）自定义外观
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            自由捏出喜欢的质感：透明度、柔光玻璃、圆角、描边、顶部高亮流光边与默认行数
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateSettings({ spotlightStyle: undefined });
+                            flash('已恢复智能调板默认外观');
+                          }}
+                          className="text-[11px] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline shrink-0"
+                        >
+                          重置调板
+                        </button>
+                      </div>
+
+                      {/* Live Mini Preview */}
+                      <div className="rounded-xl bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:12px_12px] p-4 flex justify-center">
+                        <div
+                          style={{
+                            borderRadius: `${rad}px`,
+                            borderWidth: `${bw}px`,
+                            borderStyle: 'solid',
+                            borderColor: previewBorder,
+                            backgroundColor: previewBg,
+                            opacity: op / 100,
+                            boxShadow:
+                              sh === 'none'
+                                ? 'none'
+                                : sh === 'soft'
+                                ? '0 4px 10px rgba(15,23,42,0.10)'
+                                : sh === 'deep'
+                                ? '0 12px 24px rgba(15,23,42,0.24)'
+                                : '0 8px 16px rgba(15,23,42,0.14)',
+                          }}
+                          className="relative w-full max-w-[360px] px-3.5 py-2.5 overflow-hidden transition-all"
+                        >
+                          {topGlow && (
+                            <div
+                              style={{
+                                background: `linear-gradient(90deg, transparent, ${previewGlow}, transparent)`,
+                                opacity: 0.7,
+                              }}
+                              className="pointer-events-none absolute inset-x-3 top-0 h-[1.5px]"
+                            />
+                          )}
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
+                            🍀 输入想法、修改大纲，或让 AI 操控随记…
+                          </div>
+                          <div className="flex items-center justify-between text-[10px]">
+                            <span className="rounded-md bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] px-2 py-0.5 font-medium">
+                              智能操控
+                            </span>
+                            <span className="text-slate-400">
+                              {op}% · R{rad} · {minR}行
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 4 Quick Presets */}
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {presets.map((p) => (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => {
+                              updateSettings({ spotlightStyle: { ...sp, ...p.style } });
+                              flash(`已应用调板预设：${p.label}`);
+                            }}
+                            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)] transition"
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Sliders */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
+                        <label className="space-y-1">
+                          <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                            <span>面板透明度</span>
+                            <span className="tabular-nums font-medium">{op}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={65}
+                            max={100}
+                            step={1}
+                            value={op}
+                            onChange={(e) => patchSp({ opacity: Number(e.target.value) })}
+                            className="w-full accent-[var(--ui-accent)] cursor-pointer"
+                          />
+                        </label>
+
+                        <label className="space-y-1">
+                          <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                            <span>卡片圆角</span>
+                            <span className="tabular-nums font-medium">{rad}px</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={12}
+                            max={30}
+                            step={1}
+                            value={rad}
+                            onChange={(e) => patchSp({ borderRadius: Number(e.target.value) })}
+                            className="w-full accent-[var(--ui-accent)] cursor-pointer"
+                          />
+                        </label>
+
+                        <label className="space-y-1">
+                          <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                            <span>外描边粗细</span>
+                            <span className="tabular-nums font-medium">{bw}px</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={2.5}
+                            step={0.5}
+                            value={bw}
+                            onChange={(e) => patchSp({ borderWidth: Number(e.target.value) })}
+                            className="w-full accent-[var(--ui-accent)] cursor-pointer"
+                          />
+                        </label>
+
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                            <span>默认输入行数</span>
+                            <span className="tabular-nums font-medium">{minR} 行</span>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1">
+                            {[2, 3, 4, 5].map((r) => (
+                              <button
+                                key={r}
+                                type="button"
+                                onClick={() => patchSp({ minRows: r })}
+                                className={`rounded-md border py-0.5 text-[11px] transition ${
+                                  minR === r
+                                    ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-semibold'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500'
+                                }`}
+                              >
+                                {r}行
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Shadow + Toggles */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                        <div className="flex items-center gap-1">
+                          <span className="text-slate-500 mr-1">阴影：</span>
+                          {(
+                            [
+                              { id: 'none', label: '无' },
+                              { id: 'soft', label: '轻柔' },
+                              { id: 'medium', label: '标准' },
+                              { id: 'deep', label: '立体' },
+                            ] as const
+                          ).map((lv) => (
+                            <button
+                              key={lv.id}
+                              type="button"
+                              onClick={() => patchSp({ shadowLevel: lv.id })}
+                              className={`rounded-md border px-2 py-0.5 transition ${
+                                sh === lv.id
+                                  ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-medium'
+                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500'
+                              }`}
+                            >
+                              {lv.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <label className="inline-flex items-center gap-1 cursor-pointer text-slate-600 dark:text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={topGlow}
+                              onChange={(e) => patchSp({ topGlow: e.target.checked })}
+                              className="accent-[var(--ui-accent)]"
+                            />
+                            顶部高亮边
+                          </label>
+                          <label className="inline-flex items-center gap-1 cursor-pointer text-slate-600 dark:text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={glassSheen}
+                              onChange={(e) => patchSp({ glassSheen: e.target.checked })}
+                              className="accent-[var(--ui-accent)]"
+                            />
+                            柔光玻璃质感
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Color Pickers */}
+                      <div className="flex flex-wrap items-center gap-4 pt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <span>描边色</span>
+                          <input
+                            type="color"
+                            value={sp.borderColor || '#94a3b8'}
+                            onChange={(e) => patchSp({ borderColor: e.target.value })}
+                            className="w-6 h-5 rounded border border-slate-300 dark:border-slate-600 bg-transparent cursor-pointer"
+                          />
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <span>高亮光色</span>
+                          <input
+                            type="color"
+                            value={sp.glowColor || '#3b82f6'}
+                            onChange={(e) => patchSp({ glowColor: e.target.value })}
+                            className="w-6 h-5 rounded border border-slate-300 dark:border-slate-600 bg-transparent cursor-pointer"
+                          />
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <span>调板底色</span>
+                          <input
+                            type="color"
+                            value={sp.bgColor || (theme === 'dark' ? '#0f172a' : '#ffffff')}
+                            onChange={(e) => patchSp({ bgColor: e.target.value })}
+                            className="w-6 h-5 rounded border border-slate-300 dark:border-slate-600 bg-transparent cursor-pointer"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Close Window Behavior right in Appearance & General */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-2.5">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      关闭主窗口时的行为
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      决定点击右上角关闭按钮时是最小化到系统托盘后台常驻、每次询问，还是直接退出软件。
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'tray', label: '最小化到托盘' },
+                        { id: 'ask', label: '每次询问' },
+                        { id: 'quit', label: '直接退出应用' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          updateSettings({ closeBehavior: opt.id });
+                          flash(`已设置关闭窗口行为：${opt.label}`);
+                        }}
+                        className={`rounded-xl border py-2 px-2 text-center font-medium transition ${
+                          (settings.closeBehavior ?? 'ask') === opt.id
+                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {tab === 'shortcuts' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    点击任意快捷键胶囊后直接按下目标组合键即可自定义；按 Backspace 可清除，按 Esc 取消录制。
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateSettings({ shortcuts: { ...DEFAULT_SHORTCUTS } });
+                      void window.electronAPI?.syncGlobalShortcuts?.({
+                        quickNote: toElectronAccelerator(DEFAULT_SHORTCUTS.quickNote),
+                        toggleMainWindow: toElectronAccelerator(DEFAULT_SHORTCUTS.toggleMainWindow),
+                      });
+                      flash('已恢复全部默认快捷键');
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <RotateCcw className="size-3" /> 恢复默认
+                  </button>
+                </div>
+
+                {(['global', 'app'] as const).map((scope) => {
+                  const items = SHORTCUT_DEFINITIONS.filter((d) => d.scope === scope);
+                  return (
+                    <div
+                      key={scope}
+                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 overflow-hidden"
+                    >
+                      <div className="px-3.5 py-2 border-b border-slate-200/70 dark:border-slate-700/70 bg-slate-100/70 dark:bg-slate-800/80 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        {scope === 'global'
+                          ? '全局快捷键（在任何软件界面或托盘后台下均可触发）'
+                          : '应用内快捷键（在随记窗口内生效）'}
+                      </div>
+                      <div className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
+                        {items.map((item) => {
+                          const current = getEffectiveShortcut(settings.shortcuts, item.id);
+                          const isRecording = recordingId === item.id;
+                          return (
+                            <div
+                              key={item.id}
+                              className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white/80 dark:bg-slate-900/50"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-medium text-slate-800 dark:text-slate-100">
+                                  {item.label}
+                                </div>
+                                <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                                  {item.description}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setRecordingId(isRecording ? null : item.id)}
+                                  className={`min-w-[110px] rounded-lg border px-2.5 py-1 text-[11px] font-mono text-center transition ${
+                                    isRecording
+                                      ? 'border-[#5a7d9e] bg-[#eef3f8] dark:bg-slate-700 text-[#3e5975] dark:text-white animate-pulse'
+                                      : current
+                                      ? 'border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-slate-400'
+                                      : 'border-dashed border-slate-300 dark:border-slate-600 text-slate-400 hover:text-slate-600'
+                                  }`}
+                                >
+                                  {isRecording ? '请按键… (Esc取消)' : formatShortcutLabel(current)}
+                                </button>
+                                {current && !isRecording && (
+                                  <button
+                                    type="button"
+                                    title="清除快捷键"
+                                    onClick={() => applyShortcutChange(item.id, '')}
+                                    className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600"
+                                  >
+                                    <X className="size-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* Built-in editor & mindmap quick reference */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 p-3.5 space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    编辑与导图内置快捷操作
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                    <div className="flex justify-between"><span>创建下一层级</span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">Shift + Enter</kbd></div>
+                    <div className="flex justify-between"><span>节点内换行</span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">Alt + Enter</kbd></div>
+                    <div className="flex justify-between"><span>缩进 / 反缩进</span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">Tab / Shift+Tab</kbd></div>
+                    <div className="flex justify-between"><span>勾选待办完成</span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">Ctrl + Enter</kbd></div>
+                    <div className="flex justify-between"><span>导图平移画布</span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">中键 / 空格+拖</kbd></div>
+                    <div className="flex justify-between"><span>撤销 / 重做</span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">Ctrl+Z / Ctrl+Y</kbd></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {tab === 'ai' && (
+              <div className="space-y-3">
+                <p className="text-[11px] text-slate-400">
+                  支持添加多个 OpenAI 兼容 API（DeepSeek / OpenAI / Gemini 代理 / 硅基流动 / Ollama），点击「自动获取模型」即可拉取全部模型并随时自由切换。
+                </p>
+                <AIProviderManager />
+              </div>
+            )}
+
+            {tab === 'data' && (
+              <div className="space-y-4">
+                {/* Close Window / System Tray Behavior */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-2.5">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      关闭主窗口时的行为
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      最小化到右下角系统托盘后，点击图标可秒开窗口，右键托盘图标可快速新建文档、今日速记或彻底退出。
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'tray', label: '最小化到系统托盘' },
+                        { id: 'ask', label: '每次关闭时询问' },
+                        { id: 'quit', label: '直接退出应用' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          updateSettings({ closeBehavior: opt.id });
+                          flash(`已设置关闭窗口行为：${opt.label}`);
+                        }}
+                        className={`rounded-xl border py-2 px-2 text-center font-medium transition ${
+                          (settings.closeBehavior ?? 'ask') === opt.id
+                            ? 'border-[#5a7d9e] bg-[#eef3f8] dark:bg-slate-800 text-[#425f7a] dark:text-slate-100'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Trash Auto-Cleanup Retention Setting */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-2.5">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      回收站自动清空周期
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      默认保留 7 天（一周），超过期限的回收站文档会在启动时自动清理释放空间。
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {(
+                      [
+                        { days: 3, label: '3 天' },
+                        { days: 7, label: '7 天（默认）' },
+                        { days: 14, label: '14 天' },
+                        { days: 30, label: '30 天' },
+                        { days: 0, label: '永久保留' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.days}
+                        type="button"
+                        onClick={() => {
+                          updateSettings({ trashRetentionDays: opt.days });
+                          flash(`已设置回收站自动清理：${opt.label}`);
+                        }}
+                        className={`rounded-xl border py-1.5 px-1 text-center font-medium transition ${
+                          (settings.trashRetentionDays ?? 7) === opt.days
+                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3.5 border border-slate-200/70 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-slate-400">本地文件存放位置</span>
+                    <div className="flex items-center gap-1.5">
+                      {window.electronAPI?.openDataDir && (
+                        <button
+                          type="button"
+                          onClick={() => void window.electronAPI?.openDataDir?.()}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 px-2 py-1 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                        >
+                          <FolderOpen className="size-3" /> 打开目录
+                        </button>
+                      )}
+                      {window.electronAPI?.changeDataDir && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await window.electronAPI?.changeDataDir?.();
+                            if (res?.ok) {
+                              await hydrate();
+                              flash(`已切换数据存放位置并完成迁移：${res.dir || res.path}`);
+                            } else if (res && !res.canceled) {
+                              flash(`切换目录失败：${res.error}`);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 px-2 py-1 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                        >
+                          <FolderInput className="size-3" /> 更改位置
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="font-mono text-[11px] text-slate-700 dark:text-slate-300 break-all">
+                    {dataFilePath || '浏览器本地存储 (localStorage)'}
+                  </div>
+                </div>
+
+                {/* One-Click PC Migration */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-2.5">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      换电脑一键迁移打包
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 text-pretty">
+                      将全部文档、文件夹、设置与本地图片打包为一个迁移包 (.zip)，在新电脑打开随记即可一键无缝还原。
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {window.electronAPI?.exportMigrationPack && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          flash('正在打包全部文档与图片，请稍候...');
+                          const res = await window.electronAPI?.exportMigrationPack?.();
+                          if (res?.ok) flash(`一键换机迁移包已保存至：${res.filePath}`);
+                          else if (res && !res.canceled) flash(`打包失败：${res.error}`);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900 px-3.5 py-2 text-xs font-medium hover:opacity-90"
+                      >
+                        <Package className="size-3.5" /> 一键打包换机迁移包 (.zip)
+                      </button>
+                    )}
+                    {window.electronAPI?.importMigrationPack && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          flash('正在解包并恢复全部数据与图片...');
+                          const res = await window.electronAPI?.importMigrationPack?.();
+                          if (res?.ok) {
+                            await hydrate();
+                            flash('迁移包还原成功！所有文档与图片已无缝同步');
+                          } else if (res && !res.canceled) {
+                            flash(`导入失败：${res.error}`);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <Upload className="size-3.5" /> 导入迁移包还原
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleBackupAll}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                  >
+                    <Download className="size-3.5" /> 导出 JSON 文本备份
+                  </button>
+                  {window.electronAPI?.createDesktopShortcut && (
+                    <button
+                      type="button"
+                      onClick={handleShortcut}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                    >
+                      <MonitorDown className="size-3.5" /> 更新桌面快捷方式
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateSettings({ onboardingCompleted: false });
+                      setSettingsOpen(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                  >
+                    <Compass className="size-3.5" /> 重新运行新手偏好向导
+                  </button>
+                </div>
+
+                {/* Reset Settings & Factory UI Reset */}
+                <div className="rounded-xl border border-rose-200/80 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/20 p-3.5 space-y-2.5">
+                  <div>
+                    <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                      重置设置与界面初始化
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      将字体、配色、缩放、快捷键、悬浮位置等所有偏好恢复为出厂默认值（不会删除你的笔记文档）。
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!window.confirm('确定要重置全部偏好设置（字体、配色、缩放、快捷键等）为默认值吗？\n你的笔记文档与文件夹会完整保留。')) {
+                          return;
+                        }
+                        try {
+                          [
+                            'suiji-voice-btn-pos',
+                            'suiji-ai-drawer-width',
+                            'suiji-ai-input-height',
+                            'suiji-voice-proofread',
+                          ].forEach((k) => localStorage.removeItem(k));
+                        } catch {
+                          // ignore
+                        }
+                        resetSettings();
+                        flash('已重置全部偏好设置为出厂默认值（文档已保留）');
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
+                    >
+                      <RotateCcw className="size-3.5" /> 重置全部偏好设置
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!window.confirm('确定要重置偏好并重新进入首次初始化引导界面吗？\n你的笔记文档会保留，仅重置外观与偏好设置。')) {
+                          return;
+                        }
+                        try {
+                          [
+                            'suiji-voice-btn-pos',
+                            'suiji-ai-drawer-width',
+                            'suiji-ai-input-height',
+                            'suiji-voice-proofread',
+                            'suiji-asr-engine',
+                            'suiji-asr-mic',
+                          ].forEach((k) => localStorage.removeItem(k));
+                        } catch {
+                          // ignore
+                        }
+                        resetSettings();
+                        updateSettings({ onboardingCompleted: false });
+                        setSettingsOpen(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 text-white px-3 py-1.5 text-xs font-medium hover:bg-rose-700 transition"
+                    >
+                      <RotateCcw className="size-3.5" /> 重置并重新初始化引导
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {notice && (
+            <div className="px-6 py-2.5 bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] text-xs font-medium border-t border-[var(--ui-accent-border)]">
+              {notice}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="#FFFFFF" stroke="#E5E6EB" stroke-width="8"/>
+  <rect x="40" y="40" width="176" height="176" rx="36" fill="#F8F8F9"/>
+  <!-- Top heading node -->
+  <circle cx="84" cy="92" r="13" fill="#1F2329"/>
+  <rect x="110" y="81" width="76" height="22" rx="11" fill="#1F2329"/>
+  <!-- Guide line -->
+  <path d="M84 114 V168 C84 176 90 182 98 182 H104" stroke="#C5C9D2" stroke-width="8" stroke-linecap="round"/>
+  <!-- Child node 1 -->
+  <circle cx="112" cy="138" r="10" fill="#4E535C"/>
+  <rect x="134" y="129" width="52" height="18" rx="9" fill="#646A73"/>
+  <!-- Child node 2 -->
+  <circle cx="112" cy="180" r="10" fill="#5265FF"/>
+  <rect x="134" y="171" width="38" height="18" rx="9" fill="#8F959E"/>
+  <!-- Subtle sparkle accent -->
+  <path d="M188 52 L192 62 L202 66 L192 70 L188 80 L184 70 L174 66 L184 62 Z" fill="#5265FF"/>
+</svg>

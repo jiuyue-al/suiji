@@ -1,0 +1,393 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Light theme: Mubu-inspired clean neutral white (#ffffff page, #f8f8f9 sidebar/chrome,
+ * crisp #ebebed hairlines, neutral ink text — zero cold bluish slate tint).
+ */
+:root {
+  --app-bg: #ffffff;
+  --ui-sidebar-bg: #f8f8f9;
+  --ui-chrome-bg: #ffffff;
+  --ui-accent: #637d96;
+  --ui-accent-soft: #eef3f7;
+  --ui-accent-hover: #e2ebf3;
+  --ui-accent-border: #d4e0eb;
+  --ui-accent-text: #3f5870;
+  --color-slate-50: #f8f8f9;
+  --color-slate-100: #f2f3f5;
+  --color-slate-200: #e5e6eb;
+  --color-slate-300: #d1d4db;
+  --color-slate-400: #8f959e;
+  --color-slate-500: #646a73;
+  --color-slate-600: #4e535c;
+  --color-slate-700: #373c44;
+  --color-slate-800: #272b33;
+  --color-slate-900: #1f2329;
+  --color-slate-950: #14171c;
+}
+
+/*
+ * Refined dark theme: soft blue-charcoal layers instead of harsh near-black slate,
+ * clearer layering (sidebar < page < cards) and more readable secondary text.
+ */
+html.dark {
+  color-scheme: dark;
+  --app-bg: #1d2028;
+  --ui-accent: #7f9bb8;
+  --ui-accent-soft: rgba(99, 125, 150, 0.2);
+  --ui-accent-hover: rgba(99, 125, 150, 0.3);
+  --ui-accent-border: rgba(130, 158, 184, 0.32);
+  --ui-accent-text: #b4c9dd;
+  --color-slate-50: #f3f4f7;
+  --color-slate-100: #e7e9ee;
+  --color-slate-200: #d2d6de;
+  --color-slate-300: #b6bcc9;
+  --color-slate-400: #929aab;
+  --color-slate-500: #7d8697;
+  --color-slate-600: #4b515d;
+  --color-slate-700: #353a46;
+  --color-slate-800: #292d37;
+  --color-slate-900: #1d2028;
+  --color-slate-950: #14161c;
+  --color-neutral-800: #292d37;
+  --color-neutral-900: #1d2028;
+  --color-gray-800: #292d37;
+  --color-gray-900: #1d2028;
+}
+
+html.dark ::selection {
+  background: rgba(139, 124, 255, 0.35);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(146, 154, 171, 0.28);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(146, 154, 171, 0.5);
+}
+
+html.dark .outline-editable:empty::before {
+  color: #6b7384;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: var(--app-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+      "Helvetica Neue", sans-serif;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button {
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 150ms ease,
+      color 150ms ease,
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      opacity 150ms ease;
+  }
+
+  button:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+}
+
+/* Smooth micro-animations */
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes fadeSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideLeft {
+  0% {
+    opacity: 0.4;
+    transform: translateX(28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideRight {
+  0% {
+    opacity: 0.4;
+    transform: translateX(-28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-pop {
+  animation: popIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-fade-slide {
+  animation: fadeSlide 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-left {
+  animation: slideLeft 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-right {
+  animation: slideRight 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes slideFromRight {
+  0% {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-from-right {
+  animation: slideFromRight 180ms ease-out both;
+}
+
+.card-interactive {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    border-color 180ms ease,
+    background-color 150ms ease;
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+}
+
+.card-interactive:active {
+  transform: scale(0.98);
+}
+
+/* Knowledge-graph: marching-ants flow on focused edges */
+@keyframes graphFlow {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
+.graph-flow {
+  stroke-dasharray: 7 6;
+  animation: graphFlow 2.6s linear infinite;
+}
+
+/* Suiji Easter egg falling hand-drawn doodles */
+@keyframes suijiEggFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.8);
+  }
+  12% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--egg-drift, 24px), 105dvh, 0) rotate(260deg) scale(1.05);
+  }
+}
+
+.suiji-egg-fall {
+  animation-name: suijiEggFall;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+/* Harmonize Excalidraw right-click context menus, islands & accents with 「随记」 design language */
+.excalidraw {
+  --color-primary: #373c44 !important;
+  --color-primary-darker: #1f2329 !important;
+  --color-primary-darkest: #14171c !important;
+  --color-primary-light: #e5e6eb !important;
+  --color-primary-hover: #272b33 !important;
+  --color-surface-primary-container: #f2f3f5 !important;
+  --color-on-primary-container: #1f2329 !important;
+  --island-bg-color: #ffffff !important;
+  --popup-bg-color: #ffffff !important;
+  --default-border-color: #e5e6eb !important;
+  --shadow-island: 0 2px 10px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(229, 230, 235, 0.9) !important;
+}
+
+.excalidraw.theme--dark {
+  --color-primary: #d2d6de !important;
+  --color-primary-darker: #e7e9ee !important;
+  --color-primary-darkest: #f3f4f7 !important;
+  --color-primary-light: #353a46 !important;
+  --color-surface-primary-container: #353a46 !important;
+  --color-on-primary-container: #f3f4f7 !important;
+  --island-bg-color: #252933 !important;
+  --popup-bg-color: #252933 !important;
+  --default-border-color: #353a46 !important;
+  --shadow-island: 0 4px 16px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(53, 58, 70, 0.9) !important;
+}
+
+.excalidraw .context-menu {
+  border-radius: 14px !important;
+  padding: 6px !important;
+  border: 1px solid var(--default-border-color) !important;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif !important;
+}
+
+.excalidraw .context-menu-item {
+  border-radius: 8px !important;
+  font-size: 12px !important;
+}
+
+.excalidraw .Island {
+  border-radius: 12px !important;
+}
+
+/* Ensure Excalidraw dropdowns, popovers & modals stay cleanly above custom whiteboard floating bars */
+.excalidraw .App-toolbar-content,
+.excalidraw .Island.App-toolbar,
+.excalidraw .App-menu_top {
+  z-index: 40 !important;
+}
+
+.excalidraw .dropdown-menu,
+.excalidraw .dropdown-menu-container,
+.excalidraw .popover,
+.excalidraw .context-menu,
+.excalidraw .Modal {
+  z-index: 80 !important;
+}
+
+/* Smooth Light <-> Dark theme color crossfade (only active during 360ms switch so normal typing has 0 overhead) */
+html.theme-transitioning,
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    fill 280ms ease,
+    stroke 280ms ease,
+    box-shadow 300ms ease !important;
+}
+
+/* Mobile safe-area & touch polish (iOS Notch / Dynamic Island / Home Indicator & Android gesture bar) */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  height: 100dvh;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Custom drag region for Electron frameless titlebar */
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.6);
+}
+
+/* Outline rich text styling */
+.outline-editable:empty::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.outline-editable b,
+.outline-editable strong {
+  font-weight: 700;
+}
+
+.outline-editable code {
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 0.88em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.outline-editable mark {
+  background-color: #fef08a;
+  color: #1e293b;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
+.dark .outline-editable mark {
+  background-color: rgba(250, 204, 21, 0.3);
+  color: #fef9c3;
+}
+
+.outline-editable a {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dark .outline-editable a {
+  color: #60a5fa;
+}

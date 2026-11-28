@@ -1,0 +1,3085 @@
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  shell,
+  desktopCapturer,
+  session,
+  clipboard,
+  nativeImage,
+  Tray,
+  Menu,
+  globalShortcut,
+  screen,
+  nativeTheme,
+} from 'electron';
+import * as fs from 'node:fs/promises';
+import * as fsSync from 'node:fs';
+import * as path from 'node:path';
+import * as os from 'node:os';
+import * as zlib from 'node:zlib';
+import { execFile, spawn, ChildProcess } from 'node:child_process';
+import { promisify } from 'node:util';
+import { convertLrcText, decodeLrcBuffer, unlockEncryptedAudio } from './musicUnlock';
+
+const execFileAsync = promisify(execFile);
+
+let mainWindow: BrowserWindow | null = null;
+let quickNoteWindow: BrowserWindow | null = null;
+let spotlightWindow: BrowserWindow | null = null;
+let layerNavWindow: BrowserWindow | null = null;
+let spotlightDialogDepth = 0;
+let spotlightHideTimer: NodeJS.Timeout | null = null;
+let quickNotePinned = true;
+let tray: Tray | null = null;
+let isQuitting = false;
+let shownTrayHint = false;
+let mainAlwaysOnTop = false;
+let activeGlobalShortcuts: { quickNote: string; toggleMainWindow: string } = {
+  quickNote: 'CommandOrControl+`',
+  toggleMainWindow: 'CommandOrControl+Shift+M',
+};
+
+app.setName('随记');
+
+// Windows 11 22H2+ (build ≥ 22621)：使用系统 Acrylic 模糊背板，窗口拉大时尚未重绘的新区域
+// 显示为与主题一致的模糊白/暗色（而不是黑边或残影拖尾）。旧系统回退到关闭 DirectComposition。
+const WIN_BUILD = process.platform === 'win32' ? Number(os.release().split('.')[2] || 0) : 0;
+const USE_ACRYLIC_BACKDROP = process.platform === 'win32' && WIN_BUILD >= 22621;
+if (process.platform === 'win32' && !USE_ACRYLIC_BACKDROP) {
+  app.commandLine.appendSwitch('disable-direct-composition');
+}
+
+// Ensure single instance: launching again restores the window cleanly from system tray!
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    showAndFocusMainWindow();
+  });
+}
+
+function showAndFocusMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  mainWindow.setSkipTaskbar(false);
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.moveTop();
+  mainWindow.focus();
+}
+
+function isPortableRun(): boolean {
+  return Boolean(process.env.PORTABLE_EXECUTABLE_DIR);
+}
+
+function getConfigPath(): string {
+  return path.join(app.getPath('userData'), 'suiji-config.json');
+}
+
+function getDataDir(): string {
+  // Single-file portable exe stores data right beside the exe in ./SuijiData (100% isolated clean workspace!)
+  if (process.env.PORTABLE_EXECUTABLE_DIR) {
+    return path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'SuijiData');
+  }
+  try {
+    const raw = fsSync.readFileSync(getConfigPath(), 'utf-8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.customDataDir === 'string' && parsed.customDataDir.trim()) {
+      return parsed.customDataDir.trim();
+    }
+  } catch {
+    // default userData
+  }
+  return app.getPath('userData');
+}
+
+function getDataFilePath(): string {
+  return path.join(getDataDir(), 'suiji-workspace.json');
+}
+
+function getLegacyPaths(): string[] {
+  // Portable run starts completely clean with user manuals only (never imports developer's personal AppData!)
+  if (isPortableRun()) return [];
+  const roaming = app.getPath('appData');
+  return [
+    path.join(app.getPath('userData'), 'mubu-next-workspace.json'),
+    path.join(roaming, 'mubu-next', 'mubu-next-workspace.json'),
+  ];
+}
+
+// Configure webRequest headers so NetEase Cloud Music, QQ Music & Bilibili embedded players work reliably
+function configureMediaSession(): void {
+  const ses = session.defaultSession;
+  ses.webRequest.onBeforeSendHeaders(
+    {
+      urls: [
+        '*://*.music.163.com/*',
+        '*://music.163.com/*',
+        '*://*.music.126.net/*',
+        '*://*.126.net/*',
+        '*://*.qq.com/*',
+        '*://*.bilibili.com/*',
+        '*://*.bilivideo.com/*',
+        '*://*.hdslb.com/*',
+      ],
+    },
+    (details, callback) => {
+      const headers = { ...details.requestHeaders };
+      if (details.url.includes('163.com') || details.url.includes('126.net')) {
+        headers['Referer'] = 'https://music.163.com/';
+        headers['Origin'] = 'https://music.163.com';
+      } else if (details.url.includes('qq.com')) {
+        headers['Referer'] = 'https://y.qq.com/';
+      } else if (
+        details.url.includes('bilibili.com') ||
+        details.url.includes('bilivideo.com') ||
+        details.url.includes('hdslb.com')
+      ) {
+        headers['Referer'] = 'https://www.bilibili.com/';
+      }
+      callback({ requestHeaders: headers });
+    }
+  );
+
+  ses.webRequest.onHeadersReceived(
+    {
+      urls: [
+        '*://*.music.163.com/*',
+        '*://music.163.com/*',
+        '*://*.music.126.net/*',
+        '*://player.bilibili.com/*',
+        '*://i.y.qq.com/*',
+      ],
+    },
+    (details, callback) => {
+      const headers = { ...(details.responseHeaders || {}) };
+      for (const k of Object.keys(headers)) {
+        const lk = k.toLowerCase();
+        if (lk === 'x-frame-options' || lk === 'content-security-policy') {
+          delete headers[k];
+        }
+      }
+      callback({ responseHeaders: headers });
+    }
+  );
+}
+
+function readConfig(): {
+  customDataDir?: string;
+  lastTheme?: 'light' | 'dark';
+  closeBehavior?: 'ask' | 'tray' | 'quit';
+  globalShortcuts?: { quickNote?: string; toggleMainWindow?: string };
+} {
+  try {
+    const raw = fsSync.readFileSync(getConfigPath(), 'utf-8');
+    return JSON.parse(raw) || {};
+  } catch {
+    return {};
+  }
+}
+
+function writeConfigPatch(patch: Record<string, unknown>): void {
+  try {
+    const cur = readConfig();
+    fsSync.mkdirSync(path.dirname(getConfigPath()), { recursive: true });
+    fsSync.writeFileSync(getConfigPath(), JSON.stringify({ ...cur, ...patch }, null, 2), 'utf-8');
+  } catch {
+    // ignore
+  }
+}
+
+function createWindow(): void {
+  const initialDark = readConfig().lastTheme === 'dark';
+  // 让系统模糊背板跟随应用主题（浅色=模糊白，深色=模糊暗）
+  nativeTheme.themeSource = initialDark ? 'dark' : 'light';
+  mainWindow = new BrowserWindow({
+    width: 1400,
+    height: 880,
+    minWidth: 720,
+    minHeight: 500,
+    title: '随记 — 大纲笔记、思维导图与美学画板',
+    icon: path.join(__dirname, '../assets/icon.png'),
+    backgroundColor: initialDark ? '#1d2028' : '#ffffff',
+    ...(USE_ACRYLIC_BACKDROP ? { backgroundMaterial: 'acrylic' as const } : {}),
+    transparent: false,
+    // Pure frameless + thickFrame on Windows; native traffic lights (hiddenInset) on macOS!
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 14 } }
+      : { frame: false }),
+    ...(process.platform === 'win32' ? { thickFrame: true } : {}),
+    autoHideMenuBar: true,
+    hasShadow: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      webviewTag: false,
+      webSecurity: false,
+    },
+  });
+
+  let shownOnce = false;
+  const ensureWindowVisible = () => {
+    if (shownOnce || !mainWindow || mainWindow.isDestroyed()) return;
+    shownOnce = true;
+    mainWindow.show();
+    mainWindow.moveTop();
+    mainWindow.focus();
+  };
+
+  mainWindow.once('ready-to-show', ensureWindowVisible);
+  mainWindow.webContents.once('did-finish-load', ensureWindowVisible);
+  mainWindow.webContents.on('did-fail-load', ensureWindowVisible);
+  setTimeout(ensureWindowVisible, 1200);
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    mainWindow.loadURL(devUrl);
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  }
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  mainWindow.on('maximize', () => {
+    mainWindow?.webContents.send('window:maximized-changed', true);
+  });
+  mainWindow.on('unmaximize', () => {
+    mainWindow?.webContents.send('window:maximized-changed', false);
+  });
+
+  mainWindow.on('close', (e) => {
+    if (isQuitting) return;
+    const behavior = readConfig().closeBehavior ?? 'ask';
+    if (behavior === 'quit') {
+      isQuitting = true;
+      return;
+    }
+    e.preventDefault();
+    if (behavior === 'tray') {
+      mainWindow?.hide();
+      if (!shownTrayHint && tray && process.platform === 'win32') {
+        shownTrayHint = true;
+        tray.displayBalloon({
+          title: '随记已在后台运行',
+          content: '点击或右键右下角托盘图标可快速打开窗口、新建文档或彻底退出。',
+        });
+      }
+      return;
+    }
+    // behavior === 'ask': bring window forward and ask user in clean modal
+    if (mainWindow?.isMinimized()) mainWindow.restore();
+    mainWindow?.show();
+    mainWindow?.webContents.send('window:close-requested');
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function sendTrayAction(action: string): void {
+  showAndFocusMainWindow();
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('tray:action', action);
+    }
+  }, 60);
+}
+
+function setMainWindowAlwaysOnTop(on: boolean): boolean {
+  mainAlwaysOnTop = Boolean(on);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setAlwaysOnTop(mainAlwaysOnTop, 'floating');
+    mainWindow.webContents.send('window:always-on-top-changed', mainAlwaysOnTop);
+  }
+  refreshTrayMenu();
+  return mainAlwaysOnTop;
+}
+
+function createQuickNoteWindow(): BrowserWindow {
+  if (quickNoteWindow && !quickNoteWindow.isDestroyed()) return quickNoteWindow;
+  const initialDark = readConfig().lastTheme === 'dark';
+  const cursorPt = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(cursorPt);
+  const wa = display.workArea;
+  const w = 440;
+  const h = 380;
+  const x = Math.round(wa.x + wa.width - w - 36);
+  const y = Math.round(wa.y + wa.height - h - 42);
+
+  quickNoteWindow = new BrowserWindow({
+    width: w,
+    height: h,
+    minWidth: 340,
+    minHeight: 280,
+    x,
+    y,
+    frame: false,
+    resizable: true,
+    alwaysOnTop: quickNotePinned,
+    skipTaskbar: true,
+    hasShadow: true,
+    show: false,
+    backgroundColor: initialDark ? '#1d2028' : '#ffffff',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      webSecurity: false,
+    },
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    quickNoteWindow.loadURL(`${devUrl}?mode=quicknote`);
+  } else {
+    quickNoteWindow.loadFile(path.join(__dirname, '../dist/index.html'), {
+      query: { mode: 'quicknote' },
+    });
+  }
+
+  quickNoteWindow.on('blur', () => {
+    if (!quickNotePinned && quickNoteWindow && !quickNoteWindow.isDestroyed() && quickNoteWindow.isVisible()) {
+      quickNoteWindow.hide();
+    }
+  });
+
+  quickNoteWindow.on('close', (e) => {
+    if (isQuitting) return;
+    e.preventDefault();
+    quickNoteWindow?.hide();
+  });
+
+  quickNoteWindow.on('closed', () => {
+    quickNoteWindow = null;
+  });
+
+  return quickNoteWindow;
+}
+
+function toggleQuickNoteWindow(): void {
+  const win = createQuickNoteWindow();
+  if (win.isVisible() && win.isFocused()) {
+    win.hide();
+    return;
+  }
+  const showIt = () => {
+    if (win.isDestroyed()) return;
+    win.setAlwaysOnTop(quickNotePinned, 'floating');
+    win.show();
+    win.focus();
+  };
+  if (win.webContents.isLoading()) {
+    win.once('ready-to-show', showIt);
+  } else {
+    showIt();
+  }
+}
+
+function createSpotlightWindow(): BrowserWindow {
+  if (spotlightWindow && !spotlightWindow.isDestroyed()) return spotlightWindow;
+  const w = 680;
+  const h = 470;
+  spotlightWindow = new BrowserWindow({
+    width: w,
+    height: h,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    thickFrame: false,
+    roundedCorners: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      webSecurity: false,
+    },
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    spotlightWindow.loadURL(`${devUrl}${devUrl.includes('?') ? '&' : '?'}mode=spotlight`);
+  } else {
+    spotlightWindow.loadFile(path.join(__dirname, '../dist/index.html'), {
+      query: { mode: 'spotlight' },
+    });
+  }
+
+  spotlightWindow.on('blur', () => {
+    if (
+      spotlightWindow &&
+      !spotlightWindow.isDestroyed() &&
+      !liveSpeechProc &&
+      spotlightDialogDepth === 0
+    ) {
+      hideSpotlightSmooth();
+    }
+  });
+
+  spotlightWindow.on('close', (e) => {
+    if (isQuitting) return;
+    e.preventDefault();
+    hideSpotlightSmooth();
+  });
+
+  spotlightWindow.on('closed', () => {
+    if (spotlightHideTimer) {
+      clearTimeout(spotlightHideTimer);
+      spotlightHideTimer = null;
+    }
+    spotlightWindow = null;
+  });
+
+  return spotlightWindow;
+}
+
+function hideSpotlightSmooth(): void {
+  if (!spotlightWindow || spotlightWindow.isDestroyed() || !spotlightWindow.isVisible()) return;
+  if (spotlightHideTimer) return;
+  try {
+    spotlightWindow.webContents.send('spotlight:closing');
+  } catch {
+    // ignore
+  }
+  spotlightHideTimer = setTimeout(() => {
+    spotlightHideTimer = null;
+    if (spotlightWindow && !spotlightWindow.isDestroyed()) {
+      spotlightWindow.hide();
+    }
+  }, 175);
+}
+
+function toggleSpotlightWindow(): void {
+  const win = createSpotlightWindow();
+  if (spotlightHideTimer) {
+    clearTimeout(spotlightHideTimer);
+    spotlightHideTimer = null;
+  }
+  if (win.isVisible() && win.isFocused()) {
+    hideSpotlightSmooth();
+    return;
+  }
+  const cursorPt = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(cursorPt);
+  const wa = display.workArea;
+  const [w, h] = win.getSize();
+  const x = Math.max(wa.x + 12, Math.min(wa.x + wa.width - w - 12, Math.round(cursorPt.x - w / 2)));
+  const y = Math.max(wa.y + 12, Math.min(wa.y + wa.height - h - 12, Math.round(cursorPt.y - 36)));
+  win.setPosition(x, y);
+
+  const showIt = () => {
+    if (win.isDestroyed()) return;
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.show();
+    win.moveTop();
+    win.focus();
+    win.webContents.send('spotlight:opened');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('spotlight:request-state');
+    }
+  };
+  if (win.webContents.isLoading()) {
+    win.once('ready-to-show', showIt);
+  } else {
+    showIt();
+  }
+}
+
+function registerGlobalShortcutsFromMap(map: { quickNote?: string; toggleMainWindow?: string }): Record<string, boolean> {
+  globalShortcut.unregisterAll();
+  const registered: Record<string, boolean> = {};
+  activeGlobalShortcuts = {
+    quickNote: map.quickNote ?? activeGlobalShortcuts.quickNote,
+    toggleMainWindow: map.toggleMainWindow ?? activeGlobalShortcuts.toggleMainWindow,
+  };
+
+  // Global Ctrl+Space floating AI Spotlight (works anywhere on the desktop!)
+  try {
+    registered.spotlight = globalShortcut.register('CommandOrControl+Space', () => {
+      toggleSpotlightWindow();
+    });
+  } catch {
+    registered.spotlight = false;
+  }
+
+  if (activeGlobalShortcuts.quickNote) {
+    try {
+      registered.quickNote = globalShortcut.register(activeGlobalShortcuts.quickNote, () => {
+        toggleQuickNoteWindow();
+      });
+    } catch {
+      registered.quickNote = false;
+    }
+  }
+  if (activeGlobalShortcuts.toggleMainWindow) {
+    try {
+      registered.toggleMainWindow = globalShortcut.register(activeGlobalShortcuts.toggleMainWindow, () => {
+        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()) {
+          mainWindow.hide();
+        } else {
+          showAndFocusMainWindow();
+        }
+      });
+    } catch {
+      registered.toggleMainWindow = false;
+    }
+  }
+  return registered;
+}
+
+function refreshTrayMenu(): void {
+  if (!tray) return;
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: '显示主窗口',
+      click: () => showAndFocusMainWindow(),
+    },
+    {
+      label: '浮动速记便利贴',
+      click: () => toggleQuickNoteWindow(),
+    },
+    {
+      label: '窗口置顶',
+      type: 'checkbox',
+      checked: mainAlwaysOnTop,
+      click: () => setMainWindowAlwaysOnTop(!mainAlwaysOnTop),
+    },
+    { type: 'separator' },
+    {
+      label: '新建文档',
+      click: () => sendTrayAction('new-doc'),
+    },
+    {
+      label: '新建文件夹',
+      click: () => sendTrayAction('new-folder'),
+    },
+    {
+      label: '今日速记（便利贴墙）',
+      click: () => sendTrayAction('quick-note'),
+    },
+    {
+      label: '项目看板与排期',
+      click: () => sendTrayAction('open-kanban'),
+    },
+    {
+      label: '立即保存工作区',
+      click: () => sendTrayAction('save-now'),
+    },
+    { type: 'separator' },
+    {
+      label: '偏好设置',
+      click: () => sendTrayAction('open-settings'),
+    },
+    {
+      label: '打开本地数据目录',
+      click: async () => {
+        const dir = getDataDir();
+        await fs.mkdir(dir, { recursive: true });
+        await shell.openPath(dir);
+      },
+    },
+    {
+      label: '关于随记',
+      click: () => {
+        showAndFocusMainWindow();
+        dialog.showMessageBox(mainWindow!, {
+          type: 'info',
+          title: '关于随记',
+          message: `随记 v${app.getVersion()}`,
+          detail: '大纲笔记、思维导图、知识图谱与美学手账画板。\n纯本地数据存储，支持全局快捷键呼出浮动速记窗与托盘常驻。',
+          buttons: ['知道了'],
+        });
+      },
+    },
+    { type: 'separator' },
+    {
+      label: '退出应用',
+      click: () => {
+        isQuitting = true;
+        tray?.destroy();
+        tray = null;
+        app.quit();
+      },
+    },
+  ]);
+  tray.setContextMenu(contextMenu);
+}
+
+function createTray(): void {
+  if (tray) return;
+  const pngPath = path.join(__dirname, '../assets/icon.png');
+  const icoPath = path.join(__dirname, '../assets/icon.ico');
+  let iconImg = fsSync.existsSync(pngPath)
+    ? nativeImage.createFromPath(pngPath)
+    : nativeImage.createFromPath(icoPath);
+  if (iconImg.isEmpty() && fsSync.existsSync(icoPath)) {
+    iconImg = nativeImage.createFromPath(icoPath);
+  }
+  if (!iconImg.isEmpty()) {
+    iconImg = iconImg.resize({ width: process.platform === 'win32' ? 32 : 18, height: process.platform === 'win32' ? 32 : 18 });
+  }
+
+  tray = new Tray(iconImg);
+  tray.setToolTip('随记 — 大纲笔记、思维导图与美学画板');
+  refreshTrayMenu();
+  tray.on('click', () => {
+    if (mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized()) {
+      mainWindow.focus();
+    } else {
+      showAndFocusMainWindow();
+    }
+  });
+  tray.on('double-click', () => showAndFocusMainWindow());
+}
+
+if (gotLock) {
+  app.whenReady().then(() => {
+    configureMediaSession();
+    createWindow();
+    try {
+      createTray();
+    } catch (err) {
+      console.error('[tray] failed to create tray:', err);
+    }
+    try {
+      createQuickNoteWindow();
+    } catch (err) {
+      console.error('[quicknote] failed to pre-create window:', err);
+    }
+    const savedGlobals = readConfig().globalShortcuts;
+    registerGlobalShortcutsFromMap({
+      quickNote: savedGlobals?.quickNote !== undefined ? savedGlobals.quickNote : 'CommandOrControl+`',
+      toggleMainWindow:
+        savedGlobals?.toggleMainWindow !== undefined ? savedGlobals.toggleMainWindow : 'CommandOrControl+Shift+M',
+    });
+    app.on('activate', () => {
+      showAndFocusMainWindow();
+    });
+  });
+}
+
+app.on('before-quit', () => {
+  isQuitting = true;
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+});
+
+app.on('window-all-closed', () => {
+  if (isQuitting && process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+// Window controls
+ipcMain.handle('window:minimize', () => mainWindow?.minimize());
+ipcMain.handle('window:toggle-maximize', () => {
+  if (!mainWindow) return false;
+  if (mainWindow.isMaximized()) {
+    mainWindow.unmaximize();
+    return false;
+  } else {
+    mainWindow.maximize();
+    return true;
+  }
+});
+ipcMain.handle('window:close', () => mainWindow?.close());
+ipcMain.handle('window:is-maximized', () => mainWindow?.isMaximized() ?? false);
+
+ipcMain.handle('window:set-close-behavior', (_event, behavior: 'ask' | 'tray' | 'quit') => {
+  if (behavior === 'ask' || behavior === 'tray' || behavior === 'quit') {
+    writeConfigPatch({ closeBehavior: behavior });
+  }
+});
+
+ipcMain.handle('window:confirm-close', (_event, action: 'tray' | 'quit', remember?: boolean) => {
+  if (remember) {
+    writeConfigPatch({ closeBehavior: action });
+  }
+  if (action === 'tray') {
+    mainWindow?.hide();
+    if (!shownTrayHint && tray && process.platform === 'win32') {
+      shownTrayHint = true;
+      tray.displayBalloon({
+        title: '随记已在后台运行',
+        content: '点击或右键右下角托盘图标可快速打开窗口、新建文档或彻底退出。',
+      });
+    }
+  } else {
+    isQuitting = true;
+    tray?.destroy();
+    tray = null;
+    app.quit();
+  }
+});
+
+ipcMain.handle('window:set-theme', (_event, isDark: boolean) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  writeConfigPatch({ lastTheme: isDark ? 'dark' : 'light' });
+  nativeTheme.themeSource = isDark ? 'dark' : 'light';
+  if (!USE_ACRYLIC_BACKDROP) mainWindow.setBackgroundColor(isDark ? '#1d2028' : '#ffffff');
+  if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
+    quickNoteWindow.setBackgroundColor(isDark ? '#1d2028' : '#ffffff');
+  }
+});
+
+ipcMain.handle('window:set-always-on-top', (_event, on: boolean) => {
+  return setMainWindowAlwaysOnTop(on);
+});
+
+ipcMain.handle('window:get-always-on-top', () => {
+  return mainAlwaysOnTop;
+});
+
+ipcMain.handle('quicknote:toggle', () => {
+  toggleQuickNoteWindow();
+});
+
+ipcMain.handle('quicknote:hide', () => {
+  if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
+    quickNoteWindow.hide();
+  }
+});
+
+ipcMain.handle('quicknote:set-pinned', (_event, on: boolean) => {
+  quickNotePinned = Boolean(on);
+  if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
+    quickNoteWindow.setAlwaysOnTop(quickNotePinned, 'floating');
+  }
+  return quickNotePinned;
+});
+
+ipcMain.handle('quicknote:commit', (_event, payload: { action: string }) => {
+  if (payload.action === 'open-main') {
+    showAndFocusMainWindow();
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('quicknote:commit', payload);
+  }
+  return { ok: true };
+});
+
+ipcMain.handle('quicknote:broadcast-notes', (_event, notes: unknown[]) => {
+  if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
+    quickNoteWindow.webContents.send('quicknote:notes-synced', notes);
+  }
+});
+
+ipcMain.handle('shortcuts:sync-global', (_event, map: { quickNote?: string; toggleMainWindow?: string }) => {
+  writeConfigPatch({ globalShortcuts: map });
+  const registered = registerGlobalShortcutsFromMap(map);
+  return { ok: true, registered };
+});
+
+// Load workspace data (with automatic legacy migration from mubu-next)
+ipcMain.handle('storage:load', async () => {
+  const filePath = getDataFilePath();
+  try {
+    const raw = await fs.readFile(filePath, 'utf-8');
+    return { ok: true, data: JSON.parse(raw), path: filePath };
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') {
+      for (const legacy of getLegacyPaths()) {
+        try {
+          const raw = await fs.readFile(legacy, 'utf-8');
+          const parsed = JSON.parse(raw);
+          await fs.mkdir(path.dirname(filePath), { recursive: true });
+          await fs.writeFile(filePath, raw, 'utf-8');
+          return { ok: true, data: parsed, path: filePath };
+        } catch {
+          // try next legacy path
+        }
+      }
+      return { ok: true, data: null, path: filePath };
+    }
+    return { ok: false, error: String(err), path: filePath };
+  }
+});
+
+// Save workspace data atomically
+ipcMain.handle('storage:save', async (_event, payload: unknown) => {
+  const filePath = getDataFilePath();
+  const tmpPath = `${filePath}.tmp`;
+  try {
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2), 'utf-8');
+    await fs.rename(tmpPath, filePath);
+    return { ok: true, path: filePath };
+  } catch (err) {
+    return { ok: false, error: String(err), path: filePath };
+  }
+});
+
+// Open current local data directory in Explorer
+ipcMain.handle('storage:open-dir', async () => {
+  const dir = getDataDir();
+  await fs.mkdir(dir, { recursive: true });
+  await shell.openPath(dir);
+  return { ok: true, dir };
+});
+
+// Change local data storage directory (migrating workspace JSON + media folder seamlessly)
+ipcMain.handle('storage:change-dir', async () => {
+  const win = mainWindow;
+  const dialogOptions: Electron.OpenDialogOptions = {
+    properties: ['openDirectory', 'createDirectory'],
+    title: '选择「随记」新的本地数据存放目录',
+  };
+  const res = win
+    ? await dialog.showOpenDialog(win, dialogOptions)
+    : await dialog.showOpenDialog(dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const newDir = res.filePaths[0];
+  const oldDir = getDataDir();
+  if (path.resolve(newDir) === path.resolve(oldDir)) {
+    return { ok: true, path: path.join(newDir, 'suiji-workspace.json') };
+  }
+  try {
+    await fs.mkdir(newDir, { recursive: true });
+    const oldWs = path.join(oldDir, 'suiji-workspace.json');
+    const newWs = path.join(newDir, 'suiji-workspace.json');
+    // Copy media directory if present
+    const oldMedia = path.join(oldDir, 'media');
+    const newMedia = path.join(newDir, 'media');
+    if (fsSync.existsSync(oldMedia)) {
+      await fs.cp(oldMedia, newMedia, { recursive: true, force: true });
+    }
+    // Rewrite media file:/// paths inside workspace JSON when copying
+    if (fsSync.existsSync(oldWs)) {
+      let raw = await fs.readFile(oldWs, 'utf-8');
+      const oldPrefix = 'file:///' + oldMedia.replace(/\\/g, '/');
+      const newPrefix = 'file:///' + newMedia.replace(/\\/g, '/');
+      raw = raw.split(oldPrefix).join(newPrefix);
+      await fs.writeFile(newWs, raw, 'utf-8');
+    }
+    if (!isPortableRun()) {
+      await fs.mkdir(path.dirname(getConfigPath()), { recursive: true });
+      await fs.writeFile(getConfigPath(), JSON.stringify({ customDataDir: newDir }, null, 2), 'utf-8');
+    }
+    return { ok: true, path: newWs, dir: newDir };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+// One-click PC Migration Archive Export (.zip containing suiji-workspace.json + entire media/ folder!)
+ipcMain.handle('storage:export-migration', async () => {
+  const win = mainWindow;
+  const defaultName = `随记-换机迁移包-${new Date().toISOString().slice(0, 10)}.zip`;
+  const dialogOptions = {
+    defaultPath: defaultName,
+    filters: [{ name: '随记一键换机迁移包 (.zip)', extensions: ['zip'] }],
+  };
+  const res = win
+    ? await dialog.showSaveDialog(win, dialogOptions)
+    : await dialog.showSaveDialog(dialogOptions);
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+  const dir = getDataDir();
+  const stageDir = path.join(app.getPath('temp'), `suiji-mig-${Date.now()}`);
+  try {
+    await fs.mkdir(stageDir, { recursive: true });
+    const wsFile = path.join(dir, 'suiji-workspace.json');
+    if (fsSync.existsSync(wsFile)) {
+      await fs.copyFile(wsFile, path.join(stageDir, 'suiji-workspace.json'));
+    }
+    const mediaDir = path.join(dir, 'media');
+    if (fsSync.existsSync(mediaDir)) {
+      await fs.cp(mediaDir, path.join(stageDir, 'media'), { recursive: true });
+    }
+    if (fsSync.existsSync(res.filePath)) await fs.unlink(res.filePath);
+    await execFileAsync(
+      'powershell',
+      [
+        '-NoProfile',
+        '-Command',
+        `Compress-Archive -Path "${stageDir}\\*" -DestinationPath "${res.filePath}" -Force`,
+      ],
+      { timeout: 180000 }
+    );
+    await fs.rm(stageDir, { recursive: true, force: true }).catch(() => {});
+    return { ok: true, filePath: res.filePath };
+  } catch (err) {
+    await fs.rm(stageDir, { recursive: true, force: true }).catch(() => {});
+    return { ok: false, error: String(err) };
+  }
+});
+
+// One-click PC Migration Archive Import (.zip -> restores workspace + media + auto-fixes file:/// media paths!)
+ipcMain.handle('storage:import-migration', async () => {
+  const win = mainWindow;
+  const dialogOptions: Electron.OpenDialogOptions = {
+    properties: ['openFile'],
+    filters: [{ name: '随记一键换机迁移包 (.zip)', extensions: ['zip'] }],
+  };
+  const res = win
+    ? await dialog.showOpenDialog(win, dialogOptions)
+    : await dialog.showOpenDialog(dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const zipPath = res.filePaths[0];
+  const dir = getDataDir();
+  const extractDir = path.join(app.getPath('temp'), `suiji-imp-${Date.now()}`);
+  try {
+    await fs.mkdir(extractDir, { recursive: true });
+    await execFileAsync(
+      'powershell',
+      [
+        '-NoProfile',
+        '-Command',
+        `Expand-Archive -Path "${zipPath}" -DestinationPath "${extractDir}" -Force`,
+      ],
+      { timeout: 180000 }
+    );
+    const extractedWs = path.join(extractDir, 'suiji-workspace.json');
+    if (!fsSync.existsSync(extractedWs)) {
+      throw new Error('压缩包中未找到 suiji-workspace.json，请确认是否为随记迁移包');
+    }
+    const targetMedia = path.join(dir, 'media');
+    await fs.mkdir(targetMedia, { recursive: true });
+    const extractedMedia = path.join(extractDir, 'media');
+    if (fsSync.existsSync(extractedMedia)) {
+      await fs.cp(extractedMedia, targetMedia, { recursive: true, force: true });
+    }
+    let raw = await fs.readFile(extractedWs, 'utf-8');
+    // Rewrite any old computer's file:///.../media/ paths to this computer's targetMedia!
+    const newPrefix = 'file:///' + targetMedia.replace(/\\/g, '/') + '/';
+    raw = raw.replace(/file:\/\/\/[^"'\s]+?\/media\//gi, newPrefix);
+    const parsed = JSON.parse(raw);
+    const targetWs = path.join(dir, 'suiji-workspace.json');
+    await fs.writeFile(targetWs, JSON.stringify(parsed, null, 2), 'utf-8');
+    await fs.rm(extractDir, { recursive: true, force: true }).catch(() => {});
+    return { ok: true, data: parsed, path: targetWs };
+  } catch (err) {
+    await fs.rm(extractDir, { recursive: true, force: true }).catch(() => {});
+    return { ok: false, error: String(err) };
+  }
+});
+
+// Helper to inline local file:/// images into base64 data URLs when sharing a folder/doc package to someone else
+async function inlineLocalImagesInNodes(nodes: Record<string, unknown>[]): Promise<void> {
+  const inlineUrl = async (u: unknown): Promise<unknown> => {
+    if (typeof u !== 'string' || !u.startsWith('file:///')) return u;
+    try {
+      const localPath = decodeURIComponent(u.replace(/^file:\/\/\//, ''));
+      const buf = await fs.readFile(localPath);
+      const ext = path.extname(localPath).toLowerCase().slice(1);
+      const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext || 'png'}`;
+      return `data:${mime};base64,${buf.toString('base64')}`;
+    } catch {
+      return u;
+    }
+  };
+  for (const n of nodes) {
+    if (n.image) n.image = await inlineUrl(n.image);
+    if (Array.isArray(n.images)) {
+      n.images = await Promise.all(n.images.map(inlineUrl));
+    }
+    if (Array.isArray(n.children)) {
+      await inlineLocalImagesInNodes(n.children as Record<string, unknown>[]);
+    }
+  }
+}
+
+// Export a folder (with subfolders & docs) or single document as a portable .suiji share package (with embedded images!)
+ipcMain.handle(
+  'share:export-package',
+  async (_event, options: { defaultName: string; payload: { kind: string; exportedAt: number; folders: unknown[]; documents: Record<string, unknown>[] } }) => {
+    const win = mainWindow;
+    const dialogOptions = {
+      defaultPath: options.defaultName.endsWith('.suiji') ? options.defaultName : `${options.defaultName}.suiji`,
+      filters: [{ name: '随记分享包 (.suiji)', extensions: ['suiji'] }],
+    };
+    const res = win
+      ? await dialog.showSaveDialog(win, dialogOptions)
+      : await dialog.showSaveDialog(dialogOptions);
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    try {
+      const cloned = JSON.parse(JSON.stringify(options.payload));
+      if (Array.isArray(cloned.documents)) {
+        for (const d of cloned.documents) {
+          if (Array.isArray(d.nodes)) {
+            await inlineLocalImagesInNodes(d.nodes);
+          }
+        }
+      }
+      await fs.writeFile(res.filePath, JSON.stringify(cloned, null, 2), 'utf-8');
+      return { ok: true, filePath: res.filePath };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+);
+
+// Export file (text or base64 binary)
+ipcMain.handle(
+  'file:export',
+  async (
+    _event,
+    options: {
+      defaultName: string;
+      filters: { name: string; extensions: string[] }[];
+      content: string;
+      isBase64?: boolean;
+    }
+  ) => {
+    const win = mainWindow;
+    const dialogOptions = { defaultPath: options.defaultName, filters: options.filters };
+    const res = win
+      ? await dialog.showSaveDialog(win, dialogOptions)
+      : await dialog.showSaveDialog(dialogOptions);
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    try {
+      if (options.isBase64) {
+        const base64Data = options.content.replace(/^data:[^;]+;base64,/, '');
+        await fs.writeFile(res.filePath, Buffer.from(base64Data, 'base64'));
+      } else {
+        await fs.writeFile(res.filePath, options.content, 'utf-8');
+      }
+      return { ok: true, filePath: res.filePath };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+);
+
+// Helper: render HTML in an offscreen BrowserWindow for high-DPI PDF or PNG export
+async function renderHtmlOffscreen<T>(
+  html: string,
+  width: number,
+  fn: (win: BrowserWindow) => Promise<T>
+): Promise<T> {
+  const hidden = new BrowserWindow({
+    width,
+    height: 900,
+    show: false,
+    backgroundColor: '#ffffff',
+    webPreferences: {
+      offscreen: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: false,
+    },
+  });
+  try {
+    const tmpHtml = path.join(app.getPath('temp'), `suiji-render-${Date.now()}-${Math.random().toString(36).slice(2)}.html`);
+    await fs.writeFile(tmpHtml, html, 'utf-8');
+    await hidden.loadFile(tmpHtml);
+    await new Promise((r) => setTimeout(r, 300));
+    const result = await fn(hidden);
+    fs.unlink(tmpHtml).catch(() => {});
+    return result;
+  } finally {
+    if (!hidden.isDestroyed()) hidden.destroy();
+  }
+}
+
+// Export HTML as native vector PDF
+ipcMain.handle('export:pdf', async (_event, options: { defaultName: string; html: string }) => {
+  const win = mainWindow;
+  const dialogOptions = {
+    defaultPath: options.defaultName.endsWith('.pdf') ? options.defaultName : `${options.defaultName}.pdf`,
+    filters: [{ name: 'PDF 文档', extensions: ['pdf'] }],
+  };
+  const res = win
+    ? await dialog.showSaveDialog(win, dialogOptions)
+    : await dialog.showSaveDialog(dialogOptions);
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+  try {
+    const pdfBuf = await renderHtmlOffscreen(options.html, 860, async (hw) => {
+      return hw.webContents.printToPDF({
+        printBackground: true,
+        margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 },
+        pageSize: 'A4',
+      });
+    });
+    await fs.writeFile(res.filePath, pdfBuf);
+    return { ok: true, filePath: res.filePath };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+// Export or copy HTML snippet/document as crisp high-DPI PNG
+ipcMain.handle(
+  'export:png',
+  async (
+    _event,
+    options: { defaultName?: string; html: string; copyOnly?: boolean; width?: number }
+  ) => {
+    try {
+      const targetW = options.width ?? 860;
+      const img = await renderHtmlOffscreen(options.html, targetW, async (hw) => {
+        const h: number = await hw.webContents.executeJavaScript(
+          `Math.min(12000, Math.max(120, Math.ceil(document.documentElement.scrollHeight)))`
+        );
+        hw.setContentSize(targetW, h);
+        await new Promise((r) => setTimeout(r, 180));
+        return hw.webContents.capturePage({ x: 0, y: 0, width: targetW, height: h });
+      });
+
+      if (options.copyOnly) {
+        clipboard.writeImage(img);
+        return { ok: true, copied: true };
+      }
+
+      const win = mainWindow;
+      const defaultName = options.defaultName || 'suiji-export.png';
+      const dialogOptions = {
+        defaultPath: defaultName.endsWith('.png') ? defaultName : `${defaultName}.png`,
+        filters: [{ name: 'PNG 图片', extensions: ['png'] }],
+      };
+      const res = win
+        ? await dialog.showSaveDialog(win, dialogOptions)
+        : await dialog.showSaveDialog(dialogOptions);
+      if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+      await fs.writeFile(res.filePath, img.toPNG());
+      return { ok: true, filePath: res.filePath };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+);
+
+ipcMain.handle('clipboard:write-png', (_event, dataUrl: string) => {
+  try {
+    const img = nativeImage.createFromDataURL(dataUrl);
+    clipboard.writeImage(img);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+async function showOpenDialogSafe(
+  event: Electron.IpcMainInvokeEvent,
+  dialogOptions: Electron.OpenDialogOptions
+): Promise<Electron.OpenDialogReturnValue> {
+  const fromSpotlight = Boolean(
+    spotlightWindow &&
+      !spotlightWindow.isDestroyed() &&
+      event.sender.id === spotlightWindow.webContents.id
+  );
+  const parentWin = fromSpotlight ? spotlightWindow : mainWindow;
+  if (fromSpotlight) spotlightDialogDepth += 1;
+  try {
+    return parentWin && !parentWin.isDestroyed()
+      ? await dialog.showOpenDialog(parentWin, dialogOptions)
+      : await dialog.showOpenDialog(dialogOptions);
+  } finally {
+    if (fromSpotlight) {
+      spotlightDialogDepth = Math.max(0, spotlightDialogDepth - 1);
+      if (spotlightWindow && !spotlightWindow.isDestroyed()) {
+        spotlightWindow.show();
+        spotlightWindow.focus();
+      }
+    }
+  }
+}
+
+// Import outline file
+ipcMain.handle('file:import', async (event) => {
+  const dialogOptions: Electron.OpenDialogOptions = {
+    properties: ['openFile'],
+    filters: [
+      { name: '支持的大纲与分享包', extensions: ['suiji', 'opml', 'md', 'markdown', 'json', 'txt'] },
+      { name: '随记分享包 (.suiji)', extensions: ['suiji'] },
+      { name: 'OPML (兼容幕布/XMind/WorkFlowy)', extensions: ['opml'] },
+      { name: 'Markdown', extensions: ['md', 'markdown'] },
+      { name: 'JSON 备份', extensions: ['json'] },
+    ],
+  };
+  const res = await showOpenDialogSafe(event, dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const filePath = res.filePaths[0];
+  try {
+    const content = await fs.readFile(filePath, 'utf-8');
+    return {
+      ok: true,
+      filePath,
+      fileName: path.basename(filePath),
+      ext: path.extname(filePath).toLowerCase(),
+      content,
+    };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+// Pick custom font file (.ttf / .otf / .woff2 / .woff)
+ipcMain.handle('file:pick-font', async () => {
+  const win = mainWindow;
+  const dialogOptions: Electron.OpenDialogOptions = {
+    properties: ['openFile'],
+    filters: [{ name: '字体文件', extensions: ['ttf', 'otf', 'woff2', 'woff'] }],
+  };
+  const res = win
+    ? await dialog.showOpenDialog(win, dialogOptions)
+    : await dialog.showOpenDialog(dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const filePath = res.filePaths[0];
+  try {
+    const buf = await fs.readFile(filePath);
+    const ext = path.extname(filePath).toLowerCase().slice(1);
+    const mime =
+      ext === 'woff2'
+        ? 'font/woff2'
+        : ext === 'woff'
+        ? 'font/woff'
+        : ext === 'otf'
+        ? 'font/otf'
+        : 'font/ttf';
+    const name = path.basename(filePath, path.extname(filePath));
+    return {
+      ok: true,
+      name,
+      dataUrl: `data:${mime};base64,${buf.toString('base64')}`,
+    };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+// Pick local image
+ipcMain.handle('file:pick-image', async (event) => {
+  const dialogOptions: Electron.OpenDialogOptions = {
+    properties: ['openFile'],
+    filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] }],
+  };
+  const res = await showOpenDialogSafe(event, dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const filePath = res.filePaths[0];
+  try {
+    const buf = await fs.readFile(filePath);
+    const ext = path.extname(filePath).toLowerCase().slice(1);
+    const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext || 'png'}`;
+    return { ok: true, dataUrl: `data:${mime};base64,${buf.toString('base64')}`, fileName: path.basename(filePath) };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+// Pick local video or audio file
+ipcMain.handle('file:pick-media', async (event, kind: 'video' | 'audio') => {
+  const filters =
+    kind === 'video'
+      ? [{ name: '视频文件', extensions: ['mp4', 'webm', 'mov', 'mkv', 'm4v'] }]
+      : [
+          {
+            name: '音频 / 加密音乐 / 歌词',
+            extensions: ['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac', 'webm', 'ncm', 'uc', 'qmc0', 'qmc3', 'qmcflac', 'qmcogg', 'kwm', 'lrc'],
+          },
+        ];
+  const dialogOptions: Electron.OpenDialogOptions = { properties: ['openFile'], filters };
+  const res = await showOpenDialogSafe(event, dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const filePath = res.filePaths[0];
+  const fileUrl = `file:///${filePath.replace(/\\/g, '/')}`;
+  return { ok: true, filePath, fileUrl, fileName: path.basename(filePath) };
+});
+
+// Minimal zero-dependency ZIP entry reader for extracting word/document.xml from .docx
+function readZipEntry(buf: Buffer, targetName: string): Buffer | null {
+  let offset = buf.length - 22;
+  while (offset >= 0 && buf.readUInt32LE(offset) !== 0x06054b50) {
+    offset--;
+  }
+  if (offset < 0) return null;
+  const cdSize = buf.readUInt32LE(offset + 12);
+  const cdOffset = buf.readUInt32LE(offset + 16);
+  let pos = cdOffset;
+  const end = cdOffset + cdSize;
+  while (pos < end) {
+    if (buf.readUInt32LE(pos) !== 0x02014b50) break;
+    const compMethod = buf.readUInt16LE(pos + 10);
+    const compSize = buf.readUInt32LE(pos + 20);
+    const nameLen = buf.readUInt16LE(pos + 28);
+    const extraLen = buf.readUInt16LE(pos + 30);
+    const commentLen = buf.readUInt16LE(pos + 32);
+    const localHeaderOffset = buf.readUInt32LE(pos + 42);
+    const name = buf.subarray(pos + 46, pos + 46 + nameLen).toString('utf-8');
+    if (name === targetName) {
+      const lNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+      const lExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+      const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+      const compressed = buf.subarray(dataStart, dataStart + compSize);
+      if (compMethod === 0) return compressed;
+      if (compMethod === 8) return zlib.inflateRawSync(compressed);
+      return null;
+    }
+    pos += 46 + nameLen + extraLen + commentLen;
+  }
+  return null;
+}
+
+// Extract readable text from .docx, .pdf, .md, .txt, .html, .doc
+ipcMain.handle('doc:pick-and-extract', async (event) => {
+  const dialogOptions: Electron.OpenDialogOptions = {
+    properties: ['openFile'],
+    filters: [
+      { name: '文档文件 (Word / PDF / Markdown / TXT / HTML)', extensions: ['docx', 'doc', 'pdf', 'md', 'txt', 'html', 'htm'] },
+    ],
+  };
+  const res = await showOpenDialogSafe(event, dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const filePath = res.filePaths[0];
+  const ext = path.extname(filePath).toLowerCase();
+  const fileName = path.basename(filePath);
+  try {
+    const buf = await fs.readFile(filePath);
+    let text = '';
+    if (ext === '.docx') {
+      const xmlBuf = readZipEntry(buf, 'word/document.xml');
+      if (xmlBuf) {
+        const xml = xmlBuf.toString('utf-8');
+        text = xml
+          .replace(/<w:p[^>]*>/g, '\n')
+          .replace(/<w:tab\/>/g, '\t')
+          .replace(/<[^>]+>/g, '')
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim();
+      }
+    } else if (ext === '.pdf') {
+      // Extract uncompressed/FlateDecode PDF text streams (supports standard UTF-8/ASCII & UTF-16BE Tj/TJ operators)
+      const rawLatin = buf.toString('latin1');
+      const chunks: string[] = [];
+      const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+      let m: RegExpExecArray | null;
+      while ((m = streamRegex.exec(rawLatin)) !== null) {
+        let content = m[1];
+        try {
+          const inflated = zlib.inflateSync(Buffer.from(content, 'latin1'));
+          content = inflated.toString('latin1');
+        } catch {
+          // uncompressed stream
+        }
+        const tjMatches = content.matchAll(/\(([^()]*)\)\s*Tj/g);
+        for (const tm of tjMatches) {
+          const s = tm[1].replace(/\\([()\\])/g, '$1').trim();
+          if (s) chunks.push(s);
+        }
+      }
+      // Also try python pypdf/pdfplumber/fitz if installed for perfect CJK PDF extraction
+      if (chunks.join('').length < 30) {
+        try {
+          const pyCode = `
+import sys
+p = sys.argv[1]
+txt = ''
+for mod in ('fitz', 'pypdf', 'PyPDF2', 'pdfplumber'):
+    try:
+        if mod == 'fitz':
+            import fitz
+            txt = '\\n'.join(pg.get_text() for pg in fitz.open(p))
+        elif mod == 'pypdf':
+            import pypdf
+            txt = '\\n'.join(pg.extract_text() or '' for pg in pypdf.PdfReader(p).pages)
+        elif mod == 'PyPDF2':
+            import PyPDF2
+            txt = '\\n'.join(pg.extract_text() or '' for pg in PyPDF2.PdfReader(p).pages)
+        elif mod == 'pdfplumber':
+            import pdfplumber
+            with pdfplumber.open(p) as pdf:
+                txt = '\\n'.join(pg.extract_text() or '' for pg in pdf.pages)
+        if txt.strip(): break
+    except Exception:
+        pass
+sys.stdout.write(txt)
+`;
+          const { stdout } = await execFileAsync('python', ['-c', pyCode, filePath], { timeout: 15000 });
+          if (stdout.trim()) text = stdout.trim();
+        } catch {
+          // ignore if python pdf lib unavailable
+        }
+      }
+      if (!text) {
+        text = chunks.join(' ').trim();
+      }
+      if (!text) {
+        return {
+          ok: true,
+          filePath,
+          fileName,
+          ext,
+          text: '',
+          warning: '该 PDF 可能是扫描图片版或采用了特殊加密编码；你可以截图后使用「图片识别 OCR」提取文字。',
+        };
+      }
+    } else if (ext === '.html' || ext === '.htm' || ext === '.doc') {
+      const raw = buf.toString('utf-8');
+      text = raw
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<(p|div|li|h[1-6]|br|tr)[^>]*>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    } else {
+      text = buf.toString('utf-8');
+    }
+
+    return { ok: true, filePath, fileName, ext, text };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+// Pick multiple local documents for batch format conversion
+ipcMain.handle('doc:pick-batch', async () => {
+  const win = mainWindow;
+  const dialogOptions: Electron.OpenDialogOptions = {
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      {
+        name: '支持互转的文档 (Word / PDF / MD / TXT / HTML)',
+        extensions: ['docx', 'doc', 'pdf', 'md', 'markdown', 'txt', 'html', 'htm'],
+      },
+    ],
+  };
+  const res = win
+    ? await dialog.showOpenDialog(win, dialogOptions)
+    : await dialog.showOpenDialog(dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const files = await Promise.all(
+    res.filePaths.map(async (fp) => {
+      const stat = await fs.stat(fp).catch(() => null);
+      return {
+        path: fp,
+        name: path.basename(fp),
+        ext: path.extname(fp).toLowerCase(),
+        size: stat?.size ?? 0,
+      };
+    })
+  );
+  return { ok: true, files };
+});
+
+// Convert local document between Word (.doc) / PDF (.pdf) / Markdown (.md) / HTML (.html) / TXT (.txt)
+ipcMain.handle(
+  'doc:convert-file',
+  async (
+    _event,
+    options: {
+      inputPath: string;
+      targetFormat: 'pdf' | 'doc' | 'md' | 'html' | 'txt';
+      outputDir?: string;
+      saveDialog?: boolean;
+    }
+  ) => {
+    try {
+      const inputPath = options.inputPath;
+      const ext = path.extname(inputPath).toLowerCase();
+      const baseName = path.basename(inputPath, ext);
+      const buf = await fs.readFile(inputPath);
+
+      // Extract plain text locally (same local engine as doc:pick-and-extract)
+      let text = '';
+      if (ext === '.docx') {
+        const xmlBuf = readZipEntry(buf, 'word/document.xml');
+        if (xmlBuf) {
+          text = xmlBuf
+            .toString('utf-8')
+            .replace(/<w:p[^>]*>/g, '\n')
+            .replace(/<w:tab\/>/g, '\t')
+            .replace(/<[^>]+>/g, '')
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+        }
+      } else if (ext === '.pdf') {
+        const rawLatin = buf.toString('latin1');
+        const chunks: string[] = [];
+        const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+        let m: RegExpExecArray | null;
+        while ((m = streamRegex.exec(rawLatin)) !== null) {
+          let content = m[1];
+          try {
+            content = zlib.inflateSync(Buffer.from(content, 'latin1')).toString('latin1');
+          } catch {
+            // uncompressed
+          }
+          for (const tm of content.matchAll(/\(([^()]*)\)\s*Tj/g)) {
+            const s = tm[1].replace(/\\([()\\])/g, '$1').trim();
+            if (s) chunks.push(s);
+          }
+        }
+        if (chunks.join('').length < 30) {
+          try {
+            const pyCode = `
+import sys
+p = sys.argv[1]
+txt = ''
+for mod in ('fitz', 'pypdf', 'PyPDF2', 'pdfplumber'):
+    try:
+        if mod == 'fitz':
+            import fitz
+            txt = '\\n'.join(pg.get_text() for pg in fitz.open(p))
+        elif mod == 'pypdf':
+            import pypdf
+            txt = '\\n'.join(pg.extract_text() or '' for pg in pypdf.PdfReader(p).pages)
+        elif mod == 'PyPDF2':
+            import PyPDF2
+            txt = '\\n'.join(pg.extract_text() or '' for pg in PyPDF2.PdfReader(p).pages)
+        elif mod == 'pdfplumber':
+            import pdfplumber
+            with pdfplumber.open(p) as pdf:
+                txt = '\\n'.join(pg.extract_text() or '' for pg in pdf.pages)
+        if txt.strip(): break
+    except Exception:
+        pass
+sys.stdout.write(txt)
+`;
+            const { stdout } = await execFileAsync('python', ['-c', pyCode, inputPath], { timeout: 15000 });
+            if (stdout.trim()) text = stdout.trim();
+          } catch {
+            // ignore
+          }
+        }
+        if (!text) text = chunks.join(' ').trim();
+      } else if (ext === '.html' || ext === '.htm' || ext === '.doc') {
+        text = buf
+          .toString('utf-8')
+          .replace(/<style[\s\S]*?<\/style>/gi, '')
+          .replace(/<script[\s\S]*?<\/script>/gi, '')
+          .replace(/<(p|div|li|h[1-6]|br|tr)[^>]*>/gi, '\n')
+          .replace(/<[^>]+>/g, '')
+          .replace(/&nbsp;/g, ' ')
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim();
+      } else {
+        text = buf.toString('utf-8').trim();
+      }
+
+      if (!text) {
+        return { ok: false, error: '未能从该文档中提取到正文文字（若为扫描版 PDF 请先使用图片 OCR）' };
+      }
+
+      const escHtml = (s: string) =>
+        s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const paragraphsHtml = text
+        .split(/\r?\n/)
+        .map((line) => {
+          const trimmed = line.trim();
+          if (!trimmed) return '<p style="height:8px;margin:0;"></p>';
+          if (trimmed.startsWith('### ')) return `<h3 style="font-size:15px;margin:14px 0 6px;">${escHtml(trimmed.slice(4))}</h3>`;
+          if (trimmed.startsWith('## ')) return `<h2 style="font-size:18px;margin:18px 0 8px;">${escHtml(trimmed.slice(3))}</h2>`;
+          if (trimmed.startsWith('# ')) return `<h1 style="font-size:22px;margin:20px 0 10px;">${escHtml(trimmed.slice(2))}</h1>`;
+          return `<p style="margin:6px 0;line-height:1.75;">${escHtml(trimmed)}</p>`;
+        })
+        .join('\n');
+
+      const styledHtml = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8" /><title>${escHtml(baseName)}</title><style>body{font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif;color:#1f2329;font-size:14px;padding:32px 40px;max-width:820px;margin:0 auto;}h1,h2,h3{color:#111827;}</style></head><body><h1>${escHtml(baseName)}</h1>${paragraphsHtml}</body></html>`;
+
+      // Determine output path
+      const targetExt = options.targetFormat;
+      let outPath = '';
+      if (options.outputDir && !options.saveDialog) {
+        await fs.mkdir(options.outputDir, { recursive: true });
+        outPath = path.join(options.outputDir, `${baseName}.${targetExt}`);
+      } else {
+        const win = mainWindow;
+        const saveOpts: Electron.SaveDialogOptions = {
+          defaultPath: `${baseName}.${targetExt}`,
+          filters: [{ name: `${targetExt.toUpperCase()} 文档`, extensions: [targetExt] }],
+        };
+        const res = win
+          ? await dialog.showSaveDialog(win, saveOpts)
+          : await dialog.showSaveDialog(saveOpts);
+        if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+        outPath = res.filePath;
+      }
+
+      if (targetExt === 'pdf') {
+        const printWin = new BrowserWindow({
+          show: false,
+          width: 900,
+          height: 1200,
+          webPreferences: { offscreen: true },
+        });
+        try {
+          await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(styledHtml)}`);
+          const pdfBuf = await printWin.webContents.printToPDF({
+            printBackground: true,
+            pageSize: 'A4',
+            margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 },
+          });
+          await fs.writeFile(outPath, pdfBuf);
+        } finally {
+          printWin.close();
+        }
+      } else if (targetExt === 'doc') {
+        const wordDoc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8" /><title>${escHtml(baseName)}</title></head><body style="font-family:'Microsoft YaHei',sans-serif;font-size:11pt;line-height:1.7;"><h1>${escHtml(baseName)}</h1>${paragraphsHtml}</body></html>`;
+        await fs.writeFile(outPath, '\ufeff' + wordDoc, 'utf-8');
+      } else if (targetExt === 'html') {
+        await fs.writeFile(outPath, styledHtml, 'utf-8');
+      } else if (targetExt === 'md') {
+        await fs.writeFile(outPath, `# ${baseName}\n\n${text}\n`, 'utf-8');
+      } else {
+        await fs.writeFile(outPath, text, 'utf-8');
+      }
+
+      return { ok: true, filePath: outPath };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+);
+
+// Convert audio/video format using ffmpeg
+ipcMain.handle(
+  'audio:convert',
+  async (
+    _event,
+    options: { inputPath: string; targetFormat: 'mp3' | 'wav' | 'm4a' | 'ogg' | 'flac' }
+  ) => {
+    const win = mainWindow;
+    const baseName = path.basename(options.inputPath, path.extname(options.inputPath));
+    const dialogOptions = {
+      defaultPath: `${baseName}.${options.targetFormat}`,
+      filters: [{ name: `${options.targetFormat.toUpperCase()} 音频`, extensions: [options.targetFormat] }],
+    };
+    const res = win
+      ? await dialog.showSaveDialog(win, dialogOptions)
+      : await dialog.showSaveDialog(dialogOptions);
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    try {
+      await execFileAsync('ffmpeg', ['-y', '-i', options.inputPath, res.filePath], { timeout: 120000 });
+      return { ok: true, filePath: res.filePath };
+    } catch (err) {
+      return {
+        ok: false,
+        error: `音频转换失败（请确认系统已安装 ffmpeg）：${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+);
+
+// Batch pick encrypted music / standard audio / LRC files
+ipcMain.handle('audio:pick-batch', async () => {
+  const win = mainWindow;
+  const dialogOptions: Electron.OpenDialogOptions = {
+    properties: ['openFile', 'multiSelections'],
+    title: '选择要解锁或转换的音频 / 歌词文件（支持多选）',
+    filters: [
+      {
+        name: '全部支持的音频与歌词',
+        extensions: [
+          'ncm', 'uc', 'qmc0', 'qmc3', 'qmcflac', 'qmcogg', 'kwm', 'lrc',
+          'mp3', 'wav', 'flac', 'm4a', 'ogg', 'aac', 'wma', 'webm',
+        ],
+      },
+      { name: '加密音乐 (NCM / QMC / UC / KWM)', extensions: ['ncm', 'uc', 'qmc0', 'qmc3', 'qmcflac', 'qmcogg', 'kwm'] },
+      { name: '歌词文件 (LRC)', extensions: ['lrc'] },
+      { name: '通用音频 (MP3 / WAV / FLAC / M4A / OGG)', extensions: ['mp3', 'wav', 'flac', 'm4a', 'ogg', 'aac', 'wma', 'webm'] },
+    ],
+  };
+  const res = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  try {
+    const files = await Promise.all(
+      res.filePaths.map(async (p) => {
+        const st = await fs.stat(p);
+        return {
+          path: p,
+          name: path.basename(p),
+          ext: path.extname(p).toLowerCase(),
+          size: st.size,
+        };
+      })
+    );
+    return { ok: true, files };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+// Pick output directory for batch music unlock & export
+ipcMain.handle('audio:pick-output-dir', async (_event, title?: string) => {
+  const win = mainWindow;
+  const dialogOptions: Electron.OpenDialogOptions = {
+    properties: ['openDirectory', 'createDirectory'],
+    title: title || '选择音频导出文件夹',
+  };
+  const res = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  return { ok: true, dir: res.filePaths[0] };
+});
+
+// Unlock encrypted music (NCM / UC / QMC / KWM) or convert LRC / standard audio to MP3 / WAV / FLAC / M4A / OGG / TXT / SRT
+ipcMain.handle(
+  'audio:unlock-convert',
+  async (
+    _event,
+    options: {
+      inputPath: string;
+      targetFormat: 'auto' | 'mp3' | 'wav' | 'flac' | 'm4a' | 'ogg' | 'txt' | 'srt';
+      outputDir?: string;
+      saveDialog?: boolean;
+      extractLyrics?: boolean;
+      lrcFormat?: 'lrc' | 'txt' | 'srt';
+    }
+  ) => {
+    const extLower = path.extname(options.inputPath).toLowerCase();
+    const origBase = path.basename(options.inputPath, path.extname(options.inputPath));
+
+    const tryExtractCompanionLyrics = async (
+      outAudioPath: string,
+      safeName: string
+    ): Promise<{ lyricsPath?: string; lrcText?: string }> => {
+      if (!options.extractLyrics) return {};
+      const srcDir = path.dirname(options.inputPath);
+      const lrcFormat = options.lrcFormat || 'txt';
+      const candidateLrc = path.join(srcDir, `${origBase}.lrc`);
+      try {
+        let rawLrc = '';
+        if (fsSync.existsSync(candidateLrc)) {
+          const buf = await fs.readFile(candidateLrc);
+          rawLrc = decodeLrcBuffer(buf);
+        } else {
+          // Try extracting embedded USLT/LYRICS metadata via ffprobe if available
+          try {
+            const { stdout } = await execFileAsync(
+              'ffprobe',
+              ['-v', 'quiet', '-print_format', 'json', '-show_format', outAudioPath],
+              { timeout: 10000 }
+            );
+            const parsed = JSON.parse(stdout || '{}');
+            const tags = parsed?.format?.tags || {};
+            for (const [k, v] of Object.entries(tags)) {
+              if (/lyric|uslt|unsynced/i.test(k) && typeof v === 'string' && v.trim()) {
+                rawLrc = v.trim();
+                break;
+              }
+            }
+          } catch {
+            // ffprobe not installed or no embedded lyrics
+          }
+        }
+        if (!rawLrc.trim()) return {};
+        const finalText = lrcFormat === 'lrc' ? rawLrc : convertLrcText(rawLrc, lrcFormat);
+        const lrcOutDir = options.outputDir || path.dirname(outAudioPath);
+        const lyricsPath = path.join(lrcOutDir, `${safeName}.${lrcFormat}`);
+        await fs.writeFile(lyricsPath, finalText, 'utf-8');
+        return { lyricsPath, lrcText: finalText };
+      } catch {
+        return {};
+      }
+    };
+
+    try {
+      const rawBuf = await fs.readFile(options.inputPath);
+
+      // Handle .lrc lyrics files cleanly
+      if (extLower === '.lrc') {
+        const decoded = decodeLrcBuffer(rawBuf);
+        const lrcTarget: 'lrc' | 'txt' | 'srt' =
+          options.lrcFormat === 'lrc'
+            ? 'lrc'
+            : options.targetFormat === 'srt'
+            ? 'srt'
+            : 'txt';
+        const converted = lrcTarget === 'lrc' ? decoded : convertLrcText(decoded, lrcTarget);
+        let outPath: string | undefined;
+        if (options.outputDir) {
+          await fs.mkdir(options.outputDir, { recursive: true });
+          outPath = path.join(options.outputDir, `${origBase}.${lrcTarget}`);
+        } else if (options.saveDialog !== false) {
+          const dlg = {
+            defaultPath: `${origBase}.${lrcTarget}`,
+            filters: [{ name: `${lrcTarget.toUpperCase()} 歌词文本`, extensions: [lrcTarget] }],
+          };
+          const res = mainWindow ? await dialog.showSaveDialog(mainWindow, dlg) : await dialog.showSaveDialog(dlg);
+          if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+          outPath = res.filePath;
+        }
+        if (outPath) {
+          await fs.writeFile(outPath, converted, 'utf-8');
+        }
+        return { ok: true, filePath: outPath, detectedExt: lrcTarget, lrcText: converted };
+      }
+
+      // Decrypt encrypted audio (or pass through standard audio)
+      const unlocked = unlockEncryptedAudio(rawBuf, extLower);
+      const safeName = (
+        unlocked.meta?.title
+          ? unlocked.meta.artist
+            ? `${unlocked.meta.artist} - ${unlocked.meta.title}`
+            : unlocked.meta.title
+          : origBase
+      ).replace(/[\\/:*?"<>|]/g, '_');
+
+      const finalExt = options.targetFormat === 'auto' || options.targetFormat === 'txt' || options.targetFormat === 'srt'
+        ? unlocked.ext
+        : options.targetFormat;
+
+      let outPath: string;
+      if (options.outputDir) {
+        await fs.mkdir(options.outputDir, { recursive: true });
+        outPath = path.join(options.outputDir, `${safeName}.${finalExt}`);
+      } else {
+        const dlg = {
+          defaultPath: `${safeName}.${finalExt}`,
+          filters: [{ name: `${finalExt.toUpperCase()} 音频`, extensions: [finalExt] }],
+        };
+        const res = mainWindow ? await dialog.showSaveDialog(mainWindow, dlg) : await dialog.showSaveDialog(dlg);
+        if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+        outPath = res.filePath;
+      }
+
+      // Zero-loss direct write when unlocked format already matches target!
+      if (finalExt === unlocked.ext) {
+        await fs.writeFile(outPath, unlocked.buffer);
+        const lyr = await tryExtractCompanionLyrics(outPath, safeName);
+        return {
+          ok: true,
+          filePath: outPath,
+          detectedExt: unlocked.ext,
+          meta: unlocked.meta,
+          lyricsPath: lyr.lyricsPath,
+          lrcText: lyr.lrcText,
+        };
+      }
+
+      // Transcode using ffmpeg if installed
+      const tmpIn = path.join(
+        app.getPath('temp'),
+        `suiji-unlock-${Date.now()}-${Math.random().toString(36).slice(2)}.${unlocked.ext}`
+      );
+      await fs.writeFile(tmpIn, unlocked.buffer);
+      try {
+        const ffArgs = ['-y', '-i', tmpIn];
+        if (finalExt === 'mp3') ffArgs.push('-codec:a', 'libmp3lame', '-qscale:a', '2');
+        else if (finalExt === 'wav') ffArgs.push('-acodec', 'pcm_s16le');
+        ffArgs.push(outPath);
+        await execFileAsync('ffmpeg', ffArgs, { timeout: 180000 });
+        const lyr = await tryExtractCompanionLyrics(tmpIn, safeName);
+        await fs.unlink(tmpIn).catch(() => {});
+        return {
+          ok: true,
+          filePath: outPath,
+          detectedExt: unlocked.ext,
+          meta: unlocked.meta,
+          lyricsPath: lyr.lyricsPath,
+          lrcText: lyr.lrcText,
+        };
+      } catch (ffErr) {
+        await fs.unlink(tmpIn).catch(() => {});
+        // Built-in fallback for WAV conversion via renderer Web Audio API if ffmpeg is missing!
+        if (finalExt === 'wav') {
+          const lyr = await tryExtractCompanionLyrics(outPath, safeName);
+          return {
+            ok: true,
+            filePath: outPath,
+            needsClientWav: true,
+            decodedBase64: unlocked.buffer.toString('base64'),
+            detectedExt: unlocked.ext,
+            meta: unlocked.meta,
+            lyricsPath: lyr.lyricsPath,
+            lrcText: lyr.lrcText,
+          };
+        }
+        return {
+          ok: false,
+          error: `转码为 ${finalExt.toUpperCase()} 需要 ffmpeg（可选择「WAV」内置无依赖转换或「原格式直出」）：${
+            ffErr instanceof Error ? ffErr.message : String(ffErr)
+          }`,
+        };
+      }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+);
+
+ipcMain.handle(
+  'file:save-to-dir',
+  async (
+    _event,
+    options: { dir: string; fileName: string; content: string; isBase64?: boolean }
+  ) => {
+    try {
+      await fs.mkdir(options.dir, { recursive: true });
+      const safeName = options.fileName.replace(/[\\/:*?"<>|]/g, '_');
+      const target = path.join(options.dir, safeName);
+      if (options.isBase64) {
+        const clean = options.content.replace(/^data:[^;]+;base64,/, '');
+        await fs.writeFile(target, Buffer.from(clean, 'base64'));
+      } else {
+        await fs.writeFile(target, options.content, 'utf-8');
+      }
+      return { ok: true, filePath: target };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+);
+
+ipcMain.handle(
+  'file:save-base64',
+  async (_event, options: { filePath?: string; defaultName?: string; base64: string; ext: string }) => {
+    try {
+      let target = options.filePath;
+      if (!target) {
+        const dlg = {
+          defaultPath: options.defaultName || `audio.${options.ext}`,
+          filters: [{ name: `${options.ext.toUpperCase()} 文件`, extensions: [options.ext] }],
+        };
+        const res = mainWindow ? await dialog.showSaveDialog(mainWindow, dlg) : await dialog.showSaveDialog(dlg);
+        if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+        target = res.filePath;
+      }
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, Buffer.from(options.base64, 'base64'));
+      return { ok: true, filePath: target };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+);
+
+// Resolve NetEase Cloud Music direct playable stream & metadata cleanly from main process
+ipcMain.handle('media:resolve-music', async (_event, options: { url: string; type?: string }) => {
+  try {
+    const idMatch = options.url.match(/[?&]id=(\d+)/);
+    if (!idMatch) return { ok: false, error: '未识别到歌曲 ID' };
+    const songId = idMatch[1];
+
+    const headers = {
+      Referer: 'https://music.163.com/',
+      Origin: 'https://music.163.com',
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+    };
+
+    let title: string | undefined;
+    let artist: string | undefined;
+    let cover: string | undefined;
+    let duration: number | undefined;
+
+    try {
+      const detailResp = await fetch(
+        `https://music.163.com/api/song/detail/?id=${songId}&ids=%5B${songId}%5D`,
+        { headers }
+      );
+      if (detailResp.ok) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const detailJson: any = await detailResp.json();
+        const song = detailJson?.songs?.[0];
+        if (song) {
+          title = song.name;
+          artist = Array.isArray(song.artists)
+            ? song.artists.map((a: { name?: string }) => a.name).filter(Boolean).join(' / ')
+            : undefined;
+          cover = song.album?.picUrl;
+          duration = song.duration;
+        }
+      }
+    } catch {
+      // Metadata lookup is best-effort
+    }
+
+    // Probe outer MP3 redirect to verify playable audio stream
+    const outerUrl = `https://music.163.com/song/media/outer/url?id=${songId}.mp3`;
+    const probe = await fetch(outerUrl, {
+      method: 'GET',
+      headers: { ...headers, Range: 'bytes=0-1024' },
+      redirect: 'follow',
+    });
+    const contentType = (probe.headers.get('content-type') || '').toLowerCase();
+    const finalUrl = probe.url;
+    const isPlayable =
+      probe.ok &&
+      !finalUrl.includes('/404') &&
+      (contentType.includes('audio') || contentType.includes('octet-stream') || finalUrl.endsWith('.mp3'));
+
+    if (isPlayable) {
+      return { ok: true, audioUrl: finalUrl, title, artist, cover, duration };
+    }
+    return {
+      ok: false,
+      title,
+      artist,
+      cover,
+      duration,
+      error: '该单曲为网易云 VIP / 版权受限曲目，外链无法直连播放',
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+});
+
+// Transcribe audio file.
+// 两种接口形态：
+//  1) openai-audio：OpenAI 风格 POST /audio/transcriptions（OpenAI / 智谱 GLM / 硅基流动…）
+//  2) chat-audio  ：把音频塞进 /chat/completions 的 input_audio 内容块（小米 MiMo 的 mimo-v2.5-asr 就是这种）
+ipcMain.handle(
+  'ai:transcribe',
+  async (
+    _event,
+    options: {
+      baseUrl: string;
+      apiKey: string;
+      model?: string;
+      filePath?: string;
+      audioBase64?: string;
+      fileName?: string;
+      language?: string;
+      protocol?: 'openai-audio' | 'chat-audio';
+    }
+  ) => {
+    const createdTmp: string[] = [];
+    try {
+      const buf = options.filePath
+        ? await fs.readFile(options.filePath)
+        : Buffer.from((options.audioBase64 || '').replace(/^data:[^;]+;base64,/, ''), 'base64');
+      const fileName = options.fileName || (options.filePath ? path.basename(options.filePath) : 'recording.webm');
+      const base = options.baseUrl.replace(/\/+$/, '');
+      const model = options.model || 'whisper-1';
+      const language = options.language && options.language !== 'auto' ? options.language : '';
+
+      // ── 形态 2：chat/completions + input_audio（小米 MiMo）──
+      if (options.protocol === 'chat-audio') {
+        const ext0 = path.extname(fileName).toLowerCase();
+        let audioBuf = buf;
+        let mime = ext0 === '.mp3' ? 'audio/mpeg' : 'audio/wav';
+        // 小米只收 wav / mp3，且 Base64 后 ≤10MB。统一压成 16k 单声道 32kbps mp3，
+        // 这样 40~50 分钟的会议录音也能塞进去；压不了就退回原始 wav/mp3。
+        if (ext0 !== '.mp3') {
+          let srcPath = options.filePath;
+          if (!srcPath) {
+            srcPath = path.join(os.tmpdir(), `suiji-asr-src-${Date.now()}${ext0 || '.webm'}`);
+            await fs.writeFile(srcPath, buf);
+            createdTmp.push(srcPath);
+          }
+          const mp3Path = path.join(os.tmpdir(), `suiji-asr-chat-${Date.now()}.mp3`);
+          createdTmp.push(mp3Path);
+          try {
+            await execFileAsync(
+              'ffmpeg',
+              ['-y', '-i', srcPath, '-ac', '1', '-ar', '16000', '-b:a', '32k', '-f', 'mp3', mp3Path],
+              { timeout: 300000, windowsHide: true }
+            );
+            audioBuf = await fs.readFile(mp3Path);
+            mime = 'audio/mpeg';
+          } catch (err) {
+            if (ext0 !== '.wav') {
+              return {
+                ok: false,
+                error: `小米语音识别只接受 wav / mp3，而把该音频转成 mp3 需要 ffmpeg：${
+                  err instanceof Error ? err.message : String(err)
+                }`,
+              };
+            }
+          }
+        }
+        const b64 = audioBuf.toString('base64');
+        if (b64.length > 13 * 1024 * 1024) {
+          return {
+            ok: false,
+            error: '音频过大：小米语音识别要求 Base64 后不超过 10MB，请把会议录音切段后再转写。',
+          };
+        }
+        const payload: Record<string, unknown> = {
+          model,
+          messages: [
+            {
+              role: 'user',
+              content: [{ type: 'input_audio', input_audio: { data: `data:${mime};base64,${b64}` } }],
+            },
+          ],
+        };
+        if (language) payload.asr_options = { language };
+        const resp = await fetch(`${base}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${options.apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+        const text = await resp.text();
+        if (!resp.ok) return { ok: false, error: `HTTP ${resp.status}: ${text.slice(0, 300)}` };
+        try {
+          const parsed = JSON.parse(text);
+          const content = parsed?.choices?.[0]?.message?.content;
+          const flat =
+            typeof content === 'string'
+              ? content
+              : Array.isArray(content)
+              ? content.map((c: any) => (typeof c === 'string' ? c : c?.text || '')).join('')
+              : '';
+          return { ok: true, text: (flat || parsed?.text || '').trim() };
+        } catch {
+          return { ok: true, text };
+        }
+      }
+
+      // ── 形态 1：OpenAI 风格 /audio/transcriptions ──
+      const form = new FormData();
+      form.append('file', new Blob([buf]), fileName);
+      form.append('model', model);
+      if (language) form.append('language', language);
+
+      const url = base.endsWith('/audio/transcriptions') ? base : `${base}/audio/transcriptions`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${options.apiKey}`,
+        },
+        body: form,
+      });
+      const text = await resp.text();
+      if (!resp.ok) return { ok: false, error: `HTTP ${resp.status}: ${text.slice(0, 300)}` };
+      try {
+        const parsed = JSON.parse(text);
+        return { ok: true, text: parsed.text || text };
+      } catch {
+        return { ok: true, text };
+      }
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    } finally {
+      for (const p of createdTmp) await fs.unlink(p).catch(() => {});
+    }
+  }
+);
+
+// Capture screen
+ipcMain.handle('capture:screen', async () => {
+  try {
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: 1920, height: 1080 },
+    });
+    const primary = sources[0];
+    if (!primary) return { ok: false, error: '未检测到可用屏幕' };
+    return { ok: true, dataUrl: primary.thumbnail.toDataURL() };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+// Create Windows desktop shortcut with minimalist white 「随记」 icon
+ipcMain.handle('app:create-shortcut', async () => {
+  try {
+    const desktopDir = app.getPath('desktop');
+    const shortcutPath = path.join(desktopDir, '随记.lnk');
+    const appDir = path.resolve(__dirname, '..');
+    const isPackaged = app.isPackaged;
+    const ok = shell.writeShortcutLink(shortcutPath, 'create', {
+      target: process.execPath,
+      args: isPackaged ? '' : `"${appDir}"`,
+      cwd: isPackaged ? path.dirname(process.execPath) : appDir,
+      icon: isPackaged ? process.execPath : path.join(appDir, 'assets', 'icon.ico'),
+      iconIndex: 0,
+      description: '随记 — 大纲笔记、思维导图与美学手账画板',
+    });
+    return { ok, shortcutPath };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+// Proxy AI HTTP requests via main process to avoid CORS restrictions on custom API providers
+ipcMain.handle(
+  'ai:request',
+  async (
+    _event,
+    options: { url: string; method?: string; headers?: Record<string, string>; body?: string }
+  ) => {
+    try {
+      const resp = await fetch(options.url, {
+        method: options.method ?? 'GET',
+        headers: options.headers,
+        body: options.body,
+      });
+      const text = await resp.text();
+      return { ok: resp.ok, status: resp.status, text };
+    } catch (err) {
+      return { ok: false, status: 0, text: '', error: String(err) };
+    }
+  }
+);
+
+// Built-in Offline Windows Native Speech Recognition (System.Speech — zero API key required!)
+let liveSpeechProc: ChildProcess | null = null;
+
+function stopLiveSpeechProcess() {
+  if (liveSpeechProc) {
+    try {
+      liveSpeechProc.stdin?.write('STOP\n');
+    } catch {
+      // ignore
+    }
+    try {
+      liveSpeechProc.kill();
+    } catch {
+      // ignore
+    }
+    liveSpeechProc = null;
+  }
+}
+
+ipcMain.handle('speech:start-live', async (_event, options?: { lang?: string }) => {
+  if (process.platform !== 'win32') {
+    return { ok: false, error: '当前内置离线语音引擎仅支持 Windows 系统' };
+  }
+  stopLiveSpeechProcess();
+
+  const reqLang = (options?.lang || 'zh-CN').replace(/[^a-zA-Z0-9-]/g, '');
+  const psScript = `
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+try {
+  Add-Type -AssemblyName System.Speech
+  $recs = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
+  if ($recs.Count -eq 0) {
+    Write-Output "ERR:系统未安装离线语音识别语言包"
+    exit 1
+  }
+  $chosen = $recs | Where-Object { $_.Culture.Name -ieq "${reqLang}" } | Select-Object -First 1
+  if (-not $chosen) {
+    $chosen = $recs | Where-Object { $_.Culture.Name -like "zh*" } | Select-Object -First 1
+  }
+  if (-not $chosen) { $chosen = $recs[0] }
+  $engine = New-Object System.Speech.Recognition.SpeechRecognitionEngine($chosen)
+  $engine.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
+  $engine.SetInputToDefaultAudioDevice()
+  Register-ObjectEvent -InputObject $engine -EventName SpeechHypothesized -Action {
+    $t = $EventArgs.Result.Text
+    if ($t) { [Console]::Out.WriteLine("HYP:" + $t); [Console]::Out.Flush() }
+  } | Out-Null
+  Register-ObjectEvent -InputObject $engine -EventName SpeechRecognized -Action {
+    $t = $EventArgs.Result.Text
+    if ($t) { [Console]::Out.WriteLine("FIN:" + $t); [Console]::Out.Flush() }
+  } | Out-Null
+  $engine.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
+  [Console]::Out.WriteLine("READY:" + $chosen.Culture.Name)
+  [Console]::Out.Flush()
+  while ($true) {
+    $line = [Console]::In.ReadLine()
+    if ($null -eq $line -or $line -eq "STOP") { break }
+  }
+  $engine.RecognizeAsyncCancel()
+  $engine.Dispose()
+} catch {
+  [Console]::Out.WriteLine("ERR:" + $_.Exception.Message)
+  [Console]::Out.Flush()
+}
+`;
+
+  try {
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript],
+      { windowsHide: true }
+    );
+    liveSpeechProc = child;
+
+    let buf = '';
+    child.stdout?.on('data', (chunk: Buffer) => {
+      buf += chunk.toString('utf8');
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() || '';
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        const broadcastSpeech = (ev: { type: string; text: string }) => {
+          mainWindow?.webContents.send('speech:event', ev);
+          if (spotlightWindow && !spotlightWindow.isDestroyed() && spotlightWindow.isVisible()) {
+            spotlightWindow.webContents.send('speech:event', ev);
+          }
+        };
+        if (line.startsWith('HYP:')) {
+          broadcastSpeech({ type: 'interim', text: line.slice(4) });
+        } else if (line.startsWith('FIN:')) {
+          broadcastSpeech({ type: 'final', text: line.slice(4) });
+        } else if (line.startsWith('READY:')) {
+          broadcastSpeech({ type: 'ready', text: line.slice(6) });
+        } else if (line.startsWith('ERR:')) {
+          broadcastSpeech({ type: 'error', text: line.slice(4) });
+        }
+      }
+    });
+
+    child.on('exit', () => {
+      if (liveSpeechProc === child) liveSpeechProc = null;
+      mainWindow?.webContents.send('speech:event', { type: 'stopped', text: '' });
+    });
+
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+});
+
+ipcMain.handle('speech:stop-live', async () => {
+  stopLiveSpeechProcess();
+  return { ok: true };
+});
+
+ipcMain.handle(
+  'speech:transcribe-wav',
+  async (_event, options: { wavBase64: string; lang?: string }) => {
+    if (process.platform !== 'win32') {
+      return { ok: false, error: '内置离线转写仅支持 Windows 系统' };
+    }
+    const tmpWav = path.join(os.tmpdir(), `suiji-asr-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
+    try {
+      const raw = (options.wavBase64 || '').replace(/^data:[^;]+;base64,/, '');
+      await fs.writeFile(tmpWav, Buffer.from(raw, 'base64'));
+      const reqLang = (options.lang || 'zh-CN').replace(/[^a-zA-Z0-9-]/g, '');
+      const escapedPath = tmpWav.replace(/'/g, "''");
+      const psScript = `
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Speech
+$recs = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
+if ($recs.Count -eq 0) { throw "未安装 Windows 离线语音识别语言包" }
+$chosen = $recs | Where-Object { $_.Culture.Name -ieq "${reqLang}" } | Select-Object -First 1
+if (-not $chosen) { $chosen = $recs | Where-Object { $_.Culture.Name -like "zh*" } | Select-Object -First 1 }
+if (-not $chosen) { $chosen = $recs[0] }
+$engine = New-Object System.Speech.Recognition.SpeechRecognitionEngine($chosen)
+$engine.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
+$engine.SetInputToWaveFile('${escapedPath}')
+$parts = New-Object System.Collections.Generic.List[string]
+while ($true) {
+  $res = $engine.Recognize()
+  if ($null -eq $res) { break }
+  if ($res.Text) { $parts.Add($res.Text) }
+}
+$engine.Dispose()
+[Console]::Out.Write(($parts -join "。"))
+`;
+      const { stdout } = await execFileAsync(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript],
+        { windowsHide: true, timeout: 60000, maxBuffer: 4 * 1024 * 1024 }
+      );
+      const text = (stdout || '').trim();
+      return text
+        ? { ok: true, text }
+        : { ok: false, error: '未识别到清晰人声，请靠近麦克风重试或调大录音音量' };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    } finally {
+      await fs.unlink(tmpWav).catch(() => {});
+    }
+  }
+);
+
+// ═════════════════════════════════════════════════════════════
+// 本地语音转写：faster-whisper（CPU int8，离线运行）
+// 能力：状态检测 / 一键安装依赖 / 一键下载模型 / 转写
+// 说明：模型与脚本存放在用户数据目录 asr/ 下，可随时删除重建。
+// ═════════════════════════════════════════════════════════════
+const ASR_WHISPER_SIZES = ['tiny', 'base', 'small', 'medium', 'large-v3'] as const;
+type AsrWhisperSize = (typeof ASR_WHISPER_SIZES)[number];
+
+const ASR_WHISPER_BRIDGE = String.raw`
+import json, os, sys, traceback
+
+def emit(obj):
+    sys.stdout.write("ASRJSON:" + json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+def log(msg, percent=None):
+    prefix = "PROGRESS:" + (str(percent) if percent is not None else "-") + ":"
+    sys.stdout.write(prefix + msg + "\n")
+    sys.stdout.flush()
+
+def do_check(model_dir):
+    try:
+        import faster_whisper  # noqa: F401
+    except Exception as exc:
+        emit({"ok": False, "fasterWhisper": False, "modelReady": False,
+              "error": "faster-whisper 未安装：%s" % exc})
+        return
+    ready = bool(model_dir) and os.path.exists(os.path.join(model_dir, "model.bin"))
+    emit({"ok": True, "fasterWhisper": True, "modelReady": ready, "modelDir": model_dir})
+
+def do_download(model_dir, size):
+    try:
+        from huggingface_hub import snapshot_download
+    except Exception as exc:
+        emit({"ok": False, "error": "huggingface_hub 缺失：%s" % exc})
+        return
+    os.makedirs(model_dir, exist_ok=True)
+    repo = "Systran/faster-whisper-" + size
+    log("正在连接 HuggingFace，准备下载 %s 模型" % size, 5)
+    try:
+        snapshot_download(repo_id=repo, local_dir=model_dir)
+    except TypeError:
+        snapshot_download(repo_id=repo, local_dir=model_dir, local_dir_use_symlinks=False)
+    log("模型文件已就绪", 100)
+    emit({"ok": True, "modelDir": model_dir})
+
+def do_transcribe(model_dir, audio, lang, fast=False):
+    from faster_whisper import WhisperModel
+    log("正在加载模型", 10)
+    model = WhisperModel(model_dir, device="cpu", compute_type="int8")
+    log("正在识别音频", 30)
+    segments, info = model.transcribe(
+        audio, language=(lang or None), vad_filter=(not fast), beam_size=(1 if fast else 5),
+        condition_on_previous_text=False, without_timestamps=fast,
+        initial_prompt=("以下是普通话的句子。" if (lang or "").startswith("zh") else None),
+    )
+    out = {"text": "", "segments": [], "language": getattr(info, "language", ""),
+           "duration": getattr(info, "duration", 0)}
+    for seg in segments:
+        t = (seg.text or "").strip()
+        if not t:
+            continue
+        if not fast:
+            out["segments"].append({"start": round(float(seg.start), 2),
+                                    "end": round(float(seg.end), 2), "text": t})
+        out["text"] = (out["text"] + (" " if fast else "\n") + t) if out["text"] else t
+    emit({"ok": True, "result": out})
+
+def do_serve(model_dir):
+    from faster_whisper import WhisperModel
+    model = WhisperModel(model_dir, device="cpu", compute_type="int8")
+    emit({"ok": True, "ready": True})
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line:
+            continue
+        req = None
+        try:
+            req = json.loads(line)
+            if req.get("cmd") == "quit":
+                break
+            req_id = req.get("id")
+            audio = req.get("audio", "")
+            lang = req.get("lang") or None
+            fast = bool(req.get("fast", False))
+            ctx_prompt = (req.get("prompt") or "").strip()
+            base_prompt = "以下是普通话的简体中文句子，请准确使用中文标点。" if (lang or "").startswith("zh") else ""
+            full_prompt = (base_prompt + " " + ctx_prompt[-80:]).strip() if (base_prompt or ctx_prompt) else None
+            segments, info = model.transcribe(
+                audio,
+                language=lang,
+                vad_filter=(not fast),
+                beam_size=(1 if fast else 5),
+                best_of=(1 if fast else 5),
+                temperature=0.0,
+                condition_on_previous_text=False,
+                without_timestamps=fast,
+                initial_prompt=full_prompt,
+            )
+            out = {"text": "", "segments": [], "language": getattr(info, "language", ""),
+                   "duration": getattr(info, "duration", 0)}
+            for seg in segments:
+                t = (seg.text or "").strip()
+                if not t:
+                    continue
+                if not fast:
+                    out["segments"].append({"start": round(float(seg.start), 2),
+                                            "end": round(float(seg.end), 2), "text": t})
+                out["text"] = (out["text"] + ("" if fast else "\n") + t) if out["text"] else t
+            emit({"id": req_id, "ok": True, "result": out})
+        except Exception:
+            emit({"id": req.get("id") if isinstance(req, dict) else None, "ok": False,
+                  "error": traceback.format_exc(limit=3)})
+
+def main():
+    action = sys.argv[1] if len(sys.argv) > 1 else ""
+    if action == "check":
+        do_check(sys.argv[2] if len(sys.argv) > 2 else "")
+    elif action == "download":
+        do_download(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "small")
+    elif action == "transcribe":
+        do_transcribe(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "")
+    elif action == "serve":
+        do_serve(sys.argv[2])
+    else:
+        emit({"ok": False, "error": "未知动作：" + action})
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        emit({"ok": False, "error": traceback.format_exc(limit=4)})
+`;
+
+function asrRootDir(): string {
+  return path.join(app.getPath('userData'), 'asr');
+}
+
+function asrModelDir(size: string): string {
+  const safe = ASR_WHISPER_SIZES.includes(size as AsrWhisperSize) ? size : 'small';
+  return path.join(asrRootDir(), `faster-whisper-${safe}`);
+}
+
+async function ensureAsrBridgeScript(): Promise<string> {
+  const dir = asrRootDir();
+  await fs.mkdir(dir, { recursive: true });
+  const file = path.join(dir, 'whisper_bridge.py');
+  await fs.writeFile(file, `# -*- coding: utf-8 -*-\n${ASR_WHISPER_BRIDGE}\n`, 'utf8');
+  return file;
+}
+
+let asrPythonCache: string | null = null;
+
+async function resolvePython(): Promise<string | null> {
+  if (asrPythonCache) return asrPythonCache;
+  const candidates: Array<{ cmd: string; args: string[] }> = [
+    { cmd: 'python', args: [] },
+    { cmd: 'py', args: ['-3'] },
+    { cmd: 'python3', args: [] },
+  ];
+  for (const c of candidates) {
+    try {
+      const { stdout } = await execFileAsync(c.cmd, [...c.args, '-c', 'import sys;print(sys.version_info[0])'], {
+        windowsHide: true,
+        timeout: 10000,
+      });
+      if (String(stdout).trim().startsWith('3')) {
+        asrPythonCache = c.cmd + (c.args.length ? ` ${c.args.join(' ')}` : '');
+        return asrPythonCache;
+      }
+    } catch {
+      // try next
+    }
+  }
+  return null;
+}
+
+/** 运行 ASR 桥接脚本：逐行回调 stdout（用于进度推送），返回最终 ASRJSON 结果 */
+function runAsrBridge(
+  python: string,
+  scriptArgs: string[],
+  onLine?: (line: string) => void,
+  timeoutMs = 20 * 60 * 1000
+): Promise<{ ok: boolean; data?: any; error?: string }> {
+  return new Promise((resolve) => {
+    const [cmd, ...cmdPrefix] = python.split(' ');
+    const child = spawn(cmd, [...cmdPrefix, ...scriptArgs], {
+      windowsHide: true,
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+    });
+    let result: any = null;
+    let stderrBuf = '';
+    let stdoutBuf = '';
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        // ignore
+      }
+      resolve({ ok: false, error: '本地引擎超时（可在设置里改用系统引擎或 API）' });
+    }, timeoutMs);
+
+    const handleLine = (rawLine: string) => {
+      const line = rawLine.replace(/\r$/, '');
+      if (!line) return;
+      if (line.startsWith('ASRJSON:')) {
+        try {
+          result = JSON.parse(line.slice(8));
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      if (line.startsWith('PROGRESS:')) {
+        onLine?.(line);
+      }
+    };
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      stdoutBuf += chunk.toString('utf8');
+      const parts = stdoutBuf.split(/\r?\n/);
+      stdoutBuf = parts.pop() || '';
+      parts.forEach(handleLine);
+    });
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderrBuf += chunk.toString('utf8');
+      if (stderrBuf.length > 6000) stderrBuf = stderrBuf.slice(-6000);
+    });
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, error: `无法启动本地引擎：${err.message}` });
+    });
+    child.on('close', () => {
+      clearTimeout(timer);
+      if (stdoutBuf) handleLine(stdoutBuf);
+      if (result) resolve({ ok: Boolean(result.ok), data: result, error: result.error });
+      else {
+        const tail = stderrBuf.trim().split(/\r?\n/).slice(-6).join(' | ');
+        resolve({ ok: false, error: tail || '本地引擎没有返回结果' });
+      }
+    });
+  });
+}
+
+ipcMain.handle('speech:asr-status', async (_event, options?: { size?: string }) => {
+  const size = options?.size || 'small';
+  const modelDir = asrModelDir(size);
+  const python = await resolvePython();
+  if (!python) {
+    return {
+      ok: false,
+      pythonReady: false,
+      fasterWhisper: false,
+      modelReady: false,
+      modelDir,
+      size,
+      error: '未检测到 Python 3。请先安装 Python 3.9+（勾选 Add to PATH），再回到这里点「一键安装」。',
+    };
+  }
+  const script = await ensureAsrBridgeScript();
+  const res = await runAsrBridge(python, [script, 'check', modelDir], undefined, 60000);
+  const data = res.data || {};
+  return {
+    ok: Boolean(data.ok),
+    pythonReady: true,
+    python,
+    fasterWhisper: Boolean(data.fasterWhisper),
+    modelReady: Boolean(data.modelReady),
+    modelDir,
+    size,
+    error: data.error || res.error,
+  };
+});
+
+ipcMain.handle('speech:asr-setup', async (event, options?: { size?: string }) => {
+  const size = options?.size || 'small';
+  const modelDir = asrModelDir(size);
+  const python = await resolvePython();
+  const send = (stage: string, message: string, percent?: number) => {
+    event.sender.send('speech:asr-progress', { stage, message, percent });
+  };
+  if (!python) {
+    return {
+      ok: false,
+      error: '未检测到 Python 3。本机安装 Python 后重启应用即可一键配置（安装时请勾选 Add Python to PATH）。',
+    };
+  }
+  const script = await ensureAsrBridgeScript();
+
+  // 1) 依赖：faster-whisper（会连带安装 ctranslate2 / huggingface_hub）
+  send('deps', '正在检查 faster-whisper 依赖…', 2);
+  const check = await runAsrBridge(python, [script, 'check', modelDir], undefined, 60000);
+  if (!check.data?.fasterWhisper) {
+    send('deps', '正在安装 faster-whisper（首次约 100–300MB，需要联网）…', 5);
+    const [cmd, ...cmdPrefix] = python.split(' ');
+    const installOk = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+      const child = spawn(cmd, [...cmdPrefix, '-m', 'pip', 'install', '--upgrade', 'faster-whisper'], {
+        windowsHide: true,
+        env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+      });
+      let err = '';
+      child.stdout?.on('data', () => send('deps', '正在安装 faster-whisper 依赖…', 20));
+      child.stderr?.on('data', (c: Buffer) => {
+        err += c.toString('utf8');
+        if (err.length > 4000) err = err.slice(-4000);
+      });
+      child.on('error', (e) => resolve({ ok: false, error: e.message }));
+      child.on('close', (code) =>
+        resolve(code === 0 ? { ok: true } : { ok: false, error: err.slice(-600) })
+      );
+    });
+    if (!installOk.ok) {
+      return {
+        ok: false,
+        installed: false,
+        error: `faster-whisper 安装失败：${installOk.error || 'pip 返回非零退出码'}`,
+      };
+    }
+  }
+
+  // 2) 模型权重
+  send('model', `正在准备 ${size} 模型文件…`, 40);
+  const dl = await runAsrBridge(
+    python,
+    [script, 'download', modelDir, size],
+    (line) => {
+      const m = line.match(/^PROGRESS:([^:]*):(.*)$/);
+      const percent = m && m[1] !== '-' ? Number(m[1]) : undefined;
+      send('model', m ? m[2] : line, percent ?? 60);
+    },
+    45 * 60 * 1000
+  );
+  if (!dl.data?.ok) {
+    return { ok: false, installed: true, error: dl.data?.error || dl.error || '模型下载失败' };
+  }
+  const finalCheck = await runAsrBridge(python, [script, 'check', modelDir], undefined, 60000);
+  const ready = Boolean(finalCheck.data?.modelReady);
+  send('done', ready ? '本地引擎已就绪' : '配置完成但未检测到模型文件', 100);
+  return {
+    ok: ready,
+    installed: true,
+    modelReady: ready,
+    modelDir,
+    error: ready ? undefined : '模型文件校验失败，请重试或手动下载 Systran/faster-whisper-' + size,
+  };
+});
+
+// 常驻 faster-whisper 内存守护进程：模型只加载一次，实时流式语音识别延迟从 3s 降至 ~180ms
+interface AsrDaemon {
+  proc: ChildProcess;
+  modelDir: string;
+  ready: boolean;
+  readyPromise: Promise<void>;
+  nextId: number;
+  pending: Map<number, { resolve: (v: { ok: boolean; data?: any; error?: string }) => void; timer: NodeJS.Timeout }>;
+  idleTimer: NodeJS.Timeout | null;
+}
+
+let asrDaemon: AsrDaemon | null = null;
+
+function stopAsrDaemon() {
+  if (!asrDaemon) return;
+  const d = asrDaemon;
+  asrDaemon = null;
+  if (d.idleTimer) clearTimeout(d.idleTimer);
+  for (const [, p] of d.pending) {
+    clearTimeout(p.timer);
+    p.resolve({ ok: false, error: '本地语音引擎已重置' });
+  }
+  d.pending.clear();
+  try {
+    d.proc.stdin?.write(JSON.stringify({ cmd: 'quit' }) + '\n');
+  } catch {
+    // ignore
+  }
+  try {
+    d.proc.kill();
+  } catch {
+    // ignore
+  }
+}
+
+function bumpAsrDaemonIdle(d: AsrDaemon) {
+  if (d.idleTimer) clearTimeout(d.idleTimer);
+  d.idleTimer = setTimeout(() => {
+    if (asrDaemon === d) stopAsrDaemon();
+  }, 10 * 60 * 1000); // 10 分钟空闲自动休眠释放内存
+}
+
+async function ensureAsrDaemon(python: string, script: string, modelDir: string): Promise<AsrDaemon> {
+  if (asrDaemon && asrDaemon.modelDir === modelDir && !asrDaemon.proc.killed) {
+    bumpAsrDaemonIdle(asrDaemon);
+    await asrDaemon.readyPromise;
+    return asrDaemon;
+  }
+  stopAsrDaemon();
+  const [cmd, ...cmdPrefix] = python.split(' ');
+  const proc = spawn(cmd, [...cmdPrefix, script, 'serve', modelDir], {
+    windowsHide: true,
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+  });
+
+  let resolveReady!: () => void;
+  let rejectReady!: (err: Error) => void;
+  const readyPromise = new Promise<void>((res, rej) => {
+    resolveReady = res;
+    rejectReady = rej;
+  });
+
+  const daemon: AsrDaemon = {
+    proc,
+    modelDir,
+    ready: false,
+    readyPromise,
+    nextId: 1,
+    pending: new Map(),
+    idleTimer: null,
+  };
+  asrDaemon = daemon;
+  bumpAsrDaemonIdle(daemon);
+
+  let stdoutBuf = '';
+  let stderrBuf = '';
+
+  const handleLine = (rawLine: string) => {
+    const line = rawLine.replace(/\r$/, '');
+    if (!line.startsWith('ASRJSON:')) return;
+    try {
+      const msg = JSON.parse(line.slice(8));
+      if (msg.ready && !daemon.ready) {
+        daemon.ready = true;
+        resolveReady();
+        return;
+      }
+      if (typeof msg.id === 'number') {
+        const waiter = daemon.pending.get(msg.id);
+        if (waiter) {
+          daemon.pending.delete(msg.id);
+          clearTimeout(waiter.timer);
+          waiter.resolve({ ok: Boolean(msg.ok), data: msg, error: msg.error });
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  proc.stdout?.on('data', (chunk: Buffer) => {
+    stdoutBuf += chunk.toString('utf8');
+    const parts = stdoutBuf.split(/\r?\n/);
+    stdoutBuf = parts.pop() || '';
+    parts.forEach(handleLine);
+  });
+  proc.stderr?.on('data', (chunk: Buffer) => {
+    stderrBuf += chunk.toString('utf8');
+    if (stderrBuf.length > 4000) stderrBuf = stderrBuf.slice(-4000);
+  });
+  proc.on('error', (err) => {
+    if (!daemon.ready) rejectReady(err);
+    if (asrDaemon === daemon) stopAsrDaemon();
+  });
+  proc.on('close', () => {
+    if (!daemon.ready) {
+      rejectReady(new Error(stderrBuf.trim().split(/\r?\n/).slice(-3).join(' | ') || '本地语音守护进程异常退出'));
+    }
+    if (asrDaemon === daemon) stopAsrDaemon();
+  });
+
+  await readyPromise;
+  return daemon;
+}
+
+function queryAsrDaemon(
+  daemon: AsrDaemon,
+  payload: { audio: string; lang: string; fast: boolean; prompt?: string },
+  timeoutMs = 120000
+): Promise<{ ok: boolean; data?: any; error?: string }> {
+  return new Promise((resolve) => {
+    const id = daemon.nextId++;
+    bumpAsrDaemonIdle(daemon);
+    const timer = setTimeout(() => {
+      daemon.pending.delete(id);
+      resolve({ ok: false, error: '本地识别超时' });
+    }, timeoutMs);
+    daemon.pending.set(id, { resolve, timer });
+    try {
+      daemon.proc.stdin?.write(JSON.stringify({ id, ...payload }) + '\n');
+    } catch (err) {
+      daemon.pending.delete(id);
+      clearTimeout(timer);
+      resolve({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+}
+
+ipcMain.handle(
+  'speech:asr-transcribe',
+  async (
+    _event,
+    options: {
+      filePath?: string;
+      wavBase64?: string;
+      lang?: string;
+      size?: string;
+      fast?: boolean;
+      prompt?: string;
+    }
+  ) => {
+    const python = await resolvePython();
+    if (!python) {
+      return { ok: false, error: '未检测到 Python 3，本地引擎不可用。请改用系统引擎或 API。' };
+    }
+    const size = options.size || 'small';
+    const modelDir = asrModelDir(size);
+    if (!fsSync.existsSync(path.join(modelDir, 'model.bin'))) {
+      return {
+        ok: false,
+        needSetup: true,
+        error: `本地 ${size} 模型尚未下载（${modelDir}）。点「下载本地模型」即可自动安装。`,
+      };
+    }
+    const script = await ensureAsrBridgeScript();
+    let audioPath = options.filePath || '';
+    let tmpWav = '';
+    if (!audioPath) {
+      if (!options.wavBase64) return { ok: false, error: '没有可转写的音频' };
+      tmpWav = path.join(os.tmpdir(), `suiji-asr-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
+      await fs.writeFile(
+        tmpWav,
+        Buffer.from(options.wavBase64.replace(/^data:[^;]+;base64,/, ''), 'base64')
+      );
+      audioPath = tmpWav;
+    }
+    try {
+      const lang = options.lang && options.lang !== 'auto' ? options.lang : '';
+      const fast = Boolean(options.fast);
+      let res: { ok: boolean; data?: any; error?: string };
+      try {
+        const daemon = await ensureAsrDaemon(python, script, modelDir);
+        res = await queryAsrDaemon(
+          daemon,
+          { audio: audioPath, lang, fast, prompt: options.prompt },
+          fast ? 15000 : 20 * 60 * 1000
+        );
+      } catch {
+        // Fallback to one-shot bridge if daemon fails to start
+        res = await runAsrBridge(python, [script, 'transcribe', modelDir, audioPath, lang]);
+      }
+      if (!res.data?.ok) return { ok: false, error: res.data?.error || res.error || '本地引擎转写失败' };
+      const r = res.data.result || {};
+      return {
+        ok: true,
+        text: String(r.text || ''),
+        segments: Array.isArray(r.segments) ? r.segments : [],
+        language: r.language,
+        duration: r.duration,
+        engine: `faster-whisper-${size}`,
+      };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    } finally {
+      if (tmpWav) await fs.unlink(tmpWav).catch(() => {});
+    }
+  }
+);
+
+ipcMain.handle('spotlight:hide', () => {
+  spotlightWindow?.hide();
+});
+
+ipcMain.handle('spotlight:focus-main', () => {
+  spotlightWindow?.hide();
+  showAndFocusMainWindow();
+});
+
+ipcMain.handle('spotlight:submit', (_event, payload: unknown) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('spotlight:command', payload);
+    return { ok: true };
+  }
+  return { ok: false };
+});
+
+ipcMain.handle('spotlight:result', (_event, res: unknown) => {
+  if (spotlightWindow && !spotlightWindow.isDestroyed()) {
+    spotlightWindow.webContents.send('spotlight:result', res);
+  }
+});
+
+ipcMain.handle('spotlight:sync-state', (_event, state: unknown) => {
+  if (spotlightWindow && !spotlightWindow.isDestroyed()) {
+    spotlightWindow.webContents.send('spotlight:state-synced', state);
+  }
+});
+
+// Independent always-on-top desktop floating window for 「节点层级导航」 (can move anywhere outside main window!)
+function createLayerNavWindow(): BrowserWindow {
+  if (layerNavWindow && !layerNavWindow.isDestroyed()) return layerNavWindow;
+  layerNavWindow = new BrowserWindow({
+    width: 520,
+    height: 270,
+    minWidth: 320,
+    minHeight: 180,
+    frame: false,
+    transparent: false,
+    backgroundColor: '#ffffff',
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      webSecurity: false,
+    },
+  });
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    layerNavWindow.loadURL(`${devUrl}${devUrl.includes('?') ? '&' : '?'}mode=layer-nav`);
+  } else {
+    layerNavWindow.loadFile(path.join(__dirname, '../dist/index.html'), {
+      query: { mode: 'layer-nav' },
+    });
+  }
+  layerNavWindow.on('closed', () => {
+    layerNavWindow = null;
+  });
+  return layerNavWindow;
+}
+
+ipcMain.handle('layer-nav:open', (_event, initialState?: unknown) => {
+  const win = createLayerNavWindow();
+  const cursorPt = screen.getCursorScreenPoint();
+  const [w, h] = win.getSize();
+  win.setPosition(Math.round(cursorPt.x - w / 2), Math.max(20, Math.round(cursorPt.y - 24)));
+  const showIt = () => {
+    if (win.isDestroyed()) return;
+    win.setAlwaysOnTop(true, 'floating');
+    win.show();
+    win.focus();
+    if (initialState) win.webContents.send('layer-nav:synced', initialState);
+  };
+  if (win.webContents.isLoadingMainFrame()) {
+    win.webContents.once('did-finish-load', showIt);
+  } else {
+    showIt();
+  }
+  return { ok: true };
+});
+
+ipcMain.handle('layer-nav:close', () => {
+  if (layerNavWindow && !layerNavWindow.isDestroyed()) {
+    layerNavWindow.close();
+  }
+});
+
+ipcMain.handle('layer-nav:sync', (_event, state: unknown) => {
+  if (layerNavWindow && !layerNavWindow.isDestroyed()) {
+    layerNavWindow.webContents.send('layer-nav:synced', state);
+  }
+});
+
+ipcMain.handle('layer-nav:request-sync', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('layer-nav:request-sync');
+  }
+});
+
+ipcMain.handle('layer-nav:select', (_event, payload: unknown) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('layer-nav:select', payload);
+  }
+});
+
+app.on('before-quit', () => {
+  stopLiveSpeechProcess();
+  stopAsrDaemon();
+});

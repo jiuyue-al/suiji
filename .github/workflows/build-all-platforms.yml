@@ -1,0 +1,215 @@
+name: Build All Platforms
+
+# 四端一键打包：Windows .exe / macOS .dmg(x64+arm64) / Android .apk / iOS .ipa
+# 用法：GitHub 仓库 → Actions → Build All Platforms → Run workflow
+# 产物：本次运行页面底部的 Artifacts，可分别下载四个平台安装包
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: build-all-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  # ───────────────────────── Windows ─────────────────────────
+  windows:
+    name: Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web + electron bundles
+        run: npm run build
+
+      - name: Package Windows installers
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Collect artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Get-ChildItem release -Filter *.exe -Recurse | ForEach-Object { Copy-Item $_.FullName out\ }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suiji-windows
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # ───────────────────────── macOS ─────────────────────────
+  macos:
+    name: macOS (.dmg ${{ matrix.arch }})
+    # 注意：macos-14/15（Apple Silicon）在私有仓库上需要付费或公开仓库才可用，
+    # 否则报 "configuration 'macos-14-arm64-us-default' is not supported"。
+    # 改用 Intel 标准runner macos-15-intel，交叉构建 x64/arm64 两种 dmg。
+    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web + electron bundles
+        run: npm run build
+
+      - name: Package DMG
+        run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+        env:
+          # 未配置签名证书时 electron-builder 会自动跳过签名（产物可运行，首次打开需右键→打开）
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          find release -maxdepth 1 -name '*.dmg' -exec cp {} out/ \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suiji-macos-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # ───────────────────────── Android ─────────────────────────
+  android:
+    name: Android (.apk)
+    runs-on: ubuntu-latest
+    env:
+      # 移动端不需要 Electron 二进制，省掉 100MB+ 下载
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      # 下面四个 Secret 没配置时为空字符串，发布签名步骤会自动跳过
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web
+        run: npm run build:web
+
+      - name: Add Android platform (first run)
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+
+      - name: Assemble debug APK (可直装)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Assemble release APK (配置了签名才执行)
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        run: |
+          set -e
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          cd android
+          ./gradlew assembleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          find android/app/build/outputs/apk -name '*.apk' -exec cp {} out/ \; || true
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suiji-android
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # ───────────────────────── iOS ─────────────────────────
+  ios:
+    name: iOS (.ipa)
+    # 同 macOS：私有仓库用 Intel 标准 runner（Apple Silicon runner 需付费/公开仓库）
+    runs-on: macos-15-intel
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web
+        run: npm run build:web
+
+      - name: Add iOS platform (first run)
+        run: |
+          if [ ! -d ios ]; then npx cap add ios; fi
+          npx cap sync ios
+
+      - name: Build unsigned IPA (无需证书)
+        run: |
+          set -e
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -archivePath build/App.xcarchive archive \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            | tail -n 30
+          mkdir -p build/Payload
+          cp -R build/App.xcarchive/Products/Applications/App.app build/Payload/
+          cd build
+          zip -qry ../Suiji-unsigned.ipa Payload
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          if [ -f ios/App/Suiji-unsigned.ipa ]; then cp ios/App/Suiji-unsigned.ipa out/; fi
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suiji-ios-ipa
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30

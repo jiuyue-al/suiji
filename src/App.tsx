@@ -1,0 +1,894 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Sparkles, FolderOpen, Kanban, StickyNote } from 'lucide-react';
+import { useIsMobile } from './utils/platform';
+import { useWorkspaceStore } from './store/useWorkspaceStore';
+import { TopBar } from './components/TopBar';
+import { Sidebar } from './components/Sidebar';
+import { DocumentsOverview } from './components/DocumentsOverview';
+import { OutlineEditor } from './components/OutlineEditor';
+import { MindMapView } from './components/MindMapView';
+import { WhiteboardView } from './components/WhiteboardView';
+import { ProjectBoardView } from './components/ProjectBoardView';
+import { StickyNotesView } from './components/StickyNotesView';
+import { PageGraphView } from './components/PageGraphView';
+import { TemplateGalleryView } from './components/TemplateGalleryView';
+import { SidePreviewDrawer } from './components/SidePreviewDrawer';
+import { AIAssistantDrawer } from './components/AIAssistantDrawer';
+import { TabBar } from './components/TabBar';
+import { CommandPalette } from './components/CommandPalette';
+import { SettingsModal } from './components/SettingsModal';
+import { AICreateModal } from './components/AICreateModal';
+import { AICreateView } from './components/AICreateView';
+import { ShareModal } from './components/ShareModal';
+import { ImageLightbox } from './components/ImageLightbox';
+import { OnboardingWizard } from './components/OnboardingWizard';
+import { QuickNotePopup } from './components/QuickNotePopup';
+import { SpotlightPopup } from './components/SpotlightPopup';
+import { LayerNavPopup } from './components/LayerNavPopup';
+import { CloverAIIcon } from './components/CloverAIIcon';
+import { getEffectiveShortcut, matchesShortcut, toElectronAccelerator } from './utils/shortcuts';
+import { applyUiThemePalette } from './utils/colors';
+import { DEFAULT_AI_PROVIDERS } from './store/useWorkspaceStore';
+import { callAIChat } from './utils/aiClient';
+import { exportToMarkdown, parseMarkdown } from './utils/importExport';
+import { createNode } from './utils/tree';
+
+const IS_QUICKNOTE_POPUP =
+  typeof window !== 'undefined' && window.location.search.includes('mode=quicknote');
+const IS_SPOTLIGHT_POPUP =
+  typeof window !== 'undefined' && window.location.search.includes('mode=spotlight');
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || '界面渲染异常' };
+  }
+  componentDidCatch(error: Error) {
+    console.error('[Suiji ErrorBoundary]', error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="h-full w-full flex flex-col items-center justify-center gap-3 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 p-6">
+          <div className="text-base font-bold">页面遇到意外异常，已自动保护数据</div>
+          <div className="text-xs text-slate-400 max-w-md text-center">{this.state.message}</div>
+          <button
+            type="button"
+            onClick={() => {
+              useWorkspaceStore.getState().setSidebarFilter('all');
+              this.setState({ hasError: false, message: '' });
+            }}
+            className="rounded-xl bg-[var(--ui-accent)] text-white px-4 py-2 text-xs font-medium hover:opacity-90"
+          >
+            恢复到「我的文档」
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export const App: React.FC = () => {
+  if (IS_QUICKNOTE_POPUP) {
+    return <QuickNotePopup />;
+  }
+  if (IS_SPOTLIGHT_POPUP) {
+    return <SpotlightPopup />;
+  }
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'layer-nav') {
+    return <LayerNavPopup />;
+  }
+  return (
+    <AppErrorBoundary>
+      <MainApp />
+    </AppErrorBoundary>
+  );
+};
+
+const MainApp: React.FC = () => {
+  const {
+    hydrated,
+    hydrate,
+    sidebarOpen,
+    setSidebarOpen,
+    mainView,
+    viewMode,
+    setViewMode,
+    theme,
+    stickyNotes,
+    settings,
+    updateSettings,
+    presentationMode,
+    setPresentationMode,
+    setMainView,
+    createDocument,
+    createFolder,
+    addStickyNote,
+    updateStickyNote,
+    deleteStickyNote,
+    persist,
+    setCommandPaletteOpen,
+    setSettingsOpen,
+    aiAssistantOpen,
+    setAiAssistantOpen,
+    undo,
+    redo,
+  } = useWorkspaceStore();
+
+  const [lightboxState, setLightboxState] = useState<{
+    src: string;
+    onReplace?: (nextSrc: string) => void;
+  } | null>(null);
+  const [closePromptOpen, setClosePromptOpen] = useState(false);
+  const [rememberCloseChoice, setRememberCloseChoice] = useState(false);
+  const [lightboxImg, setLightboxImg] = useState<{ src: string; onReplace?: (next: string) => void } | null>(null);
+  const isMobile = useIsMobile();
+
+  // Auto-collapse sidebar on mobile screens & after switching views/docs on mobile
+  const activeDocIdForMobile = useWorkspaceStore((s) => s.activeDocumentId);
+  useEffect(() => {
+    if (isMobile) setSidebarOpen(false);
+  }, [isMobile, mainView, activeDocIdForMobile, setSidebarOpen]);
+
+  useEffect(() => {
+    const onPreview = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (typeof detail === 'string' && detail) {
+        setLightboxImg({ src: detail });
+      } else if (detail && typeof detail === 'object' && typeof detail.src === 'string') {
+        setLightboxImg({ src: detail.src, onReplace: detail.onReplace });
+      }
+    };
+    window.addEventListener('suiji:preview-image', onPreview);
+    return () => window.removeEventListener('suiji:preview-image', onPreview);
+  }, []);
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const [splitRatio, setSplitRatio] = useState<number>(() => settings.splitRatio ?? 50);
+  const [draggingSplit, setDraggingSplit] = useState(false);
+
+  useEffect(() => {
+    if (typeof settings.splitRatio === 'number') {
+      setSplitRatio(settings.splitRatio);
+    }
+  }, [settings.splitRatio]);
+
+  useEffect(() => {
+    if (!draggingSplit) return;
+    let latestRatio = splitRatio;
+    const onMove = (e: MouseEvent) => {
+      const box = splitContainerRef.current;
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      if (rect.width < 100) return;
+      const pct = Math.min(80, Math.max(20, ((e.clientX - rect.left) / rect.width) * 100));
+      latestRatio = Number(pct.toFixed(2));
+      setSplitRatio(latestRatio);
+    };
+    const onUp = () => {
+      setDraggingSplit(false);
+      updateSettings({ splitRatio: latestRatio });
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [draggingSplit, splitRatio, updateSettings]);
+
+  useEffect(() => {
+    const onPreview = (e: Event) => {
+      const detail = (
+        e as CustomEvent<string | { src: string; onReplace?: (nextSrc: string) => void }>
+      ).detail;
+      if (!detail) return;
+      if (typeof detail === 'string') {
+        setLightboxState({ src: detail });
+      } else if (detail.src) {
+        setLightboxState(detail);
+      }
+    };
+    window.addEventListener('suiji:preview-image', onPreview);
+    return () => window.removeEventListener('suiji:preview-image', onPreview);
+  }, []);
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
+  // Listen to Electron close-confirmation request & system tray context menu actions
+  useEffect(() => {
+    const offClose = window.electronAPI?.onCloseRequested?.(() => {
+      setRememberCloseChoice(false);
+      setClosePromptOpen(true);
+    });
+    const offTray = window.electronAPI?.onTrayAction?.((action) => {
+      if (action === 'new-doc') {
+        createDocument('', null);
+      } else if (action === 'new-folder') {
+        createFolder('新建文件夹', null);
+        setMainView('home');
+      } else if (action === 'quick-note') {
+        setMainView('notes');
+        addStickyNote('', 'yellow', { style: 'memo', title: '今日速记' });
+      } else if (action === 'open-kanban') {
+        setMainView('kanban');
+      } else if (action === 'save-now') {
+        void persist();
+      } else if (action === 'open-settings') {
+        setSettingsOpen(true);
+      }
+    });
+    return () => {
+      if (offClose) offClose();
+      if (offTray) offTray();
+    };
+  }, [createDocument, createFolder, addStickyNote, setMainView, persist, setSettingsOpen]);
+
+  // Apply UI theme palette & overall surface shell CSS variables globally
+  useEffect(() => {
+    applyUiThemePalette(
+      settings.uiPalette,
+      settings.customUiPalette,
+      theme === 'dark',
+      settings.uiSurface,
+      settings.customUiSurface
+    );
+  }, [settings.uiPalette, settings.customUiPalette, settings.uiSurface, settings.customUiSurface, theme]);
+
+  // Apply UI scale cleanly via Electron native webFrame zoom (zero resize glitches or fixed-pos drift!)
+  useEffect(() => {
+    const scale = settings.uiScale ?? 1;
+    if (window.electronAPI?.setZoomFactor) {
+      window.electronAPI.setZoomFactor(scale);
+    }
+  }, [settings.uiScale]);
+
+  // Register user-imported custom fonts via CSS FontFace API
+  useEffect(() => {
+    const fonts = settings.customFonts ?? [];
+    fonts.forEach((f) => {
+      const exists = Array.from(document.fonts).some((loaded) => loaded.family === f.name);
+      if (exists) return;
+      try {
+        const ff = new FontFace(f.name, `url("${f.dataUrl}")`);
+        ff.load().then((loaded) => document.fonts.add(loaded)).catch(() => {});
+      } catch {
+        // ignore invalid font
+      }
+    });
+  }, [settings.customFonts]);
+
+  // Apply chosen font family & weight globally ONLY when fontScope === 'global';
+  // when fontScope === 'document' (default), UI stays crisp in system default font while document uses chosen font!
+  useEffect(() => {
+    const defaultSysFont = 'system-ui, -apple-system, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif';
+    if (settings.fontScope !== 'global') {
+      document.documentElement.style.fontFamily = defaultSysFont;
+      document.body.style.fontFamily = defaultSysFont;
+      document.body.style.fontWeight = '';
+      return;
+    }
+    const ff = settings.fontFamily;
+    const resolved =
+      ff === 'serif'
+        ? '"Noto Serif SC", "STSong", "SimSun", Georgia, "Microsoft YaHei UI", serif'
+        : ff === 'mono'
+        ? '"Cascadia Code", "JetBrains Mono", Consolas, "NSimSun", "Microsoft YaHei UI", monospace'
+        : ff === 'modern-sans'
+        ? '"Segoe UI", "DengXian", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+        : ff && ff !== 'sans'
+        ? `"${ff}", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif`
+        : defaultSysFont;
+    document.documentElement.style.fontFamily = resolved;
+    document.body.style.fontFamily = resolved;
+    document.body.style.fontWeight =
+      settings.fontWeight === 'bold' ? '600' : settings.fontWeight === 'medium' ? '500' : '400';
+  }, [settings.fontFamily, settings.fontScope, settings.fontWeight, settings.customFonts]);
+
+  // Sync global shortcuts (Ctrl+· quick note & main window toggle) to Electron whenever settings hydrate/change
+  useEffect(() => {
+    if (!hydrated) return;
+    const qn = getEffectiveShortcut(settings.shortcuts, 'quickNote');
+    const tm = getEffectiveShortcut(settings.shortcuts, 'toggleMainWindow');
+    void window.electronAPI?.syncGlobalShortcuts?.({
+      quickNote: toElectronAccelerator(qn),
+      toggleMainWindow: toElectronAccelerator(tm),
+    });
+  }, [hydrated, settings.shortcuts]);
+
+  // Keep standalone QuickNote floating window in sync with live sticky notes
+  useEffect(() => {
+    if (!hydrated) return;
+    void window.electronAPI?.broadcastStickyNotes?.(stickyNotes);
+  }, [hydrated, stickyNotes]);
+
+  // Global Ctrl+Space Floating AI Spotlight State Sync + Multi-Turn Contextual Command Executor
+  useEffect(() => {
+    const pushStateToSpotlight = () => {
+      const store = useWorkspaceStore.getState();
+      const providers = (store.settings.aiProviders ?? DEFAULT_AI_PROVIDERS).map((p) => ({
+        id: p.id,
+        name: p.name,
+        activeModel: p.activeModel,
+        hasKey: Boolean(p.apiKey?.trim()),
+      }));
+      const activeList = store.documents.filter((d) => !d.deleted);
+      const currentDoc = store.activeDocumentId
+        ? activeList.find((d) => d.id === store.activeDocumentId)
+        : null;
+      const otherRecent = activeList
+        .filter((d) => !currentDoc || d.id !== currentDoc.id)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, currentDoc ? 4 : 5);
+      const recentDocs = [
+        ...(currentDoc ? [{ id: currentDoc.id, title: currentDoc.title || '无标题文档', isCurrent: true }] : []),
+        ...otherRecent.map((d) => ({ id: d.id, title: d.title || '无标题文档', isCurrent: false })),
+      ];
+      void window.electronAPI?.syncSpotlightState?.({
+        providers,
+        activeProviderId: store.settings.activeProviderId,
+        recentDocs,
+        isDark: store.theme === 'dark',
+        spotlightStyle: store.settings.spotlightStyle,
+      });
+    };
+
+    const offReqState = window.electronAPI?.onSpotlightRequestState?.(pushStateToSpotlight);
+
+    const offSpotlight = window.electronAPI?.onSpotlightCommand?.(async (rawPayload) => {
+      const prompt = String(rawPayload.prompt || '').trim();
+      const mode = String(rawPayload.mode || 'auto');
+      const engineChoice = String(rawPayload.engineChoice || 'auto');
+      const explicitTargetDocId = typeof rawPayload.targetDocId === 'string' ? rawPayload.targetDocId : undefined;
+      const attachedFile = rawPayload.attachedFile as { name: string; text: string } | null | undefined;
+      const attachedImage = rawPayload.attachedImage as { name: string; dataUrl: string } | null | undefined;
+
+      if (!prompt) return;
+      const store = useWorkspaceStore.getState();
+      const reply = (ok: boolean, summary: string, docId?: string, docTitle?: string) => {
+        void window.electronAPI?.sendSpotlightResult?.({ ok, summary, docId, docTitle });
+        pushStateToSpotlight();
+      };
+
+      try {
+        // Instant navigation shortcuts
+        if (mode === 'auto' && /^打开?(项目)?看板/.test(prompt)) {
+          store.setMainView('kanban');
+          reply(true, '已为你切换到「项目看板与排期」');
+          return;
+        }
+        if (mode === 'auto' && /^打开?便利贴/.test(prompt)) {
+          store.setMainView('notes');
+          reply(true, '已为你切换到「便利贴速记」');
+          return;
+        }
+        if (mode === 'auto' && /^打开?(页面)?关系图/.test(prompt)) {
+          store.setMainView('graph');
+          reply(true, '已为你切换到「页面关系图」');
+          return;
+        }
+        if (mode === 'auto' && /^打开?设置/.test(prompt)) {
+          store.setSettingsOpen(true);
+          reply(true, '已为你打开「偏好设置」');
+          return;
+        }
+
+        // Direct Sticky Note mode
+        if (mode === 'note' || (mode === 'auto' && /^(贴|记|新建)(一张|个)?便利贴/.test(prompt))) {
+          const content = prompt.replace(/^(贴|记|新建)(一张|个)?便利贴[：:\s]*/, '') || prompt;
+          store.addStickyNote(content, 'yellow', { style: 'memo', title: '全局速记' });
+          reply(true, `已贴上便利贴：「${content.slice(0, 24)}」`);
+          return;
+        }
+
+        // Direct Kanban task mode
+        if (mode === 'kanban') {
+          const today = new Date().toISOString().slice(0, 10);
+          const id = store.createDocument(prompt.slice(0, 32), null, {
+            projectStatus: store.kanbanColumns[0]?.id || 'idea',
+            startDate: today,
+            endDate: today,
+            summary: prompt,
+          });
+          reply(true, `已加入项目看板：「${prompt.slice(0, 24)}」`, id, prompt.slice(0, 32));
+          return;
+        }
+
+        // Resolve target document for continuous / existing-note modification
+        let targetDoc = explicitTargetDocId
+          ? store.documents.find((d) => d.id === explicitTargetDocId && !d.deleted)
+          : undefined;
+        if (!targetDoc && mode === 'auto') {
+          // Also match if user explicitly named an existing document title with modify intent
+          const wantsModify = /修改|润色|补充|扩写|精简|改一下|加上|更新|优化/.test(prompt);
+          if (wantsModify) {
+            targetDoc = store.documents.find(
+              (d) => !d.deleted && d.title && d.title.length >= 2 && prompt.includes(d.title)
+            );
+          }
+        }
+
+        // Resolve AI provider according to user's engineChoice
+        const providers = store.settings.aiProviders ?? DEFAULT_AI_PROVIDERS;
+        const chosenProv =
+          engineChoice === 'local'
+            ? null
+            : engineChoice === 'auto'
+            ? providers.find((p) => p.id === store.settings.activeProviderId) ?? providers[0]
+            : providers.find((p) => p.id === engineChoice) ?? providers[0];
+
+        const extraContext = attachedFile
+          ? `\n\n参考附件《${attachedFile.name}》内容：\n${attachedFile.text.slice(0, 8000)}`
+          : '';
+
+        // Branch 1: Modify an existing / just-created document in-place!
+        if (targetDoc) {
+          const curMd = exportToMarkdown(targetDoc);
+          if (chosenProv?.apiKey?.trim()) {
+            const md = await callAIChat(
+              chosenProv,
+              [
+                {
+                  role: 'system',
+                  content:
+                    '你是「随记」桌面端智能大纲编辑助手。请严格根据用户的修改指令，在保留原有核心信息的基础上修改下方大纲，只返回修改后的完整中文 Markdown 列表大纲（不要多余解释）。',
+                },
+                {
+                  role: 'user',
+                  content: `文档标题：${targetDoc.title}\n\n当前文档内容：\n${curMd.slice(0, 10000)}${extraContext}\n\n修改要求：${prompt}`,
+                },
+              ],
+              { temperature: 0.45 }
+            );
+            const parsed = parseMarkdown(md, targetDoc.title);
+            const finalNodes = attachedImage
+              ? [createNode(attachedImage.name, { image: attachedImage.dataUrl }), ...parsed.nodes]
+              : parsed.nodes;
+            store.updateDocumentNodes(targetDoc.id, finalNodes, true);
+            store.selectDocument(targetDoc.id);
+            reply(
+              true,
+              `已智能修改《${targetDoc.title || '无标题文档'}》（可继续输入要求修改，Ctrl+Z 可撤销）`,
+              targetDoc.id,
+              targetDoc.title || '无标题文档'
+            );
+            return;
+          } else {
+            // Local engine fallback: append user's note/image cleanly to target doc
+            const appended = [
+              ...targetDoc.nodes,
+              createNode(prompt, attachedImage ? { image: attachedImage.dataUrl } : undefined),
+            ];
+            store.updateDocumentNodes(targetDoc.id, appended, true);
+            store.selectDocument(targetDoc.id);
+            reply(
+              true,
+              `已本地追加内容到《${targetDoc.title || '无标题文档'}》`,
+              targetDoc.id,
+              targetDoc.title || '无标题文档'
+            );
+            return;
+          }
+        }
+
+        // Branch 2: Create a brand new structured outline document (with optional file/image context!)
+        if (chosenProv?.apiKey?.trim()) {
+          const md = await callAIChat(
+            chosenProv,
+            [
+              {
+                role: 'system',
+                content:
+                  '你是「随记」桌面端全局 AI 助手。请根据用户的想法或附件内容，直接输出一份结构清晰、可直接使用的中文 Markdown 大纲（第一行 # 标题，下面用 - 分级列表），不要多余废话。',
+              },
+              { role: 'user', content: `${prompt}${extraContext}` },
+            ],
+            { temperature: 0.5 }
+          );
+          const parsed = parseMarkdown(md, attachedFile?.name.replace(/\.[^.]+$/, '') || prompt.slice(0, 24));
+          const finalNodes = attachedImage
+            ? [createNode(attachedImage.name, { image: attachedImage.dataUrl }), ...parsed.nodes]
+            : parsed.nodes;
+          const docTitle = parsed.title || prompt.slice(0, 24);
+          const id = store.createDocument(docTitle, null, {
+            nodes: finalNodes,
+            category: 'AI 创作',
+          });
+          reply(true, `已生成大纲《${docTitle}》，可继续直接输入要求修改它`, id, docTitle);
+        } else {
+          const baseTitle = attachedFile?.name.replace(/\.[^.]+$/, '') || prompt.slice(0, 24);
+          const parsed = parseMarkdown(
+            attachedFile ? attachedFile.text : `# ${baseTitle}\n- ${prompt}`,
+            baseTitle
+          );
+          const finalNodes = attachedImage
+            ? [createNode(attachedImage.name, { image: attachedImage.dataUrl }), ...parsed.nodes]
+            : parsed.nodes;
+          const id = store.createDocument(baseTitle, null, { nodes: finalNodes });
+          reply(true, `已使用本地引擎创建《${baseTitle}》，可继续输入要求追加修改`, id, baseTitle);
+        }
+      } catch (err) {
+        reply(false, `执行失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+    });
+    return () => {
+      if (offReqState) offReqState();
+      if (offSpotlight) offSpotlight();
+    };
+  }, []);
+
+  // Receive creates/updates/deletes committed from the floating QuickNote window
+  useEffect(() => {
+    const offCommit = window.electronAPI?.onQuickNoteCommit?.((payload) => {
+      if (payload.action === 'create') {
+        addStickyNote(payload.content ?? '', payload.color ?? 'yellow', {
+          title: payload.title,
+          style: payload.style ?? 'memo',
+        });
+      } else if (payload.action === 'update' && payload.id) {
+        updateStickyNote(payload.id, {
+          title: payload.title,
+          content: payload.content ?? '',
+          color: payload.color ?? 'yellow',
+        });
+      } else if (payload.action === 'delete' && payload.id) {
+        deleteStickyNote(payload.id);
+      } else if (payload.action === 'open-main') {
+        setMainView('notes');
+      }
+    });
+    return () => {
+      if (offCommit) offCommit();
+    };
+  }, [addStickyNote, updateStickyNote, deleteStickyNote, setMainView]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const sc = settings.shortcuts;
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'quickNote'))) {
+        e.preventDefault();
+        void window.electronAPI?.toggleQuickNote?.();
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'toggleAlwaysOnTop'))) {
+        e.preventDefault();
+        void (async () => {
+          const cur = await window.electronAPI?.getAlwaysOnTop?.();
+          await window.electronAPI?.setAlwaysOnTop?.(!cur);
+        })();
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'commandPalette'))) {
+        e.preventDefault();
+        setCommandPaletteOpen(true);
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'openSettings'))) {
+        e.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'newDocument'))) {
+        e.preventDefault();
+        createDocument('', null);
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'openStickyNotes'))) {
+        e.preventDefault();
+        setMainView('notes');
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'toggleSidebar'))) {
+        e.preventDefault();
+        setSidebarOpen(!sidebarOpen);
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'switchOutline'))) {
+        e.preventDefault();
+        setViewMode('outline');
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'switchSplit'))) {
+        e.preventDefault();
+        setViewMode('split');
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'switchMindMap'))) {
+        e.preventDefault();
+        setViewMode('mindmap');
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'switchWhiteboard'))) {
+        e.preventDefault();
+        setViewMode('whiteboard');
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        const tag = (document.activeElement as HTMLElement)?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+          e.preventDefault();
+          undo();
+        }
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))
+      ) {
+        e.preventDefault();
+        redo();
+      } else if (e.key === 'Escape' && presentationMode) {
+        setPresentationMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    settings.shortcuts,
+    sidebarOpen,
+    setSidebarOpen,
+    setViewMode,
+    setMainView,
+    createDocument,
+    setCommandPaletteOpen,
+    setSettingsOpen,
+    undo,
+    redo,
+    presentationMode,
+    setPresentationMode,
+  ]);
+
+  if (!hydrated) {
+    return (
+      <div className="h-full w-full flex items-center justify-center bg-white dark:bg-slate-900 text-slate-400 text-sm">
+        正在加载本地工作区...
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full w-full flex flex-col bg-[var(--app-bg)] text-slate-900 dark:text-slate-100 overflow-hidden">
+      {!presentationMode && <TopBar />}
+
+      {presentationMode && (
+        <button
+          type="button"
+          onClick={() => setPresentationMode(false)}
+          className="fixed top-4 left-4 z-50 inline-flex items-center gap-1.5 rounded-full bg-slate-900/80 text-white px-3 py-1.5 text-xs shadow-lg hover:bg-slate-800"
+        >
+          <X className="w-3.5 h-3.5" /> 退出演示 (Esc)
+        </button>
+      )}
+
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {!presentationMode && sidebarOpen && !isMobile && <Sidebar />}
+        {!presentationMode && sidebarOpen && isMobile && (
+          <div className="fixed inset-0 z-[80] flex">
+            <div className="relative z-10 h-full shadow-2xl max-w-[82vw] flex">
+              <Sidebar />
+            </div>
+            <div
+              onClick={() => setSidebarOpen(false)}
+              className="flex-1 bg-slate-900/40 backdrop-blur-[2px]"
+            />
+          </div>
+        )}
+
+        <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+          {!presentationMode && !isMobile && <TabBar />}
+          <main className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+            {mainView === 'home' && <DocumentsOverview />}
+            {mainView === 'kanban' && <ProjectBoardView />}
+            {mainView === 'notes' && <StickyNotesView />}
+            {mainView === 'graph' && <PageGraphView />}
+            {mainView === 'templates' && <TemplateGalleryView />}
+            {mainView === 'ai-create' && <AICreateView />}
+            {mainView === 'editor' && (
+              <>
+                {viewMode === 'outline' && <OutlineEditor />}
+                {viewMode === 'mindmap' && <MindMapView />}
+                {viewMode === 'whiteboard' && <WhiteboardView />}
+                {viewMode === 'split' && (
+                  <div ref={splitContainerRef} className="relative flex-1 flex h-full min-w-0 overflow-hidden">
+                    {draggingSplit && <div className="fixed inset-0 z-50 cursor-col-resize" />}
+                    <div
+                      style={{ width: `${splitRatio}%` }}
+                      className="h-full flex min-w-0 shrink-0 overflow-hidden"
+                    >
+                      <OutlineEditor />
+                    </div>
+                    <div
+                      role="separator"
+                      aria-orientation="vertical"
+                      title="拖动调整左右分屏宽度 · 双击恢复 1:1"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setDraggingSplit(true);
+                      }}
+                      onDoubleClick={() => {
+                        setSplitRatio(50);
+                        updateSettings({ splitRatio: 50 });
+                      }}
+                      className={`group/split relative w-2 -mx-[3px] z-20 shrink-0 cursor-col-resize flex items-center justify-center transition-colors ${
+                        draggingSplit ? 'bg-slate-300/60 dark:bg-slate-600/60' : 'hover:bg-slate-200/60 dark:hover:bg-slate-700/50'
+                      }`}
+                    >
+                      <div className="w-px h-full bg-slate-200 dark:bg-slate-800 group-hover/split:bg-slate-400 dark:group-hover/split:bg-slate-500 transition-colors" />
+                      <div className="absolute top-1/2 -translate-y-1/2 w-1 h-9 rounded-full bg-slate-300 dark:bg-slate-600 opacity-60 group-hover/split:opacity-100 group-hover/split:bg-slate-500 transition" />
+                    </div>
+                    <div className="flex-1 h-full flex min-w-0 overflow-hidden">
+                      <MindMapView />
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </main>
+        </div>
+
+        {!presentationMode && <SidePreviewDrawer />}
+        {!presentationMode && <AIAssistantDrawer />}
+      </div>
+
+      {/* Mobile Native-Style Bottom Navigation Bar (iOS & Android < 768px) */}
+      {isMobile && !presentationMode && (
+        <nav
+          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+          className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-[var(--ui-chrome-bg)] dark:bg-slate-900/95 backdrop-blur flex items-center justify-around px-1 py-1.5 z-40"
+        >
+          {(
+            [
+              { id: 'home', label: '文档', icon: FolderOpen },
+              { id: 'kanban', label: '看板', icon: Kanban },
+              { id: 'notes', label: '便利贴', icon: StickyNote },
+              { id: 'ai-create', label: 'AI 创建', icon: Sparkles },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = mainView === item.id || (item.id === 'home' && mainView === 'editor');
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setAiAssistantOpen(false);
+                  setMainView(item.id);
+                }}
+                className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium transition ${
+                  active
+                    ? 'text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)]'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <Icon className="size-4" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setAiAssistantOpen(!aiAssistantOpen)}
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium transition ${
+              aiAssistantOpen
+                ? 'text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)]'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <CloverAIIcon className="size-4 text-[var(--ui-accent)]" />
+            <span>AI 助手</span>
+          </button>
+        </nav>
+      )}
+
+      <CommandPalette />
+      <SettingsModal />
+      <AICreateModal />
+      <ShareModal />
+      <ImageLightbox
+        src={lightboxState?.src ?? null}
+        onReplace={lightboxState?.onReplace}
+        onClose={() => setLightboxState(null)}
+      />
+      <OnboardingWizard />
+
+      {/* Bottom-Right Floating AI Assistant Pill (Desktop only; mobile uses bottom bar) */}
+      {!isMobile && !presentationMode && !aiAssistantOpen && (
+        <button
+          type="button"
+          onClick={() => setAiAssistantOpen(true)}
+          title="打开 AI 智能助手侧边栏"
+          className={`fixed z-30 right-5 ${
+            mainView === 'editor' && (viewMode === 'mindmap' || viewMode === 'split')
+              ? 'bottom-16'
+              : 'bottom-5'
+          } inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-accent-border)] bg-white/95 dark:bg-slate-800/95 hover:bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] px-3.5 py-2 text-xs font-semibold shadow-lg hover:shadow-xl transition`}
+        >
+          <CloverAIIcon className="size-4 text-[var(--ui-accent)]" />
+          AI 助手
+        </button>
+      )}
+
+      {/* Global Full-Screen Image Lightbox (Whiteboard / Outline / MindMap double-click preview) */}
+      {lightboxImg && (
+        <ImageLightbox
+          src={lightboxImg.src}
+          onReplace={lightboxImg.onReplace}
+          onClose={() => setLightboxImg(null)}
+        />
+      )}
+
+      {/* Close Window Behavior Prompt Modal (Tray vs Quit) */}
+      {closePromptOpen && (
+        <div
+          onClick={() => setClosePromptOpen(false)}
+          className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-2xl space-y-4 animate-pop"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">关闭「随记」窗口</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                  你可以将随记最小化到右下角系统托盘后台运行，随时点击或右键托盘图标快速打开。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setClosePromptOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={rememberCloseChoice}
+                onChange={(e) => setRememberCloseChoice(e.target.checked)}
+                className="rounded accent-slate-700"
+              />
+              <span>记住我的选择，以后不再提示（可在设置中修改）</span>
+            </label>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setClosePromptOpen(false);
+                  if (rememberCloseChoice) updateSettings({ closeBehavior: 'quit' });
+                  void window.electronAPI?.confirmCloseAction?.('quit', rememberCloseChoice);
+                }}
+                className="rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                直接退出应用
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setClosePromptOpen(false);
+                  if (rememberCloseChoice) updateSettings({ closeBehavior: 'tray' });
+                  void window.electronAPI?.confirmCloseAction?.('tray', rememberCloseChoice);
+                }}
+                className="rounded-xl bg-[#eef3f8] dark:bg-slate-700 border border-[#d6e0ea] dark:border-slate-600 text-[#3e5975] dark:text-white px-4 py-2 text-xs font-semibold hover:bg-[#e2eaf3] dark:hover:bg-slate-600"
+              >
+                最小化到后台托盘
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default App;
