@@ -8,9 +8,10 @@
 
 ## 🎬 产品宣传片
 
-[![随记 · 产品宣传动画](docs/media/promo-poster.jpg)](docs/media/suiji-promo.mp4)
+![随记 · 产品宣传动画预览](docs/media/promo-preview.gif)
 
-> 1280×720 / 60fps / 60 秒 —— 点击封面观看（约 14 MB）
+> 上面是 **8 秒动图预览**（约 3.7 MB，自动播放）。
+> 完整版 60 秒：**[观看 / 下载完整宣传片](docs/media/suiji-promo.mp4)**（1280×720 / 60fps / 约 14 MB）
 
 ---
 
