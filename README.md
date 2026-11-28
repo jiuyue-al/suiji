@@ -1,2 +1,133 @@
-# -
-一款好用方便多功能的笔记软件
+# 随记 · Suiji
+
+> 一款好用、方便、多功能的**本地优先**笔记软件：大纲笔记 × 思维导图 × 白板画布 × 项目看板 × 便利贴 × AI 语音。
+>
+> 数据全部存在本机，打开即用，不联网也能写。
+
+---
+
+## ✨ 功能
+
+### 笔记与视图
+- **大纲笔记**：块级大纲，`Enter` 同级、`Tab` 缩进、`Ctrl/⌘ + .` 折叠，跨行拖拽框选、多选批量操作
+- **思维导图**：与大纲实时双向同步，右键改布局（向右/双向/组织架构图）
+- **分屏视图**：左大纲 + 右导图同屏
+- **白板画布**：内置 Excalidraw，可嵌入视频/音乐
+- **视觉化皮肤**：字体、行高、UI 缩放、莫兰迪配色、自定义强调色
+
+### 组织与排期
+- **多维项目视图**：看板 / 自由时间轴 / 日历三合一，任务卡片可跨行拖动改期
+- **便利贴墙**：全局速记浮窗（快捷键呼出），支持贴回主窗口
+- **页面关系图**：文档之间的引用关系可视化
+- **模板中心** + 自定义分类 + 星标 + 回收站
+
+### AI
+- **多 API 渠道管理**：DeepSeek / OpenAI / 智谱 GLM / 小米 MiMo / 硅基流动 / Ollama / 自定义中转
+  - 每个渠道标注能力（对话 / 语音转写 / 视觉），切换模型不影响其他渠道配置
+- **语音转写三引擎**：
+  - **本地模型**（faster-whisper，离线、免费、可一键下载）
+  - **系统识别**（Windows 自带语音引擎）
+  - **渠道 API**（OpenAI Whisper / 智谱 `glm-asr-2512` / 小米 `mimo-v2.5-asr`）
+  - **流式逐字听写**：边说边落字，停止后可让 AI 智能排布成层级大纲
+- **AI 助手**：整理文档、生成大纲、一键拆解任务入看板、把想法转成结构化笔记
+- **文档提取**：Word / PDF / Markdown / TXT / HTML → 大纲
+- **全局聚光灯**：`Ctrl/⌘ + Space` 随时唤起，用自然语言指挥 AI 操作笔记
+
+### 桌面端
+- 系统托盘常驻、窗口置顶、关闭到托盘、全局快捷键、深浅色主题
+- 数据目录可迁移，一键打包「换电脑迁移包」（.zip）
+
+---
+
+## 📦 下载
+
+最新安装包在 **Releases** 页面：**[下载随记最新版](https://github.com/jiuyue-al/-/releases/latest)**
+
+| 平台 | 文件 | 说明 |
+|---|---|---|
+| Windows 10/11 x64 | `随记-安装包-1.3.0.exe` | NSIS 安装版 |
+| Windows 10/11 x64 | `随记-轻量免安装版-1.3.0.exe` | 便携版，双击即用 |
+| macOS（Apple 芯片 M1–M4） | `随记-1.3.0-arm64.dmg` | 未签名，见下方提示 |
+| macOS（Intel） | `随记-1.3.0-x64.dmg` | 未签名，见下方提示 |
+| Android 8.0+ | `app-debug.apk` | debug 签名，可直装，不可上架 |
+| iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
+
+> **macOS 首次打开**：右键 App →「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/随记.app`
+> **iOS 安装**：未签名 ipa 不能直装；用 Sideloadly 搭配免费 Apple ID（7 天有效），或自备开发者证书签名。
+
+---
+
+## 🧱 技术栈
+
+| 层 | 选型 |
+|---|---|
+| 前端 | React 18 + TypeScript 5 + Vite 6 + Tailwind CSS 4 + Zustand |
+| 桌面壳 | Electron 33（主进程 IPC：文件、录音转写、托盘、导出） |
+| 移动壳 | Capacitor 6（复用同一份 `dist/`） |
+| 打包 | electron-builder（Windows NSIS/portable、macOS dmg）+ GitHub Actions |
+| 语音 | faster-whisper（本地 CPU int8）/ Windows SAPI / 云 ASR |
+
+---
+
+## 🛠 开发
+
+```bash
+npm install
+
+npm run dev          # 浏览器调试（5173）
+npm start            # 构建并启动 Electron
+npm run build        # 构建前端 dist/ + 主进程 dist-electron/
+```
+
+### 本地打包
+
+```bash
+npm run pack:win         # Windows 安装包 + 便携版
+npm run pack:mac         # macOS dmg（双架构）
+npm run pack:mac:arm64   # 仅 Apple 芯片
+npm run pack:mac:x64     # 仅 Intel
+```
+
+### 四端云端打包（不需要 Xcode / Android Studio）
+
+推送到 GitHub → **Actions** → **Build All Platforms** → **Run workflow**，
+约 5–8 分钟产出 Windows / macOS(双架构) / Android / iOS 四端安装包（Artifacts 可下载）。
+
+细节与签名配置见 **[docs/CLOUD_BUILD.md](docs/CLOUD_BUILD.md)**。
+
+---
+
+## 📁 目录结构
+
+```
+electron/         Electron 主进程与 preload（IPC：文件、录音、导出、托盘…）
+src/
+  components/     界面组件（大纲、导图、白板、看板、便利贴、AI 面板…）
+  store/           Zustand 工作区状态与自动保存
+  utils/          AI 客户端、音频处理、导入导出、工具函数
+  data/           默认模板与初始数据
+docs/             打包说明、开发日志
+.github/          GitHub Actions 四端打包流水线
+capacitor.config.ts  移动端壳配置
+```
+
+---
+
+## ⚠️ 已知限制
+
+- **移动端功能不完整**：文件导入导出、字体导入、本地 faster-whisper 都依赖 Electron IPC，
+  Capacitor 壳里暂不可用（数据走 localStorage）。需要补 Capacitor 插件桥。
+- 安装包**未代码签名**：macOS 需手动放行，iOS 需侧载；上架商店需自备证书。
+- 本地语音模型默认 smallest 档（`small`，约 460MB），中文有错字，可在设置里换 `medium` / `large-v3`。
+
+---
+
+## 📝 更新记录
+
+见 **[docs/开发日志.md](docs/开发日志.md)** —— 记录真实改动、踩坑与未完成项。
+
+---
+
+## 许可
+
+本仓库为私人项目（Private）。如需授权，请联系作者。
