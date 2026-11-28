@@ -25,7 +25,7 @@ import {
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { CloverAIIcon } from './CloverAIIcon';
 import { exportToHtml, exportToMarkdown, exportToOpml, exportToWord } from '../utils/importExport';
-import { isMacDesktop } from '../utils/platform';
+import { isMacDesktop, useIsMobile } from '../utils/platform';
 
 const BrandIcon: React.FC = () => (
   <svg viewBox="0 0 32 32" className="size-6 shrink-0" fill="none">
@@ -181,11 +181,12 @@ export const TopBar: React.FC = () => {
   };
 
   const macDesktop = isMacDesktop();
+  const isMobile = useIsMobile();
 
   return (
     <header
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
-      className={`app-drag min-h-11 shrink-0 flex items-center justify-between ${
+      className={`app-drag min-h-11 shrink-0 flex items-center justify-between gap-1 overflow-hidden ${
         macDesktop ? 'pl-[76px]' : 'pl-2.5 sm:pl-3'
       } border-b border-slate-200/80 dark:border-slate-800 bg-[var(--ui-chrome-bg)] select-none`}
     >
@@ -211,7 +212,7 @@ export const TopBar: React.FC = () => {
           className="flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 hover:bg-slate-200/60 dark:hover:bg-slate-800"
         >
           <BrandIcon />
-          <span className="font-semibold text-sm text-slate-800 dark:text-slate-100">
+          <span className="hidden sm:inline font-semibold text-sm text-slate-800 dark:text-slate-100">
             随记
           </span>
         </button>
@@ -221,19 +222,19 @@ export const TopBar: React.FC = () => {
             <button
               type="button"
               onClick={() => setMainView('home')}
-              className="ml-1 inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100"
+              className="ml-1 hidden sm:inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100"
             >
               <ChevronLeft className="w-3.5 h-3.5" /> 全部文档
             </button>
 
-            <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5" />
+            <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5 hidden sm:block" />
 
             <button
               type="button"
               onClick={undo}
               disabled={undoStack.length === 0}
               title="撤销 (Ctrl+Z)"
-              className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30"
+              className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30"
             >
               <Undo2 className="w-3.5 h-3.5" />
             </button>
@@ -242,7 +243,7 @@ export const TopBar: React.FC = () => {
               onClick={redo}
               disabled={redoStack.length === 0}
               title="重做 (Ctrl+Shift+Z)"
-              className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30"
+              className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30"
             >
               <Redo2 className="w-3.5 h-3.5" />
             </button>
@@ -261,7 +262,7 @@ export const TopBar: React.FC = () => {
 
       {/* Center view switcher */}
       {mainView === 'editor' ? (
-        <div className="app-no-drag flex items-center rounded-xl bg-slate-200/75 dark:bg-slate-800 p-0.5 text-xs font-medium gap-0.5">
+        <div className="app-no-drag hidden sm:flex items-center rounded-xl bg-slate-200/75 dark:bg-slate-800 p-0.5 text-xs font-medium gap-0.5">
           <button
             type="button"
             onClick={() => setViewMode('outline')}
@@ -332,7 +333,7 @@ export const TopBar: React.FC = () => {
                   title="导出文档"
                   className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
                 >
-                  <Download className="w-3.5 h-3.5" /> 导出
+                  <Download className="w-3.5 h-3.5" /> <span className="hidden sm:inline">导出</span>
                 </button>
                 {exportOpen && (
                   <>
@@ -410,7 +411,7 @@ export const TopBar: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
             }`}
           >
-            <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" /> AI 助手
+            <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" /> <span className="hidden sm:inline">AI 助手</span>
           </button>
 
           <button
@@ -451,7 +452,7 @@ export const TopBar: React.FC = () => {
         </div>
 
         {/* Custom frameless window controls (Windows/Linux desktop only; macOS uses native traffic lights, mobile/web hides them) */}
-        {window.electronAPI && !macDesktop && (
+        {window.electronAPI && !macDesktop && !isMobile && (
           <div className="flex items-center h-full border-l border-slate-200/70 dark:border-slate-800">
             <button
               type="button"

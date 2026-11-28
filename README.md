@@ -66,18 +66,25 @@
 
 ## 📦 下载
 
-最新安装包在 **Releases** 页面：**[下载随记最新版](https://github.com/jiuyue-al/-/releases/latest)**
+**当前版本 v1.5.3** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/-/releases)**
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10/11 x64 | `suiji-<版本>-windows-setup.exe` | NSIS 安装版 |
-| Windows 10/11 x64 | `suiji-<版本>-windows-portable.exe` | 便携版，双击即用 |
-| macOS（Apple 芯片 M1–M4） | `suiji-<版本>-macos-arm64.dmg` | 未签名，见下方提示 |
-| macOS（Intel） | `suiji-<版本>-macos-x64.dmg` | 未签名，见下方提示 |
+| Windows 10/11 x64 | `suiji-1.5.3-windows-setup.exe` | NSIS 安装版 |
+| Windows 10/11 x64 | `suiji-1.5.3-windows-portable.exe` | 便携版，双击即用 |
+| macOS（Apple 芯片 M1–M4） | `suiji-1.5.3-macos-arm64.dmg` | 未签名，见下方提示 |
+| macOS（Intel） | `suiji-1.5.3-macos-x64.dmg` | 未签名，见下方提示 |
 | Android 8.0+ | `app-debug.apk` | debug 签名，可直装，不可上架 |
 | iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
 
-> 具体版本号以 Releases 页面上的实际文件名为准（当前源码版本见 `package.json`）。
+### 历史版本
+
+| 版本 | 发布 | 主要内容 |
+|---|---|---|
+| **v1.5.3** | 2026-11-29 | 成就系统（37 枚）、黑胶唱片机、便利贴无限画布、全局字体、多色高亮 |
+| v1.3.0 | 2026-11-28 | 首个四端打包版本（语音转写三引擎 / 多 API 渠道 / 五视图） |
+
+> 每个版本都是**独立 tag + 独立 Release**，旧版本的安装包不会被覆盖或删除。
 
 > **macOS 首次打开**：右键 App →「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/随记.app`
 > **iOS 安装**：未签名 ipa 不能直装；用 Sideloadly 搭配免费 Apple ID（7 天有效），或自备开发者证书签名。
