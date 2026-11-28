@@ -733,7 +733,8 @@ const MainApp: React.FC = () => {
             ] as const
           ).map((item) => {
             const Icon = item.icon;
-            const active = mainView === item.id || (item.id === 'home' && mainView === 'editor');
+            const active =
+              !aiAssistantOpen && (mainView === item.id || (item.id === 'home' && mainView === 'editor'));
             return (
               <button
                 key={item.id}
@@ -742,7 +743,7 @@ const MainApp: React.FC = () => {
                   setAiAssistantOpen(false);
                   setMainView(item.id);
                 }}
-                className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium transition ${
+                className={`suiji-tab ${active ? 'suiji-tab-active' : ''} flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium ${
                   active
                     ? 'text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)]'
                     : 'text-slate-500 dark:text-slate-400'
@@ -756,13 +757,19 @@ const MainApp: React.FC = () => {
           <button
             type="button"
             onClick={() => setAiAssistantOpen(!aiAssistantOpen)}
-            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium transition ${
+            className={`suiji-tab ${aiAssistantOpen ? 'suiji-tab-active' : ''} flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium ${
               aiAssistantOpen
                 ? 'text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)]'
                 : 'text-slate-500 dark:text-slate-400'
             }`}
           >
-            <CloverAIIcon className="size-4 text-[var(--ui-accent)]" />
+            <CloverAIIcon
+              className={`size-4 ${
+                aiAssistantOpen
+                  ? 'text-[var(--ui-accent-text)]'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            />
             <span>AI 助手</span>
           </button>
         </nav>
