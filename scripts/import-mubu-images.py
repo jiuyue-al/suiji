@@ -3,11 +3,14 @@ import json
 import os
 import shutil
 
-MUBU_DATA_DIR = r"C:\Users\九月\AppData\Roaming\Mubu\mubu_app_data\mubu_data"
+APP_DATA = os.environ.get("APPDATA") or os.path.expanduser("~")
+MUBU_DATA_DIR = os.environ.get("MUBU_DATA_DIR") or os.path.join(
+    APP_DATA, "Mubu", "mubu_app_data", "mubu_data"
+)
 CACHE_DIR = os.path.join(MUBU_DATA_DIR, "caches")
 BACKUP_DIR = os.path.join(MUBU_DATA_DIR, "backup")
 STORAGE_DIR = os.path.join(MUBU_DATA_DIR, ".storage")
-WORKSPACE_DIR = r"C:\Users\九月\AppData\Roaming\mubu-next"
+WORKSPACE_DIR = os.environ.get("SUIJI_WORKSPACE_DIR") or os.path.join(APP_DATA, "mubu-next")
 MEDIA_DIR = os.path.join(WORKSPACE_DIR, "media")
 TARGET_WORKSPACE = os.path.join(WORKSPACE_DIR, "mubu-next-workspace.json")
 

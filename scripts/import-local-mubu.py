@@ -6,10 +6,15 @@ import shutil
 import struct
 import time
 
-MUBU_DATA_DIR = r"C:\Users\九月\AppData\Roaming\Mubu\mubu_app_data\mubu_data"
+APP_DATA = os.environ.get("APPDATA") or os.path.expanduser("~")
+MUBU_DATA_DIR = os.environ.get("MUBU_DATA_DIR") or os.path.join(
+    APP_DATA, "Mubu", "mubu_app_data", "mubu_data"
+)
 STORAGE_DIR = os.path.join(MUBU_DATA_DIR, ".storage")
 BACKUP_DIR = os.path.join(MUBU_DATA_DIR, "backup")
-TARGET_WORKSPACE = r"C:\Users\九月\AppData\Roaming\mubu-next\mubu-next-workspace.json"
+TARGET_WORKSPACE = os.environ.get("SUIJI_WORKSPACE") or os.path.join(
+    APP_DATA, "mubu-next", "mubu-next-workspace.json"
+)
 
 
 def snappy_decompress(data: bytes) -> bytes:

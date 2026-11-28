@@ -25,7 +25,6 @@ import {
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { CloverAIIcon } from './CloverAIIcon';
 import { exportToHtml, exportToMarkdown, exportToOpml, exportToWord } from '../utils/importExport';
-import { SuijiEasterEgg } from './SuijiEasterEgg';
 import { isMacDesktop } from '../utils/platform';
 
 const BrandIcon: React.FC = () => (
@@ -61,6 +60,9 @@ export const TopBar: React.FC = () => {
     redoStack,
     setCommandPaletteOpen,
     setSettingsOpen,
+    setAboutOpen,
+    easterEggOpen,
+    triggerEasterEgg,
     aiAssistantOpen,
     setAiAssistantOpen,
     presentationMode,
@@ -81,32 +83,21 @@ export const TopBar: React.FC = () => {
   }, [saveStatus]);
   const [isMaximized, setIsMaximized] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
-  const [eggOpen, setEggOpen] = useState(false);
-  const [eggCount, setEggCount] = useState(() => Number(localStorage.getItem('suiji-egg-count') || 0));
   const brandClicksRef = useRef<number[]>([]);
   const eggCooldownUntilRef = useRef<number>(0);
   const doc = documents.find((d) => d.id === activeDocumentId);
 
-  const handleEggDone = () => {
-    setEggOpen(false);
-    // 2-second cooldown after Easter egg finishes playing before rapid clicks can trigger again
-    eggCooldownUntilRef.current = Date.now() + 2000;
-    brandClicksRef.current = [];
-  };
-
   const handleBrandClick = () => {
     setMainView('home');
     const now = Date.now();
-    // Ignore trigger counting while currently playing or within 2s post-playback cooldown
-    if (eggOpen || now < eggCooldownUntilRef.current) return;
+    // Ignore trigger counting while currently playing or within short post-trigger cooldown
+    if (easterEggOpen || now < eggCooldownUntilRef.current) return;
     const recent = [...brandClicksRef.current.filter((ts) => now - ts < 2200), now];
     brandClicksRef.current = recent;
     if (recent.length >= 5) {
       brandClicksRef.current = [];
-      const next = eggCount + 1;
-      setEggCount(next);
-      localStorage.setItem('suiji-egg-count', String(next));
-      setEggOpen(true);
+      eggCooldownUntilRef.current = now + 700;
+      triggerEasterEgg();
     }
   };
 
@@ -210,7 +201,11 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           onClick={handleBrandClick}
-          title="返回文档总览（连续多点试试？）"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setAboutOpen(true);
+          }}
+          title="返回文档总览（右键查看关于随记 · 连点 5 次有彩蛋）"
           className="flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 hover:bg-slate-200/60 dark:hover:bg-slate-800"
         >
           <BrandIcon />
@@ -489,7 +484,6 @@ export const TopBar: React.FC = () => {
           </div>
         )}
       </div>
-      {eggOpen && <SuijiEasterEgg triggerCount={eggCount} onDone={handleEggDone} />}
     </header>
   );
 };

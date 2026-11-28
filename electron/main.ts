@@ -600,16 +600,7 @@ function refreshTrayMenu(): void {
     },
     {
       label: '关于随记',
-      click: () => {
-        showAndFocusMainWindow();
-        dialog.showMessageBox(mainWindow!, {
-          type: 'info',
-          title: '关于随记',
-          message: `随记 v${app.getVersion()}`,
-          detail: '大纲笔记、思维导图、知识图谱与美学手账画板。\n纯本地数据存储，支持全局快捷键呼出浮动速记窗与托盘常驻。',
-          buttons: ['知道了'],
-        });
-      },
+      click: () => sendTrayAction('open-about'),
     },
     { type: 'separator' },
     {

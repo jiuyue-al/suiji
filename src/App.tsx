@@ -17,6 +17,8 @@ import { AIAssistantDrawer } from './components/AIAssistantDrawer';
 import { TabBar } from './components/TabBar';
 import { CommandPalette } from './components/CommandPalette';
 import { SettingsModal } from './components/SettingsModal';
+import { AboutModal } from './components/AboutModal';
+import { SuijiEasterEgg } from './components/SuijiEasterEgg';
 import { AICreateModal } from './components/AICreateModal';
 import { AICreateView } from './components/AICreateView';
 import { ShareModal } from './components/ShareModal';
@@ -116,6 +118,10 @@ const MainApp: React.FC = () => {
     persist,
     setCommandPaletteOpen,
     setSettingsOpen,
+    setAboutOpen,
+    easterEggOpen,
+    easterEggCount,
+    closeEasterEgg,
     aiAssistantOpen,
     setAiAssistantOpen,
     undo,
@@ -224,13 +230,15 @@ const MainApp: React.FC = () => {
         void persist();
       } else if (action === 'open-settings') {
         setSettingsOpen(true);
+      } else if (action === 'open-about') {
+        setAboutOpen(true);
       }
     });
     return () => {
       if (offClose) offClose();
       if (offTray) offTray();
     };
-  }, [createDocument, createFolder, addStickyNote, setMainView, persist, setSettingsOpen]);
+  }, [createDocument, createFolder, addStickyNote, setMainView, persist, setSettingsOpen, setAboutOpen]);
 
   // Apply UI theme palette & overall surface shell CSS variables globally
   useEffect(() => {
@@ -789,6 +797,10 @@ const MainApp: React.FC = () => {
 
       <CommandPalette />
       <SettingsModal />
+      <AboutModal />
+      {easterEggOpen && (
+        <SuijiEasterEgg triggerCount={easterEggCount} onDone={closeEasterEgg} />
+      )}
       <AICreateModal />
       <ShareModal />
       <ImageLightbox

@@ -17,6 +17,7 @@ import {
   Upload,
   Compass,
   Keyboard,
+  Info,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { AIProviderManager } from './AIProviderManager';
@@ -44,6 +45,7 @@ export const SettingsModal: React.FC = () => {
   const {
     settingsOpen,
     setSettingsOpen,
+    setAboutOpen,
     settings,
     updateSettings,
     resetSettings,
@@ -181,16 +183,28 @@ export const SettingsModal: React.FC = () => {
             })}
           </nav>
 
-          <button
-            type="button"
-            onClick={() => {
-              resetSettings();
-              flash('已恢复默认设置');
-            }}
-            className="mt-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-2 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> 恢复默认
-          </button>
+          <div className="mt-auto space-y-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsOpen(false);
+                setAboutOpen(true);
+              }}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] py-2 text-xs font-medium text-[var(--ui-accent-text)] transition"
+            >
+              <Info className="w-3.5 h-3.5" /> 关于随记
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                resetSettings();
+                flash('已恢复默认设置');
+              }}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-2 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> 恢复默认
+            </button>
+          </div>
         </div>
 
         {/* Right Content */}

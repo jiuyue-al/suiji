@@ -189,6 +189,9 @@ interface WorkspaceState extends WorkspaceData {
   sidePreviewDocId: string | null;
   shareDocId: string | null;
   settingsOpen: boolean;
+  aboutOpen: boolean;
+  easterEggOpen: boolean;
+  easterEggCount: number;
   aiModalOpen: boolean;
   aiModalMode: 'document' | 'template';
   aiAssistantOpen: boolean;
@@ -218,6 +221,9 @@ interface WorkspaceState extends WorkspaceData {
   setSidePreviewDocId: (id: string | null) => void;
   setShareDocId: (id: string | null) => void;
   setSettingsOpen: (open: boolean) => void;
+  setAboutOpen: (open: boolean) => void;
+  triggerEasterEgg: () => void;
+  closeEasterEgg: () => void;
   setAiModalOpen: (open: boolean, mode?: 'document' | 'template') => void;
   setAiAssistantOpen: (open: boolean) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
@@ -496,6 +502,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     sidePreviewDocId: null,
     shareDocId: null,
     settingsOpen: false,
+    aboutOpen: false,
+    easterEggOpen: false,
+    easterEggCount: (() => {
+      try {
+        return Number(localStorage.getItem('suiji-egg-v2-count') || 0);
+      } catch {
+        return 0;
+      }
+    })(),
     aiModalOpen: false,
     aiModalMode: 'document',
     aiAssistantOpen: false,
@@ -811,6 +826,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       })),
     setShareDocId: (shareDocId) => set({ shareDocId }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+    setAboutOpen: (aboutOpen) => set({ aboutOpen }),
+    triggerEasterEgg: () =>
+      set((s) => {
+        const next = s.easterEggCount + 1;
+        try {
+          localStorage.setItem('suiji-egg-v2-count', String(next));
+        } catch {
+          // ignore
+        }
+        return { easterEggCount: next, easterEggOpen: true };
+      }),
+    closeEasterEgg: () => set({ easterEggOpen: false }),
     setAiModalOpen: (aiModalOpen, mode) =>
       set((s) => {
         if (!aiModalOpen) return { aiModalOpen: false };
