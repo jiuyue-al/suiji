@@ -45,7 +45,7 @@
         }
       ],
       "category": "public.app-category.productivity",
-      "artifactName": "随记-${version}-${arch}.${ext}"
+      "artifactName": "suiji-${version}-macos-${arch}.${ext}"
     },
     "dmg": {
       "title": "随记 ${version}"
@@ -73,10 +73,10 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "随记",
-      "artifactName": "随记-安装包-${version}.exe"
+      "artifactName": "suiji-${version}-windows-setup.${ext}"
     },
     "portable": {
-      "artifactName": "随记-轻量免安装版-${version}.exe"
+      "artifactName": "suiji-${version}-windows-portable.${ext}"
     }
   },
   "dependencies": {
