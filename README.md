@@ -6,6 +6,14 @@
 
 ---
 
+## 🎬 产品宣传片
+
+[![随记 · 产品宣传动画](docs/media/promo-poster.jpg)](docs/media/suiji-promo.mp4)
+
+> 1280×720 / 60fps / 60 秒 —— 点击封面观看（约 14 MB）
+
+---
+
 ## 📸 界面
 
 **我的文档** —— 文件夹 + 分类标签 + 网格/画廊/表格/列表四种视图
@@ -61,10 +69,10 @@
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10/11 x64 | `suiji-1.4.0-windows-setup.exe` | NSIS 安装版 |
-| Windows 10/11 x64 | `suiji-1.4.0-windows-portable.exe` | 便携版，双击即用 |
-| macOS（Apple 芯片 M1–M4） | `suiji-1.4.0-macos-arm64.dmg` | 未签名，见下方提示 |
-| macOS（Intel） | `suiji-1.4.0-macos-x64.dmg` | 未签名，见下方提示 |
+| Windows 10/11 x64 | `suiji-1.5.0-windows-setup.exe` | NSIS 安装版 |
+| Windows 10/11 x64 | `suiji-1.5.0-windows-portable.exe` | 便携版，双击即用 |
+| macOS（Apple 芯片 M1–M4） | `suiji-1.5.0-macos-arm64.dmg` | 未签名，见下方提示 |
+| macOS（Intel） | `suiji-1.5.0-macos-x64.dmg` | 未签名，见下方提示 |
 | Android 8.0+ | `app-debug.apk` | debug 签名，可直装，不可上架 |
 | iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
 
