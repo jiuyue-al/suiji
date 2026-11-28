@@ -63,6 +63,7 @@ export const TopBar: React.FC = () => {
     setAboutOpen,
     easterEggOpen,
     triggerEasterEgg,
+    unlockAchievement,
     aiAssistantOpen,
     setAiAssistantOpen,
     presentationMode,
@@ -115,6 +116,7 @@ export const TopBar: React.FC = () => {
   const triggerExport = async (type: 'word' | 'pdf' | 'png' | 'md' | 'opml' | 'html' | 'json') => {
     setExportOpen(false);
     if (!doc) return;
+    unlockAchievement('ach_share_or_export');
     const baseName = (doc.title || 'suiji-outline').replace(/[\\/:*?"<>|]/g, '_');
 
     if (type === 'pdf') {

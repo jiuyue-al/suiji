@@ -19,6 +19,8 @@ import { CommandPalette } from './components/CommandPalette';
 import { SettingsModal } from './components/SettingsModal';
 import { AboutModal } from './components/AboutModal';
 import { SuijiEasterEgg } from './components/SuijiEasterEgg';
+import { AchievementToast } from './components/AchievementToast';
+import { VinylPlayerModal } from './components/VinylPlayerModal';
 import { AICreateModal } from './components/AICreateModal';
 import { AICreateView } from './components/AICreateView';
 import { ShareModal } from './components/ShareModal';
@@ -28,8 +30,10 @@ import { QuickNotePopup } from './components/QuickNotePopup';
 import { SpotlightPopup } from './components/SpotlightPopup';
 import { LayerNavPopup } from './components/LayerNavPopup';
 import { CloverAIIcon } from './components/CloverAIIcon';
+import { GlobalVoiceButton } from './components/GlobalVoiceButton';
 import { getEffectiveShortcut, matchesShortcut, toElectronAccelerator } from './utils/shortcuts';
 import { applyUiThemePalette } from './utils/colors';
+import { applyGlobalFontSettings } from './utils/fonts';
 import { DEFAULT_AI_PROVIDERS } from './store/useWorkspaceStore';
 import { callAIChat } from './utils/aiClient';
 import { exportToMarkdown, parseMarkdown } from './utils/importExport';
@@ -122,6 +126,7 @@ const MainApp: React.FC = () => {
     easterEggOpen,
     easterEggCount,
     closeEasterEgg,
+    unlockAchievement,
     aiAssistantOpen,
     setAiAssistantOpen,
     undo,
@@ -206,8 +211,12 @@ const MainApp: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void hydrate();
-  }, [hydrate]);
+    void hydrate().then(() => {
+      setTimeout(() => {
+        unlockAchievement('ach_first_open');
+      }, 900);
+    });
+  }, [hydrate, unlockAchievement]);
 
   // Listen to Electron close-confirmation request & system tray context menu actions
   useEffect(() => {
@@ -259,46 +268,10 @@ const MainApp: React.FC = () => {
     }
   }, [settings.uiScale]);
 
-  // Register user-imported custom fonts via CSS FontFace API
+  // Register user-imported custom fonts (with safe ASCII alias so names like "【岚】芊柔体" always work!)
+  // & apply chosen font family / weight globally across html, body, #root, buttons, inputs & portals when fontScope === 'global'.
   useEffect(() => {
-    const fonts = settings.customFonts ?? [];
-    fonts.forEach((f) => {
-      const exists = Array.from(document.fonts).some((loaded) => loaded.family === f.name);
-      if (exists) return;
-      try {
-        const ff = new FontFace(f.name, `url("${f.dataUrl}")`);
-        ff.load().then((loaded) => document.fonts.add(loaded)).catch(() => {});
-      } catch {
-        // ignore invalid font
-      }
-    });
-  }, [settings.customFonts]);
-
-  // Apply chosen font family & weight globally ONLY when fontScope === 'global';
-  // when fontScope === 'document' (default), UI stays crisp in system default font while document uses chosen font!
-  useEffect(() => {
-    const defaultSysFont = 'system-ui, -apple-system, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif';
-    if (settings.fontScope !== 'global') {
-      document.documentElement.style.fontFamily = defaultSysFont;
-      document.body.style.fontFamily = defaultSysFont;
-      document.body.style.fontWeight = '';
-      return;
-    }
-    const ff = settings.fontFamily;
-    const resolved =
-      ff === 'serif'
-        ? '"Noto Serif SC", "STSong", "SimSun", Georgia, "Microsoft YaHei UI", serif'
-        : ff === 'mono'
-        ? '"Cascadia Code", "JetBrains Mono", Consolas, "NSimSun", "Microsoft YaHei UI", monospace'
-        : ff === 'modern-sans'
-        ? '"Segoe UI", "DengXian", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI", sans-serif'
-        : ff && ff !== 'sans'
-        ? `"${ff}", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif`
-        : defaultSysFont;
-    document.documentElement.style.fontFamily = resolved;
-    document.body.style.fontFamily = resolved;
-    document.body.style.fontWeight =
-      settings.fontWeight === 'bold' ? '600' : settings.fontWeight === 'medium' ? '500' : '400';
+    applyGlobalFontSettings(settings);
   }, [settings.fontFamily, settings.fontScope, settings.fontWeight, settings.customFonts]);
 
   // Sync global shortcuts (Ctrl+· quick note & main window toggle) to Electron whenever settings hydrate/change
@@ -798,6 +771,8 @@ const MainApp: React.FC = () => {
       <CommandPalette />
       <SettingsModal />
       <AboutModal />
+      <VinylPlayerModal />
+      <AchievementToast />
       {easterEggOpen && (
         <SuijiEasterEgg triggerCount={easterEggCount} onDone={closeEasterEgg} />
       )}
@@ -810,6 +785,15 @@ const MainApp: React.FC = () => {
       />
       <OnboardingWizard />
 
+      {/* Bottom-Right Floating Voice Button (shown on non-Outline views; OutlineEditor mounts its own rich outline-node voice button in the exact same docked spot!) */}
+      {!isMobile &&
+        !presentationMode &&
+        !(mainView === 'editor' && (viewMode === 'outline' || viewMode === 'split')) && (
+          <GlobalVoiceButton
+            elevatedBottom={mainView === 'editor' && viewMode === 'mindmap'}
+          />
+        )}
+
       {/* Bottom-Right Floating AI Assistant Pill (Desktop only; mobile uses bottom bar) */}
       {!isMobile && !presentationMode && !aiAssistantOpen && (
         <button
@@ -820,9 +804,9 @@ const MainApp: React.FC = () => {
             mainView === 'editor' && (viewMode === 'mindmap' || viewMode === 'split')
               ? 'bottom-16'
               : 'bottom-5'
-          } inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-accent-border)] bg-white/95 dark:bg-slate-800/95 hover:bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] px-3.5 py-2 text-xs font-semibold shadow-lg hover:shadow-xl transition`}
+          } h-[34px] inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-accent-border)] bg-[var(--app-bg)] dark:bg-slate-800 hover:bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] px-3.5 text-xs font-semibold shadow-lg hover:shadow-xl transition`}
         >
-          <CloverAIIcon className="size-4 text-[var(--ui-accent)]" />
+          <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" />
           AI 助手
         </button>
       )}

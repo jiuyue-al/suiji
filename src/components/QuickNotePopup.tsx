@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pin, X, Plus, ExternalLink, Search, Trash2, Check } from 'lucide-react';
 import { StickyNote } from '../types';
+import { applyGlobalFontSettings } from '../utils/fonts';
 
 const QUICK_PAPER_COLORS: { id: StickyNote['color']; label: string; dot: string; tint: string }[] = [
   { id: 'yellow', label: '奶油米白', dot: '#efe7d2', tint: '#fcfaf4' },
@@ -32,6 +33,7 @@ export const QuickNotePopup: React.FC = () => {
           const dark = res.data.theme === 'dark';
           setIsDark(dark);
           document.documentElement.classList.toggle('dark', dark);
+          applyGlobalFontSettings(res.data.settings);
           if (Array.isArray(res.data.stickyNotes)) {
             setNotes(res.data.stickyNotes);
           }
@@ -47,6 +49,10 @@ export const QuickNotePopup: React.FC = () => {
         setNotes(synced);
       }
     });
+    const offTheme = window.electronAPI?.onThemeChanged?.((dark) => {
+      setIsDark(Boolean(dark));
+      document.documentElement.classList.toggle('dark', Boolean(dark));
+    });
     const onFocus = () => {
       setTimeout(() => {
         if (tab === 'edit') textareaRef.current?.focus();
@@ -55,6 +61,7 @@ export const QuickNotePopup: React.FC = () => {
     window.addEventListener('focus', onFocus);
     return () => {
       if (offSync) offSync();
+      if (offTheme) offTheme();
       window.removeEventListener('focus', onFocus);
     };
   }, [tab]);

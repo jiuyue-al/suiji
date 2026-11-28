@@ -18,7 +18,15 @@ import {
   Compass,
   Keyboard,
   Info,
+  Trophy,
+  Disc3,
+  KeyRound,
+  Copy,
+  Check,
 } from 'lucide-react';
+import { ACHIEVEMENTS, TOTAL_ACHIEVEMENTS } from '../data/achievements';
+import { AchievementIcon } from './AchievementIcon';
+import { resolveFontFamilyStack } from '../utils/fonts';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { AIProviderManager } from './AIProviderManager';
 import {
@@ -39,13 +47,17 @@ import {
   toElectronAccelerator,
 } from '../utils/shortcuts';
 
-type TabKey = 'appearance' | 'editor' | 'mindmap' | 'shortcuts' | 'ai' | 'data';
+type TabKey = 'appearance' | 'editor' | 'mindmap' | 'shortcuts' | 'ai' | 'achievements' | 'data';
 
 export const SettingsModal: React.FC = () => {
   const {
     settingsOpen,
     setSettingsOpen,
     setAboutOpen,
+    unlockedAchievements,
+    secretCodeUnlocked,
+    redeemSecretCode,
+    openCdPlayer,
     settings,
     updateSettings,
     resetSettings,
@@ -64,6 +76,16 @@ export const SettingsModal: React.FC = () => {
   const [tab, setTab] = useState<TabKey>('editor');
   const [notice, setNotice] = useState<string | null>(null);
   const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
+  const [secretInput, setSecretInput] = useState('');
+  const [achFilter, setAchFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
+  const [copiedAchId, setCopiedAchId] = useState<string | null>(null);
+  const longPressTimerRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    const onOpenAch = () => setTab('achievements');
+    window.addEventListener('suiji:open-achievements-tab', onOpenAch);
+    return () => window.removeEventListener('suiji:open-achievements-tab', onOpenAch);
+  }, []);
 
   const flash = (msg: string) => {
     setNotice(msg);
@@ -161,6 +183,7 @@ export const SettingsModal: React.FC = () => {
                 { id: 'appearance', label: '外观与主题', icon: Palette },
                 { id: 'shortcuts', label: '快捷键设置', icon: Keyboard },
                 { id: 'ai', label: 'AI 模型与 API', icon: Sparkles },
+                { id: 'achievements', label: '成就与典藏', icon: Trophy },
                 { id: 'data', label: '数据与系统', icon: Database },
               ] as const
             ).map((item) => {
@@ -216,6 +239,7 @@ export const SettingsModal: React.FC = () => {
               {tab === 'appearance' && '外观与主题'}
               {tab === 'shortcuts' && '快捷键与自定义绑定'}
               {tab === 'ai' && '多渠道 AI 模型与 API 配置'}
+              {tab === 'achievements' && '成就图鉴与神秘代码典藏馆'}
               {tab === 'data' && '数据存储与系统'}
             </h2>
             <button
@@ -341,7 +365,7 @@ export const SettingsModal: React.FC = () => {
                           <div
                             key={cf.name}
                             onClick={() => updateSettings({ fontFamily: cf.name })}
-                            style={{ fontFamily: `"${cf.name}", "Microsoft YaHei UI", sans-serif` }}
+                            style={{ fontFamily: resolveFontFamilyStack(cf.name) }}
                             className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs cursor-pointer transition ${
                               active
                                 ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-medium'
@@ -1593,6 +1617,268 @@ export const SettingsModal: React.FC = () => {
                 </div>
               </div>
             )}
+
+            {tab === 'achievements' && (() => {
+              const unlockedCount = Object.keys(unlockedAchievements).length;
+              const pct = Math.min(100, Math.round((unlockedCount / TOTAL_ACHIEVEMENTS) * 100));
+              const filteredAch = ACHIEVEMENTS.filter((a) => {
+                const isUn = Boolean(unlockedAchievements[a.id]);
+                if (achFilter === 'unlocked') return isUn;
+                if (achFilter === 'locked') return !isUn;
+                return true;
+              });
+
+              const handleRedeem = () => {
+                if (!secretInput.trim()) return;
+                const res = redeemSecretCode(secretInput);
+                if (res === 'cd' || res === 'finale') {
+                  setSecretInput('');
+                } else {
+                  flash('神秘代码未匹配，试试连点 5 次左上角「随记」寻找第 3 重彩蛋线索？');
+                }
+              };
+
+              const copyAchievementClue = (achId: string, text: string) => {
+                try {
+                  void navigator.clipboard.writeText(text);
+                  setCopiedAchId(achId);
+                  flash(`已复制神秘代码「${text}」，直接粘贴到上方输入框即可兑换 CD！`);
+                  window.setTimeout(() => {
+                    setCopiedAchId((prev) => (prev === achId ? null : prev));
+                  }, 2400);
+                } catch {
+                  // ignore
+                }
+              };
+
+              return (
+                <div className="space-y-4">
+                  {/* Secret Code Redemption & Vinyl Turntable Entry (100% Unified Suiji Theme Tokens) */}
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <KeyRound className="size-4 text-[var(--ui-accent-text)]" />
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                          神秘代码兑换 · 典藏黑胶唱片机
+                        </span>
+                      </div>
+                      {secretCodeUnlocked && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--ui-accent-text)]">
+                          <Disc3 className="size-3" /> 已永久解锁
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={secretInput}
+                        onChange={(e) => setSecretInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleRedeem();
+                        }}
+                        placeholder="粘贴或输入第 3 重彩蛋的神秘注音代码…"
+                        style={{
+                          fontFamily:
+                            '"Microsoft JhengHei", "PingFang TC", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif',
+                        }}
+                        className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] dark:bg-slate-900 px-3 py-2 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleRedeem}
+                        className="shrink-0 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] text-[var(--ui-accent-text)] px-4 py-2 text-xs font-semibold transition"
+                      >
+                        兑换解锁
+                      </button>
+                    </div>
+
+                    {secretCodeUnlocked && (
+                      <div className="pt-0.5 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSettingsOpen(false);
+                            openCdPlayer(undefined, unlockedCount >= TOTAL_ACHIEVEMENTS);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] text-[var(--ui-accent-text)] px-3.5 py-1.5 text-xs font-semibold transition"
+                        >
+                          <Disc3 className="size-3.5" /> 随机弹出黑胶并播放《最单纯的爱情》
+                        </button>
+                        {(
+                          [
+                            { id: 'cd_a', label: 'CD I · 山海版' },
+                            { id: 'cd_b', label: 'CD II · 摩天轮版' },
+                            { id: 'cd_c', label: 'CD III · 爱情彩胶' },
+                          ] as const
+                        ).map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setSettingsOpen(false);
+                              openCdPlayer(c.id, false);
+                            }}
+                            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-200 transition"
+                          >
+                            {c.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Unified Suiji Achievement Progress Card */}
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Trophy className="size-4 text-[var(--ui-accent-text)]" />
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                          随记成就图鉴 · {unlockedCount} / {TOTAL_ACHIEVEMENTS} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 text-[11px]">
+                        {(
+                          [
+                            { id: 'all', label: '全部' },
+                            { id: 'unlocked', label: '已解锁' },
+                            { id: 'locked', label: '未解锁' },
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setAchFilter(f.id)}
+                            className={`px-2.5 py-0.5 rounded-lg border transition ${
+                              achFilter === f.id
+                                ? 'bg-[var(--app-bg)] dark:bg-slate-800 border-[var(--ui-accent-border)] text-[var(--ui-accent-text)] font-semibold'
+                                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        style={{ width: `${pct}%`, backgroundColor: 'var(--ui-accent)' }}
+                        className="h-full rounded-full transition-all duration-500"
+                      />
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      解锁第 3 重注音彩蛋后，点击或长按下方 #31 成就即可一键复制神秘代码；集齐全部 {TOTAL_ACHIEVEMENTS} 项将触发白金终章黑胶彩蛋。
+                    </p>
+                  </div>
+
+                  {/* 37 Achievements Grid (Solid Cards + Vector Icons + Click/Long-Press Copy) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {filteredAch.map((ach) => {
+                      const unlockedAt = unlockedAchievements[ach.id];
+                      const isUn = Boolean(unlockedAt);
+                      const canCopy = Boolean(isUn && ach.copyText);
+                      const isCopied = copiedAchId === ach.id;
+
+                      return (
+                        <div
+                          key={ach.id}
+                          onClick={() => {
+                            if (canCopy && ach.copyText) {
+                              copyAchievementClue(ach.id, ach.copyText);
+                            }
+                          }}
+                          onPointerDown={() => {
+                            if (canCopy && ach.copyText) {
+                              const txt = ach.copyText;
+                              longPressTimerRef.current = window.setTimeout(() => {
+                                copyAchievementClue(ach.id, txt);
+                              }, 420);
+                            }
+                          }}
+                          onPointerUp={() => {
+                            if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+                          }}
+                          onPointerLeave={() => {
+                            if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+                          }}
+                          title={canCopy ? '点击或长按即可复制神秘注音代码' : undefined}
+                          className={`rounded-xl border p-2.5 flex items-center gap-2.5 transition ${
+                            canCopy ? 'cursor-pointer hover:border-[var(--ui-accent)]' : ''
+                          } ${
+                            isUn
+                              ? 'border-slate-200 dark:border-slate-700/90 bg-[var(--app-bg)] dark:bg-slate-800/95 shadow-2xs'
+                              : 'border-slate-200/70 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] text-slate-400'
+                          }`}
+                        >
+                          <div
+                            className={`size-9 shrink-0 rounded-xl flex items-center justify-center border ${
+                              isUn
+                                ? 'bg-[var(--ui-accent-soft)] border-[var(--ui-accent-border)] text-[var(--ui-accent-text)]'
+                                : 'bg-slate-100 dark:bg-slate-800 border-slate-200/80 dark:border-slate-700 text-slate-400'
+                            }`}
+                          >
+                            <AchievementIcon
+                              iconKey={ach.iconKey}
+                              locked={!isUn && Boolean(ach.secret)}
+                              className="size-4"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`text-xs font-bold truncate ${
+                                  isUn
+                                    ? 'text-slate-800 dark:text-slate-100'
+                                    : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                #{String(ach.index).padStart(2, '0')} {ach.title}
+                              </span>
+                              {canCopy ? (
+                                <span className="inline-flex items-center gap-0.5 rounded-md bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ui-accent-text)] shrink-0">
+                                  {isCopied ? (
+                                    <>
+                                      <Check className="size-2.5" /> 已复制
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="size-2.5" /> 复制代码
+                                    </>
+                                  )}
+                                </span>
+                              ) : isUn ? (
+                                <span className="text-[10px] text-[var(--ui-accent-text)] font-semibold shrink-0">
+                                  已达成
+                                </span>
+                              ) : null}
+                            </div>
+                            <p
+                              style={
+                                canCopy
+                                  ? {
+                                      fontFamily:
+                                        '"Microsoft JhengHei", "PingFang TC", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif',
+                                    }
+                                  : undefined
+                              }
+                              className={`text-[11px] truncate mt-0.5 ${
+                                isUn
+                                  ? 'text-slate-600 dark:text-slate-300'
+                                  : 'text-slate-400 dark:text-slate-500'
+                              }`}
+                            >
+                              {isUn || !ach.secret
+                                ? ach.description
+                                : '隐藏彩蛋成就 · 连点随记图标探索即可解锁'}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {notice && (

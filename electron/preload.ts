@@ -7,6 +7,7 @@ export interface ElectronAPI {
   isMaximized: () => Promise<boolean>;
   onMaximizedChanged: (cb: (maximized: boolean) => void) => () => void;
   setTheme: (isDark: boolean) => Promise<void>;
+  onThemeChanged: (cb: (isDark: boolean) => void) => () => void;
   setAlwaysOnTop: (on: boolean) => Promise<boolean>;
   getAlwaysOnTop: () => Promise<boolean>;
   onAlwaysOnTopChanged: (cb: (pinned: boolean) => void) => () => void;
@@ -276,6 +277,11 @@ const api: ElectronAPI = {
     return () => ipcRenderer.removeListener('window:maximized-changed', listener);
   },
   setTheme: (isDark) => ipcRenderer.invoke('window:set-theme', isDark),
+  onThemeChanged: (cb) => {
+    const listener = (_e: unknown, isDark: boolean) => cb(isDark);
+    ipcRenderer.on('window:theme-changed', listener);
+    return () => ipcRenderer.removeListener('window:theme-changed', listener);
+  },
   setAlwaysOnTop: (on) => ipcRenderer.invoke('window:set-always-on-top', on),
   getAlwaysOnTop: () => ipcRenderer.invoke('window:get-always-on-top'),
   onAlwaysOnTopChanged: (cb) => {

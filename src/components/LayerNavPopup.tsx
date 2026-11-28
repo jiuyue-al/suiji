@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronRight, GitBranch, GripHorizontal, X } from 'lucide-react';
+import { applyGlobalFontSettings } from '../utils/fonts';
 
 export interface LayerNavSyncedState {
   docTitle: string;
@@ -20,6 +21,14 @@ export const LayerNavPopup: React.FC = () => {
   });
 
   useEffect(() => {
+    void window.electronAPI?.loadWorkspace?.().then((res) => {
+      if (res?.ok && res.data) {
+        if (typeof (res.data as { theme?: string }).theme === 'string') {
+          document.documentElement.classList.toggle('dark', (res.data as { theme?: string }).theme === 'dark');
+        }
+        applyGlobalFontSettings((res.data as { settings?: Record<string, unknown> }).settings);
+      }
+    });
     const offSync = window.electronAPI?.onLayerNavSynced?.((raw) => {
       const st = raw as LayerNavSyncedState;
       if (st && Array.isArray(st.breadcrumb)) {
@@ -27,9 +36,13 @@ export const LayerNavPopup: React.FC = () => {
         document.documentElement.classList.toggle('dark', Boolean(st.isDark));
       }
     });
+    const offTheme = window.electronAPI?.onThemeChanged?.((isDark) => {
+      document.documentElement.classList.toggle('dark', Boolean(isDark));
+    });
     void window.electronAPI?.requestLayerNavSync?.();
     return () => {
       if (offSync) offSync();
+      if (offTheme) offTheme();
     };
   }, []);
 
@@ -38,7 +51,7 @@ export const LayerNavPopup: React.FC = () => {
   };
 
   return (
-    <div className="w-full h-full flex flex-col bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 select-none overflow-hidden border border-slate-200 dark:border-slate-700 rounded-2xl">
+    <div className="w-full h-full flex flex-col bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 select-none overflow-hidden border border-slate-200/85 dark:border-slate-700/85">
       {/* Native draggable titlebar — drags smoothly anywhere on desktop! */}
       <div className="app-drag px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] bg-slate-50/90 dark:bg-slate-950/70 shrink-0">
         <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 min-w-0">

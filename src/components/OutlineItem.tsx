@@ -33,6 +33,7 @@ import {
   Highlighter,
 } from 'lucide-react';
 import { BlockBgColor, HeadingLevel, MediaEmbedType, OutlineNode } from '../types';
+import { sanitizePastedHtml, stripHtmlHighlights } from '../utils/inlineFormat';
 import { InteractiveNodeImage } from './InteractiveNodeImage';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { nodeMatchesFilter, stripHtml } from '../utils/tree';
@@ -408,6 +409,23 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
         return;
       }
     }
+
+    // Sanitize pasted HTML/text so light-mode white backgrounds or page styles never pollute Dark Mode
+    const html = e.clipboardData.getData('text/html');
+    const plain = e.clipboardData.getData('text/plain');
+    if (html) {
+      e.preventDefault();
+      const cleaned = sanitizePastedHtml(html);
+      const hasSemanticTags = /<(b|strong|i|em|u|s|del|strike|a|code|mark)\b/i.test(cleaned);
+      if (hasSemanticTags) {
+        document.execCommand('insertHTML', false, cleaned);
+      } else if (plain) {
+        document.execCommand('insertText', false, plain);
+      } else {
+        document.execCommand('insertHTML', false, cleaned);
+      }
+      updateNodeContent(node.id, e.currentTarget.innerHTML);
+    }
   };
 
   const blockBgClass = node.customBlockBg
@@ -717,9 +735,18 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
                           <button
                             key={bg}
                             type="button"
-                            title={BLOCK_BG_STYLES[bg].label}
+                            title={bg === 'none' ? '清除底色与行内高亮' : BLOCK_BG_STYLES[bg].label}
                             onClick={() => {
-                              updateNodePatch(node.id, { blockBg: bg, customBlockBg: undefined });
+                              if (bg === 'none') {
+                                const cleaned = stripHtmlHighlights(node.content);
+                                updateNodePatch(node.id, {
+                                  blockBg: 'none',
+                                  customBlockBg: undefined,
+                                  ...(cleaned !== node.content ? { content: cleaned } : {}),
+                                });
+                              } else {
+                                updateNodePatch(node.id, { blockBg: bg, customBlockBg: undefined });
+                              }
                               closeLeftMenu();
                             }}
                             className={`size-5 rounded-full border flex items-center justify-center text-[10px] transition ${

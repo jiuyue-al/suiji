@@ -8,6 +8,12 @@ import {
   Code,
   RemoveFormatting,
 } from 'lucide-react';
+import {
+  applyHighlightToSelection,
+  clearAllFormatFromSelection,
+  isSelectionHighlighted,
+  removeHighlightFromSelection,
+} from '../utils/inlineFormat';
 
 const TEXT_COLORS = [
   { label: '默认', value: '' },
@@ -22,6 +28,7 @@ const TEXT_COLORS = [
 export const FloatingFormatBar: React.FC = () => {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [showColors, setShowColors] = useState(false);
+  const [isHighlighted, setIsHighlighted] = useState(false);
 
   useEffect(() => {
     const updatePosition = () => {
@@ -29,20 +36,24 @@ export const FloatingFormatBar: React.FC = () => {
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
         setPos(null);
         setShowColors(false);
+        setIsHighlighted(false);
         return;
       }
       const anchorEl =
         sel.anchorNode instanceof HTMLElement ? sel.anchorNode : sel.anchorNode?.parentElement;
       if (!anchorEl?.closest('.outline-editable')) {
         setPos(null);
+        setIsHighlighted(false);
         return;
       }
       const range = sel.getRangeAt(0);
       const rect = range.getBoundingClientRect();
       if (rect.width < 2) {
         setPos(null);
+        setIsHighlighted(false);
         return;
       }
+      setIsHighlighted(isSelectionHighlighted(sel));
       setPos({
         top: Math.max(52, rect.top - 48),
         left: Math.min(window.innerWidth - 220, Math.max(120, rect.left + rect.width / 2)),
@@ -59,13 +70,25 @@ export const FloatingFormatBar: React.FC = () => {
 
   if (!pos) return null;
 
-  const exec = (cmd: string, value?: string) => {
-    document.execCommand(cmd, false, value);
-    // Notify active editable element to sync state
-    const active = document.activeElement;
-    if (active) {
-      active.dispatchEvent(new Event('input', { bubbles: true }));
+  const notifyEditableInput = () => {
+    const sel = window.getSelection();
+    const anchorEl =
+      sel?.anchorNode instanceof HTMLElement ? sel.anchorNode : sel?.anchorNode?.parentElement;
+    const editable = anchorEl?.closest('.outline-editable') || document.activeElement;
+    if (editable) {
+      editable.dispatchEvent(new Event('input', { bubbles: true }));
     }
+  };
+
+  const exec = (cmd: string, value?: string) => {
+    if (cmd === 'removeFormat') {
+      clearAllFormatFromSelection(window.getSelection());
+      setIsHighlighted(false);
+      notifyEditableInput();
+      return;
+    }
+    document.execCommand(cmd, false, value);
+    notifyEditableInput();
   };
 
   const wrapCode = () => {
@@ -73,22 +96,27 @@ export const FloatingFormatBar: React.FC = () => {
     if (!sel || sel.isCollapsed) return;
     const text = sel.toString();
     document.execCommand('insertHTML', false, `<code>${text}</code>`);
-    document.activeElement?.dispatchEvent(new Event('input', { bubbles: true }));
+    notifyEditableInput();
   };
 
   const toggleHighlight = () => {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed) return;
-    const text = sel.toString();
-    document.execCommand('insertHTML', false, `<mark>${text}</mark>`);
-    document.activeElement?.dispatchEvent(new Event('input', { bubbles: true }));
+    if (isSelectionHighlighted(sel)) {
+      removeHighlightFromSelection(sel);
+      setIsHighlighted(false);
+    } else {
+      applyHighlightToSelection(sel);
+      setIsHighlighted(true);
+    }
+    notifyEditableInput();
   };
 
   return (
     <div
       style={{ top: pos.top, left: pos.left }}
       onMouseDown={(e) => e.preventDefault()}
-      className="fixed z-50 -translate-x-1/2 flex items-center gap-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur px-1.5 py-1 shadow-xl"
+      className="fixed z-50 -translate-x-1/2 flex items-center gap-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#252933] px-1.5 py-1 shadow-xl"
     >
       <button
         type="button"
@@ -125,8 +153,12 @@ export const FloatingFormatBar: React.FC = () => {
       <button
         type="button"
         onClick={toggleHighlight}
-        title="高亮标记"
-        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-amber-500"
+        title={isHighlighted ? '取消高亮标记' : '高亮标记'}
+        className={`p-1.5 rounded-lg transition ${
+          isHighlighted
+            ? 'bg-amber-100 dark:bg-amber-500/25 text-amber-600 dark:text-amber-300 ring-1 ring-amber-400/50'
+            : 'hover:bg-slate-100 dark:hover:bg-slate-700 text-amber-500'
+        }`}
       >
         <Highlighter className="w-3.5 h-3.5" />
       </button>

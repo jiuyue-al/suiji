@@ -7,6 +7,9 @@
  * crisp #ebebed hairlines, neutral ink text — zero cold bluish slate tint).
  */
 :root {
+  --app-ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+  --default-font-family: var(--app-ui-font);
+  --font-sans: var(--app-ui-font);
   --app-bg: #ffffff;
   --ui-sidebar-bg: #f8f8f9;
   --ui-chrome-bg: #ffffff;
@@ -58,7 +61,8 @@ html.dark {
 }
 
 html.dark ::selection {
-  background: rgba(139, 124, 255, 0.35);
+  background: rgba(127, 155, 184, 0.42);
+  color: #f8fafc;
 }
 
 html.dark ::-webkit-scrollbar-thumb {
@@ -83,8 +87,45 @@ html.dark .outline-editable:empty::before {
     padding: 0;
     overflow: hidden;
     background: var(--app-bg);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei",
-      "Helvetica Neue", sans-serif;
+    font-family: var(--app-ui-font);
+    font-weight: 450;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Lift ultra-tiny UI text slightly in size and stroke weight so panels/menus feel crisp & effortless to read */
+  .text-\[9px\] {
+    font-size: 10.5px !important;
+    line-height: 1.35 !important;
+  }
+
+  .text-\[10px\] {
+    font-size: 11.5px !important;
+    line-height: 1.4 !important;
+  }
+
+  .text-\[11px\] {
+    font-size: 12.25px !important;
+    line-height: 1.45 !important;
+  }
+
+  .text-xs {
+    font-size: 13px !important;
+    line-height: 1.45 !important;
+  }
+
+  :where(.text-\[9px\], .text-\[10px\], .text-\[11px\], .text-xs, button, label) {
+    font-weight: 500;
+  }
+
+  html[data-font-scope="global"],
+  html[data-font-scope="global"] body,
+  html[data-font-scope="global"] #root,
+  html[data-font-scope="global"] button,
+  html[data-font-scope="global"] input,
+  html[data-font-scope="global"] textarea,
+  html[data-font-scope="global"] select {
+    font-family: var(--app-ui-font) !important;
   }
 
   button:not(:disabled) {
@@ -385,6 +426,49 @@ html.dark .suiji-shimmer-sweep {
   animation: suijiZhuyinPop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes suijiSteamIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 36px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes suijiSteamOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(24px, 12px, 0) scale(0.97);
+  }
+}
+
+.suiji-steam-in {
+  animation: suijiSteamIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.suiji-steam-out {
+  animation: suijiSteamOut 320ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes suijiVinylSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.suiji-vinyl-spin {
+  animation: suijiVinylSpin 9.5s linear infinite;
+}
+
 /* Harmonize Excalidraw right-click context menus, islands & accents with 「随记」 design language */
 .excalidraw {
   --color-primary: #373c44 !important;
@@ -418,7 +502,7 @@ html.dark .suiji-shimmer-sweep {
   padding: 6px !important;
   border: 1px solid var(--default-border-color) !important;
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12) !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif !important;
+  font-family: var(--app-ui-font) !important;
 }
 
 .excalidraw .context-menu-item {
@@ -445,17 +529,43 @@ html.dark .suiji-shimmer-sweep {
   z-index: 80 !important;
 }
 
-/* Smooth Light <-> Dark theme color crossfade (only active during 360ms switch so normal typing has 0 overhead) */
-html.theme-transitioning,
-html.theme-transitioning *,
-html.theme-transitioning *::before,
-html.theme-transitioning *::after {
-  transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    fill 280ms ease,
-    stroke 280ms ease,
-    box-shadow 300ms ease !important;
+/* GPU-composited zero-jank Light <-> Dark theme crossfade via View Transitions API
+ * Suppresses per-element CPU paint transitions during theme switch so thousands of DOM nodes
+ * update in a single pass while GPU smoothly crossfades a single snapshot texture at 60/120fps. */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+::view-transition-group(root) {
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  animation: suijiThemeCrossfade 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  z-index: 2;
+}
+
+@keyframes suijiThemeCrossfade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* Mobile safe-area & touch polish (iOS Notch / Dynamic Island / Home Indicator & Android gesture bar) */
@@ -470,9 +580,16 @@ html,
 body,
 #root {
   height: 100%;
-  height: 100dvh;
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: coarse) {
+  html,
+  body,
+  #root {
+    height: 100dvh;
+  }
 }
 
 /* Custom drag region for Electron frameless titlebar */
@@ -524,15 +641,114 @@ body,
 }
 
 .outline-editable mark {
-  background-color: #fef08a;
+  background-color: #f5ecc8;
   color: #1e293b;
   padding: 0 2px;
   border-radius: 3px;
 }
 
+.outline-editable mark[data-hl="green"] {
+  background-color: #d9ece2;
+}
+
+.outline-editable mark[data-hl="blue"] {
+  background-color: #dae7f3;
+}
+
+.outline-editable mark[data-hl="pink"] {
+  background-color: #f2dfe3;
+}
+
+.outline-editable mark[data-hl="purple"] {
+  background-color: #e7e0f2;
+}
+
 .dark .outline-editable mark {
-  background-color: rgba(250, 204, 21, 0.3);
-  color: #fef9c3;
+  background-color: rgba(234, 179, 8, 0.28);
+  color: #fef3c7;
+}
+
+.dark .outline-editable mark[data-hl="green"] {
+  background-color: rgba(74, 222, 128, 0.22);
+  color: #dcfce7;
+}
+
+.dark .outline-editable mark[data-hl="blue"] {
+  background-color: rgba(96, 165, 250, 0.25);
+  color: #dbeafe;
+}
+
+.dark .outline-editable mark[data-hl="pink"] {
+  background-color: rgba(244, 114, 182, 0.25);
+  color: #fce7f3;
+}
+
+.dark .outline-editable mark[data-hl="purple"] {
+  background-color: rgba(192, 132, 252, 0.25);
+  color: #f3e8ff;
+}
+
+.dark .outline-editable mark[data-hl="custom"] {
+  color: #1f2329;
+}
+
+/* Dark mode safety net for legacy/pasted inline background-color spans (prevents white-on-white unreadable blocks) */
+.dark .outline-editable [style*="background-color"]:not(table):not(th):not(td):not(mark[data-hl="custom"]) {
+  background-color: rgba(234, 179, 8, 0.24) !important;
+  color: #f3f4f7 !important;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.dark .outline-editable [style*="background-color: rgb(255, 255, 255)"],
+.dark .outline-editable [style*="background-color: #fff"],
+.dark .outline-editable [style*="background-color: #ffffff"],
+.dark .outline-editable [style*="background-color: white"],
+.dark .outline-editable [style*="background-color: transparent"],
+.dark .outline-editable [style*="background-color: rgba(0, 0, 0, 0)"] {
+  background-color: transparent !important;
+  color: inherit !important;
+  padding: 0;
+}
+
+.dark .outline-editable [style*="background-color: rgb(245, 236, 200)"],
+.dark .outline-editable [style*="background-color: #f5ecc8"] {
+  background-color: rgba(234, 179, 8, 0.28) !important;
+  color: #fef3c7 !important;
+}
+
+.dark .outline-editable [style*="background-color: rgb(217, 236, 226)"],
+.dark .outline-editable [style*="background-color: #d9ece2"] {
+  background-color: rgba(74, 222, 128, 0.22) !important;
+  color: #dcfce7 !important;
+}
+
+.dark .outline-editable [style*="background-color: rgb(218, 231, 243)"],
+.dark .outline-editable [style*="background-color: #dae7f3"] {
+  background-color: rgba(96, 165, 250, 0.25) !important;
+  color: #dbeafe !important;
+}
+
+.dark .outline-editable [style*="background-color: rgb(242, 223, 227)"],
+.dark .outline-editable [style*="background-color: #f2dfe3"] {
+  background-color: rgba(244, 114, 182, 0.25) !important;
+  color: #fce7f3 !important;
+}
+
+.dark .outline-editable [style*="background-color: rgb(231, 224, 242)"],
+.dark .outline-editable [style*="background-color: #e7e0f2"] {
+  background-color: rgba(192, 132, 252, 0.25) !important;
+  color: #f3e8ff !important;
+}
+
+.dark .outline-editable table th {
+  background-color: #292d37 !important;
+  border-color: #3d4352 !important;
+  color: #e7e9ee !important;
+}
+
+.dark .outline-editable table td {
+  border-color: #3d4352 !important;
 }
 
 .outline-editable a {

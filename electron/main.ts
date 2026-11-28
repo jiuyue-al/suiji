@@ -193,6 +193,17 @@ function writeConfigPatch(patch: Record<string, unknown>): void {
   }
 }
 
+function getUnifiedResizableWindowChrome(initialDark: boolean) {
+  return {
+    backgroundColor: initialDark ? '#1d2028' : '#ffffff',
+    ...(USE_ACRYLIC_BACKDROP ? { backgroundMaterial: 'acrylic' as const } : {}),
+    transparent: false,
+    ...(process.platform === 'win32' ? { thickFrame: true } : {}),
+    autoHideMenuBar: true,
+    hasShadow: true,
+  };
+}
+
 function createWindow(): void {
   const initialDark = readConfig().lastTheme === 'dark';
   // 让系统模糊背板跟随应用主题（浅色=模糊白，深色=模糊暗）
@@ -204,16 +215,11 @@ function createWindow(): void {
     minHeight: 500,
     title: '随记 — 大纲笔记、思维导图与美学画板',
     icon: path.join(__dirname, '../assets/icon.png'),
-    backgroundColor: initialDark ? '#1d2028' : '#ffffff',
-    ...(USE_ACRYLIC_BACKDROP ? { backgroundMaterial: 'acrylic' as const } : {}),
-    transparent: false,
+    ...getUnifiedResizableWindowChrome(initialDark),
     // Pure frameless + thickFrame on Windows; native traffic lights (hiddenInset) on macOS!
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 14 } }
       : { frame: false }),
-    ...(process.platform === 'win32' ? { thickFrame: true } : {}),
-    autoHideMenuBar: true,
-    hasShadow: true,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -329,9 +335,8 @@ function createQuickNoteWindow(): BrowserWindow {
     resizable: true,
     alwaysOnTop: quickNotePinned,
     skipTaskbar: true,
-    hasShadow: true,
     show: false,
-    backgroundColor: initialDark ? '#1d2028' : '#ffffff',
+    ...getUnifiedResizableWindowChrome(initialDark),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -727,11 +732,25 @@ ipcMain.handle('window:confirm-close', (_event, action: 'tray' | 'quit', remembe
 
 ipcMain.handle('window:set-theme', (_event, isDark: boolean) => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  writeConfigPatch({ lastTheme: isDark ? 'dark' : 'light' });
-  nativeTheme.themeSource = isDark ? 'dark' : 'light';
-  if (!USE_ACRYLIC_BACKDROP) mainWindow.setBackgroundColor(isDark ? '#1d2028' : '#ffffff');
+  setImmediate(() => writeConfigPatch({ lastTheme: isDark ? 'dark' : 'light' }));
+  if (nativeTheme.themeSource !== (isDark ? 'dark' : 'light')) {
+    nativeTheme.themeSource = isDark ? 'dark' : 'light';
+  }
+  const bg = isDark ? '#1d2028' : '#ffffff';
+  if (!USE_ACRYLIC_BACKDROP) {
+    mainWindow.setBackgroundColor(bg);
+    if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
+      quickNoteWindow.setBackgroundColor(bg);
+    }
+    if (layerNavWindow && !layerNavWindow.isDestroyed()) {
+      layerNavWindow.setBackgroundColor(bg);
+    }
+  }
   if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
-    quickNoteWindow.setBackgroundColor(isDark ? '#1d2028' : '#ffffff');
+    quickNoteWindow.webContents.send('window:theme-changed', isDark);
+  }
+  if (layerNavWindow && !layerNavWindow.isDestroyed()) {
+    layerNavWindow.webContents.send('window:theme-changed', isDark);
   }
 });
 
@@ -2990,20 +3009,18 @@ ipcMain.handle('spotlight:sync-state', (_event, state: unknown) => {
 // Independent always-on-top desktop floating window for 「节点层级导航」 (can move anywhere outside main window!)
 function createLayerNavWindow(): BrowserWindow {
   if (layerNavWindow && !layerNavWindow.isDestroyed()) return layerNavWindow;
+  const initialDark = readConfig().lastTheme === 'dark';
   layerNavWindow = new BrowserWindow({
     width: 520,
     height: 270,
     minWidth: 320,
     minHeight: 180,
     frame: false,
-    transparent: false,
-    backgroundColor: '#ffffff',
     resizable: true,
-    minimizable: false,
-    maximizable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
     show: false,
+    ...getUnifiedResizableWindowChrome(initialDark),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,

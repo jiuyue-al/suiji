@@ -6,8 +6,12 @@ import { AppSettings } from '../types';
 type PageBg = NonNullable<AppSettings['pageBackground']>;
 
 // Subtle organic paper grain encoded as a lightweight SVG data URI
-const PAPER_GRAIN_LIGHT = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E")`;
-const PAPER_GRAIN_DARK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E")`;
+const PAPER_GRAIN_LIGHT = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.075'/%3E%3C/svg%3E")`;
+const PAPER_GRAIN_DARK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.08'/%3E%3C/svg%3E")`;
+
+// Rich tactile kraft paper texture: organic pulp noise + scattered wood fibers + speckles
+const KRAFT_FIBER_LIGHT = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='k'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.78' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0.45 0 0 0 0.25  0.35 0 0 0 0.16  0.22 0 0 0 0.08  0 0 0 0.24 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23k)'/%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M18 32q8-3 15 1M68 18q-5 7-2 14M135 28q10 2 18-3M185 56q-7 5-14 2M42 88q9 4 17 0M108 76q-6 8-1 15M168 108q11-4 19 2M24 148q12-2 20 3M92 138q-8 6-14 1M148 164q9 5 16-1M198 188q-10-3-16 4M56 196q8-5 15 1M122 204q7 4 14-2' stroke='%23785732' stroke-width='0.85' opacity='0.34'/%3E%3Cpath d='M32 54q6 3 11-1M152 46q-5 6-11 2M76 116q10-2 15 2M182 144q-6 4-12 0M36 178q7-3 13 2' stroke='%23fff8ec' stroke-width='0.8' opacity='0.38'/%3E%3C/g%3E%3Cg fill='%236b4c2a' opacity='0.24'%3E%3Ccircle cx='28' cy='68' r='0.9'/%3E%3Ccircle cx='88' cy='42' r='1.1'/%3E%3Ccircle cx='164' cy='24' r='0.8'/%3E%3Ccircle cx='124' cy='98' r='1'/%3E%3Ccircle cx='196' cy='92' r='0.9'/%3E%3Ccircle cx='62' cy='158' r='1.1'/%3E%3Ccircle cx='138' cy='186' r='0.9'/%3E%3Ccircle cx='14' cy='198' r='0.8'/%3E%3Ccircle cx='184' cy='174' r='1'/%3E%3C/g%3E%3C/svg%3E")`;
+const KRAFT_FIBER_DARK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='kd'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.78' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0.38 0 0 0 0.14  0.30 0 0 0 0.10  0.20 0 0 0 0.06  0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23kd)'/%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M18 32q8-3 15 1M68 18q-5 7-2 14M135 28q10 2 18-3M185 56q-7 5-14 2M42 88q9 4 17 0M108 76q-6 8-1 15M168 108q11-4 19 2M24 148q12-2 20 3M92 138q-8 6-14 1M148 164q9 5 16-1M56 196q8-5 15 1' stroke='%23c4a47c' stroke-width='0.8' opacity='0.22'/%3E%3C/g%3E%3Cg fill='%23d4b48c' opacity='0.16'%3E%3Ccircle cx='28' cy='68' r='0.9'/%3E%3Ccircle cx='88' cy='42' r='1'/%3E%3Ccircle cx='124' cy='98' r='0.9'/%3E%3Ccircle cx='62' cy='158' r='1'/%3E%3Ccircle cx='184' cy='174' r='0.9'/%3E%3C/g%3E%3C/svg%3E")`;
 
 const BG_SWATCHES = [
   { label: '默认', color: '' },
@@ -68,8 +72,11 @@ export function pageBgStyle(
     }
     case 'kraft':
       return {
-        backgroundColor: isDark ? '#241f19' : '#ede3d2',
-        backgroundImage: grain,
+        backgroundColor: isDark ? '#27211a' : '#e6d7be',
+        backgroundImage: isDark
+          ? `${KRAFT_FIBER_DARK}, repeating-linear-gradient(112deg, rgba(212,180,140,0.03) 0px, rgba(212,180,140,0.03) 1px, transparent 1px, transparent 7px), radial-gradient(circle at 20% 20%, rgba(212,180,140,0.06), transparent 60%)`
+          : `${KRAFT_FIBER_LIGHT}, repeating-linear-gradient(112deg, rgba(120,87,50,0.04) 0px, rgba(120,87,50,0.04) 1px, transparent 1px, transparent 7px), radial-gradient(circle at 20% 20%, rgba(255,248,236,0.35), transparent 60%)`,
+        backgroundSize: '220px 220px, 100% 100%, 100% 100%',
         backgroundRepeat: 'repeat',
         ...baseOverride,
       };

@@ -18,6 +18,9 @@ import {
   SlidersHorizontal,
   Keyboard,
   X,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
 } from 'lucide-react';
 import { StickyNote, StickyNoteStyle } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
@@ -123,6 +126,8 @@ export const StickyNotesView: React.FC = () => {
   const rightInset = sidePreviewDocId || aiAssistantOpen ? 440 : 0;
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  const worldRef = useRef<HTMLDivElement>(null);
+  const noteRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const searchInputRef = useRef<HTMLInputElement>(null);
   const wallSettingsBtnRef = useRef<HTMLButtonElement>(null);
   const shortcutsBtnRef = useRef<HTMLButtonElement>(null);
@@ -131,15 +136,31 @@ export const StickyNotesView: React.FC = () => {
   const [wallPopoverPos, setWallPopoverPos] = useState<{ top: number; left: number }>({ top: 100, left: 100 });
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPos, setShortcutsPos] = useState<{ top: number; left: number }>({ top: 100, left: 100 });
-  const [draggingNote, setDraggingNote] = useState<{
+
+  // Infinite canvas camera (ref-driven for zero-jank 60/120fps pan & zoom)
+  const camRef = useRef<{ x: number; y: number; zoom: number }>({ x: 0, y: 0, zoom: 1 });
+  const [zoomPercent, setZoomPercent] = useState(100);
+  const [isPanning, setIsPanning] = useState(false);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const spaceDownRef = useRef(false);
+
+  const noteDragRef = useRef<{
     id: string;
     startClientX: number;
     startClientY: number;
     origX: number;
     origY: number;
+    curX: number;
+    curY: number;
+    moved: boolean;
   } | null>(null);
-  const [livePos, setLivePos] = useState<Record<string, { x: number; y: number }>>({});
-  const [panning, setPanning] = useState<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null);
+
+  const panDragRef = useRef<{
+    startX: number;
+    startY: number;
+    origCamX: number;
+    origCamY: number;
+  } | null>(null);
 
   const [canvasMenu, setCanvasMenu] = useState<{
     x: number;
@@ -158,17 +179,112 @@ export const StickyNotesView: React.FC = () => {
 
   // Compute fallback coordinates for legacy notes that don't have x/y yet
   const getNoteLayout = (note: StickyNote, idx: number) => {
-    const live = livePos[note.id];
     const col = idx % 4;
     const row = Math.floor(idx / 4);
     return {
-      x: live?.x ?? note.x ?? 44 + col * 278 + ((idx * 17) % 18),
-      y: live?.y ?? note.y ?? 34 + row * 296 + ((idx * 13) % 16),
+      x: note.x ?? 44 + col * 278 + ((idx * 17) % 18),
+      y: note.y ?? 34 + row * 296 + ((idx * 13) % 16),
       width: note.width ?? (note.style === 'player' ? 256 : 244),
       rotation: note.rotation ?? ((idx % 5) - 2) * 0.9,
       style: note.style ?? NOTE_STYLE_META[idx % NOTE_STYLE_META.length].id,
       zIndex: note.zIndex ?? idx + 1,
     };
+  };
+
+  const applyCameraToDom = () => {
+    const { x, y, zoom } = camRef.current;
+    if (worldRef.current) {
+      worldRef.current.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${zoom})`;
+    }
+    const bgEl = canvasRef.current;
+    if (bgEl) {
+      const kind = settings.stickyWallBg ?? 'dots';
+      bgEl.style.backgroundPosition = `${x}px ${y}px`;
+      if (kind === 'dots') {
+        const s = Math.max(8, 22 * zoom);
+        bgEl.style.backgroundSize = `${s}px ${s}px`;
+      } else if (kind === 'cream-grid') {
+        const s = Math.max(10, 24 * zoom);
+        bgEl.style.backgroundSize = `160px 160px, ${s}px ${s}px, ${s}px ${s}px`;
+      } else if (kind === 'vintage') {
+        const s = Math.max(10, 20 * zoom);
+        bgEl.style.backgroundSize = `160px 160px, ${s}px ${s}px, ${s}px ${s}px`;
+      } else if (kind === 'cork') {
+        const s = Math.max(8, 14 * zoom);
+        bgEl.style.backgroundSize = `160px 160px, ${s}px ${s}px`;
+      } else if (kind === 'lines') {
+        const s = Math.max(12, 30 * zoom);
+        bgEl.style.backgroundSize = `100% ${s}px`;
+      }
+    }
+  };
+
+  const setCamera = (next: { x: number; y: number; zoom: number }, smooth = false) => {
+    const clampedZoom = Math.max(0.25, Math.min(2.2, next.zoom));
+    camRef.current = { x: next.x, y: next.y, zoom: clampedZoom };
+    if (worldRef.current) {
+      worldRef.current.style.transition = smooth ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+    }
+    applyCameraToDom();
+    setZoomPercent(Math.round(clampedZoom * 100));
+    if (smooth) {
+      window.setTimeout(() => {
+        if (worldRef.current) worldRef.current.style.transition = 'none';
+      }, 240);
+    }
+  };
+
+  const zoomAtCenter = (factor: number) => {
+    const sc = canvasRef.current;
+    if (!sc) return;
+    const rect = sc.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    const prev = camRef.current;
+    const nextZoom = Math.max(0.25, Math.min(2.2, prev.zoom * factor));
+    const ratio = nextZoom / prev.zoom;
+    setCamera(
+      {
+        x: cx - (cx - prev.x) * ratio,
+        y: cy - (cy - prev.y) * ratio,
+        zoom: nextZoom,
+      },
+      true
+    );
+  };
+
+  const fitAllNotes = () => {
+    const sc = canvasRef.current;
+    if (!sc || filteredNotes.length === 0) {
+      setCamera({ x: 0, y: 0, zoom: 1 }, true);
+      return;
+    }
+    const rect = sc.getBoundingClientRect();
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    filteredNotes.forEach((n, idx) => {
+      const l = getNoteLayout(n, idx);
+      minX = Math.min(minX, l.x);
+      minY = Math.min(minY, l.y);
+      maxX = Math.max(maxX, l.x + l.width);
+      maxY = Math.max(maxY, l.y + 280);
+    });
+    const contentW = Math.max(260, maxX - minX);
+    const contentH = Math.max(260, maxY - minY);
+    const pad = 72;
+    const zoom = Math.max(0.3, Math.min(1.15, Math.min((rect.width - pad * 2) / contentW, (rect.height - pad * 2) / contentH)));
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    setCamera(
+      {
+        x: rect.width / 2 - cx * zoom,
+        y: rect.height / 2 - cy * zoom,
+        zoom,
+      },
+      true
+    );
   };
 
   const bringToFront = (id: string) => {
@@ -191,8 +307,8 @@ export const StickyNotesView: React.FC = () => {
     addStickyNote(defaultContent, palette.id, {
       style,
       title: style === 'titlebox' ? '今日摘记' : style === 'player' ? 'Now Playing · 灵感电台' : '',
-      x: Math.max(20, Math.round(x)),
-      y: Math.max(20, Math.round(y)),
+      x: Math.round(x),
+      y: Math.round(y),
       width: style === 'player' ? 258 : 246,
       rotation: randomRotation(),
     });
@@ -200,9 +316,13 @@ export const StickyNotesView: React.FC = () => {
 
   const handleQuickRandomAdd = () => {
     const sc = canvasRef.current;
-    const baseX = (sc?.scrollLeft ?? 0) + 64 + Math.random() * 260;
-    const baseY = (sc?.scrollTop ?? 0) + 44 + Math.random() * 140;
-    createStyledNoteAt(baseX, baseY);
+    const rect = sc?.getBoundingClientRect();
+    const cam = camRef.current;
+    const centerScreenX = (rect?.width ?? 900) / 2 + (Math.random() - 0.5) * 140;
+    const centerScreenY = (rect?.height ?? 600) / 2 + (Math.random() - 0.5) * 100;
+    const worldX = (centerScreenX - cam.x) / cam.zoom - 123;
+    const worldY = (centerScreenY - cam.y) / cam.zoom - 110;
+    createStyledNoteAt(worldX, worldY);
   };
 
   const handleAutoArrange = () => {
@@ -219,6 +339,7 @@ export const StickyNotesView: React.FC = () => {
         zIndex: idx + 1,
       });
     });
+    setCamera({ x: 0, y: 0, zoom: 1 }, true);
   };
 
   const promoteToDoc = (note: StickyNote, toKanban: boolean) => {
@@ -270,58 +391,128 @@ export const StickyNotesView: React.FC = () => {
     e.stopPropagation();
     const sc = canvasRef.current;
     const rect = sc?.getBoundingClientRect();
-    const canvasX = rect ? (e.clientX - rect.left) / uiScale + (sc?.scrollLeft ?? 0) : 80;
-    const canvasY = rect ? (e.clientY - rect.top) / uiScale + (sc?.scrollTop ?? 0) : 80;
+    const cam = camRef.current;
+    const canvasX = rect ? (e.clientX - rect.left - cam.x) / cam.zoom : 80;
+    const canvasY = rect ? (e.clientY - rect.top - cam.y) / cam.zoom : 80;
     const pos = computePopupPosition(e.clientX, e.clientY, 226, noteId ? 360 : 340, uiScale, rightInset);
     setCanvasMenu({ x: pos.left, y: pos.top, canvasX, canvasY, noteId });
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (draggingNote) {
-      const dx = (e.clientX - draggingNote.startClientX) / uiScale;
-      const dy = (e.clientY - draggingNote.startClientY) / uiScale;
-      setLivePos((prev) => ({
-        ...prev,
-        [draggingNote.id]: {
-          x: Math.max(8, Math.round(draggingNote.origX + dx)),
-          y: Math.max(8, Math.round(draggingNote.origY + dy)),
-        },
-      }));
-    } else if (panning && canvasRef.current) {
-      const dx = (e.clientX - panning.startX) / uiScale;
-      const dy = (e.clientY - panning.startY) / uiScale;
-      canvasRef.current.scrollLeft = panning.scrollLeft - dx;
-      canvasRef.current.scrollTop = panning.scrollTop - dy;
-    }
-  };
-
-  const handleMouseUp = () => {
-    if (draggingNote) {
-      const final = livePos[draggingNote.id];
-      if (final) {
-        updateStickyNote(draggingNote.id, { x: final.x, y: final.y });
-      }
-      setDraggingNote(null);
-      setLivePos({});
-    }
-    if (panning) setPanning(null);
-  };
-
-  // Compute dynamic board dimensions so user can drag notes far right or down freely
-  const boardDims = useMemo(() => {
-    let maxX = 1280;
-    let maxY = 860;
-    filteredNotes.forEach((n, i) => {
-      const l = getNoteLayout(n, i);
-      maxX = Math.max(maxX, l.x + l.width + 260);
-      maxY = Math.max(maxY, l.y + 420);
-    });
-    return { width: maxX, height: maxY };
-  }, [filteredNotes, livePos]);
-
-  // Sticky board keyboard shortcuts: Ctrl+N new, Ctrl+F search, Ctrl+L arrange, Esc close
+  // Global 60/120fps PointerEvent handlers for silky-smooth note dragging & infinite canvas panning
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const onPointerMove = (e: PointerEvent) => {
+      const nd = noteDragRef.current;
+      if (nd) {
+        if (e.buttons === 0) {
+          noteDragRef.current = null;
+          setDraggingId(null);
+          return;
+        }
+        const zoom = camRef.current.zoom;
+        const dx = (e.clientX - nd.startClientX) / zoom;
+        const dy = (e.clientY - nd.startClientY) / zoom;
+        if (!nd.moved && (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5)) {
+          nd.moved = true;
+        }
+        const nx = Math.round(nd.origX + dx);
+        const ny = Math.round(nd.origY + dy);
+        nd.curX = nx;
+        nd.curY = ny;
+        const el = noteRefs.current[nd.id];
+        if (el) {
+          el.style.transform = `translate3d(${nx}px, ${ny}px, 0) rotate(0deg) scale(1.02)`;
+        }
+        return;
+      }
+
+      const pd = panDragRef.current;
+      if (pd) {
+        if (e.buttons === 0) {
+          panDragRef.current = null;
+          setIsPanning(false);
+          return;
+        }
+        const dx = e.clientX - pd.startX;
+        const dy = e.clientY - pd.startY;
+        camRef.current.x = pd.origCamX + dx;
+        camRef.current.y = pd.origCamY + dy;
+        applyCameraToDom();
+      }
+    };
+
+    const onPointerUp = () => {
+      const nd = noteDragRef.current;
+      if (nd) {
+        noteDragRef.current = null;
+        if (nd.moved) {
+          updateStickyNote(nd.id, { x: nd.curX, y: nd.curY });
+        }
+        setDraggingId(null);
+      }
+      if (panDragRef.current) {
+        panDragRef.current = null;
+        setIsPanning(false);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [updateStickyNote, settings.stickyWallBg]);
+
+  // Smooth cursor-centered wheel zoom (non-passive so preventDefault works cleanly)
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!e.ctrlKey && target instanceof HTMLTextAreaElement && target.scrollHeight > target.clientHeight + 2) {
+        return;
+      }
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const prev = camRef.current;
+
+      if (e.shiftKey && !e.ctrlKey) {
+        camRef.current = { x: prev.x - e.deltaY, y: prev.y - e.deltaX, zoom: prev.zoom };
+        applyCameraToDom();
+        return;
+      }
+
+      const zoomFactor = Math.exp(-e.deltaY * 0.0014);
+      const nextZoom = Math.max(0.25, Math.min(2.2, prev.zoom * zoomFactor));
+      const ratio = nextZoom / prev.zoom;
+      camRef.current = {
+        x: mx - (mx - prev.x) * ratio,
+        y: my - (my - prev.y) * ratio,
+        zoom: nextZoom,
+      };
+      if (worldRef.current) worldRef.current.style.transition = 'none';
+      applyCameraToDom();
+      setZoomPercent(Math.round(nextZoom * 100));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [settings.stickyWallBg]);
+
+  // Sync background grid scale whenever wallBgStyle changes
+  useEffect(() => {
+    applyCameraToDom();
+  }, [settings.stickyWallBg, settings.stickyWallColor, isDark]);
+
+  // Sticky board keyboard shortcuts: Ctrl+N new, Ctrl+F search, Ctrl+L arrange, Space pan, Esc close
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
+        spaceDownRef.current = true;
+      }
       if (e.key === 'Escape') {
         setCanvasMenu(null);
         setWallSettingsOpen(false);
@@ -337,10 +528,20 @@ export const StickyNotesView: React.FC = () => {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
         e.preventDefault();
         handleAutoArrange();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+        e.preventDefault();
+        setCamera({ x: 0, y: 0, zoom: 1 }, true);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') spaceDownRef.current = false;
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   });
 
   const wallBgStyle = useMemo((): React.CSSProperties => {
@@ -402,7 +603,7 @@ export const StickyNotesView: React.FC = () => {
             <span className="text-[11px] font-normal text-slate-400">({stickyNotes.length})</span>
           </h1>
           <p className="text-[11px] text-slate-400">
-            右键空白处快速贴便签 · 按住顶部自由拖动摆放 · 中键拖拽平移画布
+            无限画布 · 拖空白处平移 · 滚轮缩放 · 右键贴便签 · 按住顶部丝滑拖动
           </p>
         </div>
 
@@ -631,62 +832,67 @@ export const StickyNotesView: React.FC = () => {
         </div>
       </div>
 
-      {/* Free-Form 2D Dotted Stationery Wall */}
+      {/* Infinite GPU-Accelerated 2D Dotted Stationery Canvas */}
       <div
         ref={canvasRef}
         onContextMenu={(e) => handleCanvasContextMenu(e)}
-        onMouseDown={(e) => {
-          if (e.button === 1 || (e.button === 0 && e.target === e.currentTarget)) {
-            if (e.button === 1) e.preventDefault();
-            const sc = canvasRef.current;
-            if (!sc) return;
-            setPanning({
+        onPointerDown={(e) => {
+          const isBgTarget = e.target === e.currentTarget || e.target === worldRef.current;
+          if (e.button === 1 || (e.button === 0 && (isBgTarget || spaceDownRef.current))) {
+            e.preventDefault();
+            panDragRef.current = {
               startX: e.clientX,
               startY: e.clientY,
-              scrollLeft: sc.scrollLeft,
-              scrollTop: sc.scrollTop,
-            });
+              origCamX: camRef.current.x,
+              origCamY: camRef.current.y,
+            };
+            setIsPanning(true);
           }
         }}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
         style={wallBgStyle}
-        className={`flex-1 overflow-auto relative select-none ${panning ? 'cursor-grabbing' : 'cursor-default'}`}
+        className={`flex-1 overflow-hidden relative select-none ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
       >
-        <div
-          style={{ width: boardDims.width, height: boardDims.height }}
-          className="relative"
-          onContextMenu={(e) => handleCanvasContextMenu(e)}
-        >
-          {filteredNotes.length === 0 && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 pointer-events-none gap-2">
-              <Sparkles className="w-6 h-6 opacity-40" />
-              <p className="text-xs">在画布任意位置右键，即可快速贴上一张精美手账便利贴</p>
-            </div>
-          )}
+        {filteredNotes.length === 0 && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 pointer-events-none gap-2 z-10">
+            <Sparkles className="w-6 h-6 opacity-40" />
+            <p className="text-xs">在无限画布任意位置右键，即可快速贴上一张精美手账便利贴</p>
+          </div>
+        )}
 
+        <div
+          ref={worldRef}
+          style={{
+            transform: `translate3d(${camRef.current.x}px, ${camRef.current.y}px, 0) scale(${camRef.current.zoom})`,
+            transformOrigin: '0 0',
+            willChange: 'transform',
+          }}
+          className="absolute inset-0 overflow-visible"
+        >
           {filteredNotes.map((note, idx) => {
             const layout = getNoteLayout(note, idx);
             const pal = PAPER_PALETTES.find((p) => p.id === note.color) ?? PAPER_PALETTES[0];
             const paperBg = note.customBg || (isDark ? pal.darkBg : pal.bg);
             const inkColor = isDark ? '#e6e2d8' : pal.ink;
             const accentColor = isDark ? '#9ec2b8' : pal.accent;
-            const isDraggingThis = draggingNote?.id === note.id;
+            const isDraggingThis = draggingId === note.id;
 
-            const startNoteDrag = (e: React.MouseEvent) => {
-              if (e.button !== 0) return;
+            const startNoteDrag = (e: React.PointerEvent | React.MouseEvent) => {
+              if (e.button !== 0 || spaceDownRef.current) return;
               const target = e.target as HTMLElement;
               if (target.closest('button') || target.closest('input') || target.closest('textarea')) return;
               e.stopPropagation();
               bringToFront(note.id);
-              setDraggingNote({
+              noteDragRef.current = {
                 id: note.id,
                 startClientX: e.clientX,
                 startClientY: e.clientY,
                 origX: layout.x,
                 origY: layout.y,
-              });
+                curX: layout.x,
+                curY: layout.y,
+                moved: false,
+              };
+              setDraggingId(note.id);
             };
 
             const lines = (note.content || '').split('\n');
@@ -695,22 +901,30 @@ export const StickyNotesView: React.FC = () => {
             return (
               <div
                 key={note.id}
-                onMouseDown={() => bringToFront(note.id)}
+                ref={(el) => {
+                  noteRefs.current[note.id] = el;
+                }}
+                onPointerDown={(e) => {
+                  if (spaceDownRef.current) return;
+                  e.stopPropagation();
+                  bringToFront(note.id);
+                }}
                 onContextMenu={(e) => handleCanvasContextMenu(e, note.id)}
                 style={{
-                  left: layout.x,
-                  top: layout.y,
+                  left: 0,
+                  top: 0,
                   width: layout.width,
                   zIndex: isDraggingThis ? 800 : layout.zIndex,
                   backgroundColor: paperBg,
                   color: inkColor,
                   fontSize: `${settings.stickyFontSize ?? 13}px`,
-                  transform: `rotate(${isDraggingThis || settings.stickyTilt === false ? 0 : layout.rotation}deg) scale(${isDraggingThis ? 1.02 : 1})`,
+                  transform: `translate3d(${layout.x}px, ${layout.y}px, 0) rotate(${isDraggingThis || settings.stickyTilt === false ? 0 : layout.rotation}deg) scale(${isDraggingThis ? 1.02 : 1})`,
+                  willChange: isDraggingThis ? 'transform' : 'auto',
                   boxShadow: isDraggingThis
-                    ? '0 22px 44px rgba(15, 23, 42, 0.22), 0 4px 12px rgba(15, 23, 42, 0.1)'
+                    ? '0 22px 44px rgba(15, 23, 42, 0.24), 0 4px 12px rgba(15, 23, 42, 0.12)'
                     : '0 8px 20px rgba(30, 28, 22, 0.10), 0 1px 3px rgba(30, 28, 22, 0.08)',
                 }}
-                className="group absolute rounded-[4px] border border-black/[0.06] dark:border-white/[0.08] transition-shadow duration-150 flex flex-col hover:!rotate-0"
+                className="group absolute rounded-[4px] border border-black/[0.06] dark:border-white/[0.08] flex flex-col cursor-default"
               >
                 {/* Top Drag Handle & Subtle Controls */}
                 <div
@@ -1059,6 +1273,46 @@ export const StickyNotesView: React.FC = () => {
               </div>
             );
           })}
+        </div>
+
+        {/* Bottom-left Infinite Canvas Zoom & Fit Controls */}
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute bottom-5 left-5 z-20 flex items-center gap-0.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#252933] px-1.5 py-1 shadow-lg text-xs text-slate-600 dark:text-slate-300"
+        >
+          <button
+            type="button"
+            onClick={() => zoomAtCenter(0.84)}
+            title="缩小画布"
+            className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700"
+          >
+            <ZoomOut className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCamera({ x: 0, y: 0, zoom: 1 }, true)}
+            title="重置为 100% (Ctrl+0)"
+            className="px-2 py-0.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 font-mono text-[11px] tabular-nums min-w-[44px] text-center"
+          >
+            {zoomPercent}%
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomAtCenter(1.18)}
+            title="放大画布"
+            className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700"
+          >
+            <ZoomIn className="size-3.5" />
+          </button>
+          <div className="w-px h-3.5 bg-slate-200 dark:bg-slate-700 mx-0.5" />
+          <button
+            type="button"
+            onClick={fitAllNotes}
+            title="居中适应所有便利贴"
+            className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700"
+          >
+            <Maximize2 className="size-3.5" />
+          </button>
         </div>
       </div>
 

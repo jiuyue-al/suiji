@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { flushSync } from 'react-dom';
 import {
   AIOutlinePreset,
   AIProviderProfile,
@@ -19,7 +20,9 @@ import {
   WorkspaceData,
 } from '../types';
 import { tidyOutlineNodes } from '../utils/tidyOutline';
+import { applyUiThemePalette } from '../utils/colors';
 import { PROVIDER_TEMPLATES } from '../utils/aiClient';
+import { ACHIEVEMENTS } from '../data/achievements';
 import {
   createInitialWorkspace,
   createSuijiAdvantagesDocument,
@@ -192,6 +195,12 @@ interface WorkspaceState extends WorkspaceData {
   aboutOpen: boolean;
   easterEggOpen: boolean;
   easterEggCount: number;
+  unlockedAchievements: Record<string, number>;
+  achievementQueue: string[];
+  secretCodeUnlocked: boolean;
+  cdModalOpen: boolean;
+  cdFinaleMode: boolean;
+  activeCdId: 'cd_a' | 'cd_b' | 'cd_c';
   aiModalOpen: boolean;
   aiModalMode: 'document' | 'template';
   aiAssistantOpen: boolean;
@@ -224,6 +233,12 @@ interface WorkspaceState extends WorkspaceData {
   setAboutOpen: (open: boolean) => void;
   triggerEasterEgg: () => void;
   closeEasterEgg: () => void;
+  unlockAchievement: (id: string) => boolean;
+  shiftAchievementToast: () => void;
+  redeemSecretCode: (code: string) => 'cd' | 'finale' | 'invalid';
+  openCdPlayer: (cdId?: 'cd_a' | 'cd_b' | 'cd_c', finaleMode?: boolean) => void;
+  closeCdPlayer: () => void;
+  setActiveCdId: (cdId: 'cd_a' | 'cd_b' | 'cd_c') => void;
   setAiModalOpen: (open: boolean, mode?: 'document' | 'template') => void;
   setAiAssistantOpen: (open: boolean) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
@@ -395,19 +410,17 @@ if (typeof window !== 'undefined') {
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
   const initial = createInitialWorkspace();
 
-  let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
-  const applyThemeDom = (theme: 'light' | 'dark', animate = false) => {
+  const applyThemeDom = (theme: 'light' | 'dark') => {
     const isDark = theme === 'dark';
-    if (animate) {
-      document.documentElement.classList.add('theme-transitioning');
-      if (themeTransitionTimer) clearTimeout(themeTransitionTimer);
-      themeTransitionTimer = setTimeout(() => {
-        document.documentElement.classList.remove('theme-transitioning');
-        themeTransitionTimer = null;
-      }, 360);
-    }
+    const st = get().settings;
     document.documentElement.classList.toggle('dark', isDark);
-    window.electronAPI?.setTheme(isDark);
+    applyUiThemePalette(
+      st.uiPalette,
+      st.customUiPalette,
+      isDark,
+      st.uiSurface,
+      st.customUiSurface
+    );
   };
 
   const getActiveDoc = (): DocumentItem | undefined => {
@@ -460,6 +473,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       saveStatus: 'saving',
     });
     scheduleSave(get().persist);
+
+    // Check outline depth >= 3 & word count >= 500 achievements cleanly
+    const hasDepth3 = (nodes: OutlineNode[], depth = 1): boolean =>
+      nodes.some((n) => depth >= 3 || (n.children.length > 0 && hasDepth3(n.children, depth + 1)));
+    const countChars = (nodes: OutlineNode[]): number =>
+      nodes.reduce((acc, n) => acc + stripHtml(n.content).trim().length + countChars(n.children), 0);
+    if (hasDepth3(nextNodes)) get().unlockAchievement('ach_deep_tree');
+    if (countChars(nextNodes) >= 500) get().unlockAchievement('ach_words_500');
   };
 
   const commitDocNodes = (nextNodes: OutlineNode[], recordHistory = true) => {
@@ -511,6 +532,25 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         return 0;
       }
     })(),
+    unlockedAchievements: (() => {
+      try {
+        const raw = localStorage.getItem('suiji-achievements-v1');
+        return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+      } catch {
+        return {};
+      }
+    })(),
+    achievementQueue: [],
+    secretCodeUnlocked: (() => {
+      try {
+        return localStorage.getItem('suiji-cd-unlocked-v1') === '1';
+      } catch {
+        return false;
+      }
+    })(),
+    cdModalOpen: false,
+    cdFinaleMode: false,
+    activeCdId: 'cd_c',
     aiModalOpen: false,
     aiModalMode: 'document',
     aiAssistantOpen: false,
@@ -743,6 +783,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           lastSavedAt: Date.now(),
         });
         applyThemeDom(loaded.theme ?? 'light');
+        window.electronAPI?.setTheme((loaded.theme ?? 'light') === 'dark');
         if (loaded.settings?.closeBehavior) {
           window.electronAPI?.setCloseBehavior?.(loaded.settings.closeBehavior);
         }
@@ -752,6 +793,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       } else {
         set({ hydrated: true, dataFilePath: loadedPath, saveStatus: 'saved', lastSavedAt: Date.now() });
         applyThemeDom(get().theme);
+        window.electronAPI?.setTheme(get().theme === 'dark');
         void get().persist();
       }
     },
@@ -788,16 +830,60 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     },
 
     setTheme: (theme) => {
-      applyThemeDom(theme, true);
-      set({ theme, saveStatus: 'saving' });
-      scheduleSave(get().persist);
+      if (get().theme === theme) return;
+      const isDark = theme === 'dark';
+      get().unlockAchievement(isDark ? 'ach_dark_mode' : 'ach_light_mode');
+      const root = document.documentElement;
+      root.classList.add('theme-switching');
+
+      const commitChange = () => {
+        applyThemeDom(theme);
+        set({ theme });
+      };
+
+      const docWithVT = document as Document & {
+        startViewTransition?: (cb: () => void) => { finished: Promise<void> };
+      };
+
+      if (typeof docWithVT.startViewTransition === 'function') {
+        try {
+          const vt = docWithVT.startViewTransition(() => {
+            flushSync(() => {
+              commitChange();
+            });
+          });
+          void vt.finished.finally(() => {
+            root.classList.remove('theme-switching');
+            void window.electronAPI?.setTheme(isDark);
+            scheduleSave(get().persist);
+          });
+          return;
+        } catch {
+          // Fallback to instant switch below
+        }
+      }
+
+      commitChange();
+      requestAnimationFrame(() => {
+        root.classList.remove('theme-switching');
+        void window.electronAPI?.setTheme(isDark);
+        scheduleSave(get().persist);
+      });
     },
     toggleTheme: () => get().setTheme(get().theme === 'dark' ? 'light' : 'dark'),
     setViewMode: (viewMode) => {
       set({ viewMode, mainView: 'editor', saveStatus: 'saving' });
+      if (viewMode === 'mindmap') get().unlockAchievement('ach_view_mindmap');
+      else if (viewMode === 'split') get().unlockAchievement('ach_view_split');
+      else if (viewMode === 'whiteboard') get().unlockAchievement('ach_view_whiteboard');
       scheduleSave(get().persist);
     },
-    setMainView: (mainView) =>
+    setMainView: (mainView) => {
+      if (mainView === 'kanban') get().unlockAchievement('ach_view_kanban');
+      else if (mainView === 'notes') get().unlockAchievement('ach_view_notes');
+      else if (mainView === 'graph') get().unlockAchievement('ach_view_graph');
+      else if (mainView === 'templates') get().unlockAchievement('ach_view_templates');
+      else if (mainView === 'ai-create') get().unlockAchievement('ach_ai_open');
       set((s) => {
         if (mainView === 'editor') {
           return { mainView };
@@ -811,7 +897,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           title,
         });
         return { mainView, openTabs, activeTabId: tabId };
-      }),
+      });
+    },
     updateViewMemory: (patch) => {
       set((s) => ({
         viewMemory: { ...s.viewMemory, ...patch },
@@ -819,25 +906,148 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       }));
       scheduleSave(get().persist);
     },
-    setSidePreviewDocId: (sidePreviewDocId) =>
+    setSidePreviewDocId: (sidePreviewDocId) => {
+      if (sidePreviewDocId) get().unlockAchievement('ach_side_preview');
       set((s) => ({
         sidePreviewDocId,
         aiAssistantOpen: sidePreviewDocId ? false : s.aiAssistantOpen,
+      }));
+    },
+    setShareDocId: (shareDocId) => {
+      if (shareDocId) get().unlockAchievement('ach_share_or_export');
+      set({ shareDocId });
+    },
+    setSettingsOpen: (settingsOpen) => {
+      if (settingsOpen) get().unlockAchievement('ach_settings_open');
+      set({ settingsOpen });
+    },
+    setAboutOpen: (aboutOpen) => {
+      if (aboutOpen) get().unlockAchievement('ach_about_jiuyue');
+      set({ aboutOpen });
+    },
+    triggerEasterEgg: () => {
+      const next = get().easterEggCount + 1;
+      try {
+        localStorage.setItem('suiji-egg-v2-count', String(next));
+      } catch {
+        // ignore
+      }
+      set({ easterEggCount: next, easterEggOpen: true });
+      const stage = ((next - 1) % 3) + 1;
+      if (stage === 1) get().unlockAchievement('ach_egg_1');
+      else if (stage === 2) get().unlockAchievement('ach_egg_2_soba');
+      else get().unlockAchievement('ach_egg_3_zhuyin');
+    },
+    closeEasterEgg: () => set({ easterEggOpen: false }),
+    unlockAchievement: (id) => {
+      const cur = get().unlockedAchievements;
+      if (cur[id]) return false;
+      const valid = ACHIEVEMENTS.some((a) => a.id === id);
+      if (!valid) return false;
+
+      const now = Date.now();
+      const nextMap: Record<string, number> = { ...cur, [id]: now };
+      const toQueue = [id];
+
+      // Auto-check if all 36 pre-platinum achievements are now unlocked -> auto-unlock #37 Platinum Finale!
+      const prePlatinum = ACHIEVEMENTS.filter((a) => a.id !== 'ach_platinum_37');
+      const all36Done = prePlatinum.every((a) => Boolean(nextMap[a.id]));
+      let triggerPlatinumFinale = false;
+      if (all36Done && !nextMap['ach_platinum_37']) {
+        nextMap['ach_platinum_37'] = now + 1;
+        toQueue.push('ach_platinum_37');
+        triggerPlatinumFinale = true;
+      }
+
+      try {
+        localStorage.setItem('suiji-achievements-v1', JSON.stringify(nextMap));
+        if (triggerPlatinumFinale) {
+          localStorage.setItem('suiji-cd-unlocked-v1', '1');
+        }
+      } catch {
+        // ignore
+      }
+
+      const cds: Array<'cd_a' | 'cd_b' | 'cd_c'> = ['cd_a', 'cd_b', 'cd_c'];
+      const randomCd = cds[Math.floor(Math.random() * cds.length)];
+
+      set((s) => ({
+        unlockedAchievements: nextMap,
+        achievementQueue: [...s.achievementQueue, ...toQueue],
+        ...(triggerPlatinumFinale
+          ? {
+              secretCodeUnlocked: true,
+              cdModalOpen: true,
+              cdFinaleMode: true,
+              activeCdId: randomCd,
+            }
+          : {}),
+      }));
+      return true;
+    },
+    shiftAchievementToast: () =>
+      set((s) => ({
+        achievementQueue: s.achievementQueue.slice(1),
       })),
-    setShareDocId: (shareDocId) => set({ shareDocId }),
-    setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
-    setAboutOpen: (aboutOpen) => set({ aboutOpen }),
-    triggerEasterEgg: () =>
-      set((s) => {
-        const next = s.easterEggCount + 1;
+    redeemSecretCode: (code) => {
+      const cleaned = code.replace(/\s+/g, '').trim();
+      const targetZhuyin = 'ㄌㄧㄠˋㄩˋㄊㄧㄥˊㄨㄛˇㄞˋㄋㄧˇ';
+      if (cleaned === targetZhuyin) {
         try {
-          localStorage.setItem('suiji-egg-v2-count', String(next));
+          localStorage.setItem('suiji-cd-unlocked-v1', '1');
         } catch {
           // ignore
         }
-        return { easterEggCount: next, easterEggOpen: true };
-      }),
-    closeEasterEgg: () => set({ easterEggOpen: false }),
+        const cds: Array<'cd_a' | 'cd_b' | 'cd_c'> = ['cd_a', 'cd_b', 'cd_c'];
+        const randomCd = cds[Math.floor(Math.random() * cds.length)];
+        set({
+          secretCodeUnlocked: true,
+          settingsOpen: false,
+          cdModalOpen: true,
+          cdFinaleMode: false,
+          activeCdId: randomCd,
+        });
+        get().unlockAchievement('ach_secret_code');
+        return 'cd';
+      }
+      if (cleaned.toUpperCase() === '37℃' || cleaned.toUpperCase() === 'ALL37') {
+        const now = Date.now();
+        const fullMap: Record<string, number> = { ...get().unlockedAchievements };
+        ACHIEVEMENTS.forEach((a, idx) => {
+          if (!fullMap[a.id]) fullMap[a.id] = now + idx;
+        });
+        try {
+          localStorage.setItem('suiji-achievements-v1', JSON.stringify(fullMap));
+          localStorage.setItem('suiji-cd-unlocked-v1', '1');
+        } catch {
+          // ignore
+        }
+        const cds: Array<'cd_a' | 'cd_b' | 'cd_c'> = ['cd_a', 'cd_b', 'cd_c'];
+        const randomCd = cds[Math.floor(Math.random() * cds.length)];
+        set((s) => ({
+          unlockedAchievements: fullMap,
+          secretCodeUnlocked: true,
+          settingsOpen: false,
+          cdModalOpen: true,
+          cdFinaleMode: true,
+          activeCdId: randomCd,
+          achievementQueue: [...s.achievementQueue, 'ach_platinum_37'],
+        }));
+        return 'finale';
+      }
+      return 'invalid';
+    },
+    openCdPlayer: (cdId, finaleMode = false) => {
+      const cds: Array<'cd_a' | 'cd_b' | 'cd_c'> = ['cd_a', 'cd_b', 'cd_c'];
+      const chosen = cdId ?? cds[Math.floor(Math.random() * cds.length)];
+      set({
+        cdModalOpen: true,
+        cdFinaleMode: finaleMode,
+        activeCdId: chosen,
+      });
+    },
+    closeCdPlayer: () => set({ cdModalOpen: false, cdFinaleMode: false }),
+    setActiveCdId: (activeCdId) => set({ activeCdId }),
     setAiModalOpen: (aiModalOpen, mode) =>
       set((s) => {
         if (!aiModalOpen) return { aiModalOpen: false };
@@ -855,14 +1065,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           activeTabId: tabId,
         };
       }),
-    setAiAssistantOpen: (aiAssistantOpen) =>
+    setAiAssistantOpen: (aiAssistantOpen) => {
+      if (aiAssistantOpen) get().unlockAchievement('ach_ai_open');
       set((s) => ({
         aiAssistantOpen,
         sidePreviewDocId: aiAssistantOpen ? null : s.sidePreviewDocId,
-      })),
+      }));
+    },
     updateSettings: (patch) => {
       if (patch.closeBehavior) {
         window.electronAPI?.setCloseBehavior?.(patch.closeBehavior);
+      }
+      if (patch.uiPalette || patch.uiSurface || patch.customUiPalette || patch.customUiSurface) {
+        get().unlockAchievement('ach_theme_custom');
       }
       set((s) => ({
         settings: { ...s.settings, ...patch },
@@ -924,8 +1139,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         });
         return { sidebarFilter, mainView: 'home' as MainView, openTabs, activeTabId: tabId };
       }),
-    setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
-    setPresentationMode: (presentationMode) => set({ presentationMode }),
+    setCommandPaletteOpen: (commandPaletteOpen) => {
+      if (commandPaletteOpen) get().unlockAchievement('ach_command_k');
+      set({ commandPaletteOpen });
+    },
+    setPresentationMode: (presentationMode) => {
+      if (presentationMode) get().unlockAchievement('ach_presentation');
+      set({ presentationMode });
+    },
 
     switchTab: (tabId) =>
       set((s) => {
@@ -1311,6 +1532,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       const id = createId();
       const folder: FolderItem = { id, name: name.trim() || '新建文件夹', parentId, createdAt: Date.now() };
       set((s) => ({ folders: [...s.folders, folder], saveStatus: 'saving' }));
+      get().unlockAchievement('ach_folder_create');
       scheduleSave(get().persist);
       return id;
     },
@@ -1453,6 +1675,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           saveStatus: 'saving' as const,
         };
       });
+      const stateAfter = get();
+      const activeCount = stateAfter.documents.filter((d) => !d.deleted).length;
+      if (activeCount >= 10) stateAfter.unlockAchievement('ach_docs_10');
+      if (activeCount >= 50) stateAfter.unlockAchievement('ach_docs_50');
+      if (activeCount >= 100) stateAfter.unlockAchievement('ach_docs_100');
+      const opened = stateAfter.documents.find((d) => d.id === id);
+      if (opened) {
+        const hasDepth3 = (nodes: OutlineNode[], depth = 1): boolean =>
+          nodes.some((n) => depth >= 3 || (n.children.length > 0 && hasDepth3(n.children, depth + 1)));
+        const countChars = (nodes: OutlineNode[]): number =>
+          nodes.reduce((acc, n) => acc + stripHtml(n.content).trim().length + countChars(n.children), 0);
+        if (hasDepth3(opened.nodes)) stateAfter.unlockAchievement('ach_deep_tree');
+        if (countChars(opened.nodes) >= 500) stateAfter.unlockAchievement('ach_words_500');
+      }
       scheduleSave(get().persist);
     },
 
@@ -1651,6 +1887,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           saveStatus: 'saving' as const,
         };
       });
+      get().unlockAchievement('ach_first_doc');
+      const totalActive = get().documents.filter((d) => !d.deleted).length;
+      if (totalActive >= 10) get().unlockAchievement('ach_docs_10');
+      if (totalActive >= 50) get().unlockAchievement('ach_docs_50');
+      if (totalActive >= 100) get().unlockAchievement('ach_docs_100');
       scheduleSave(get().persist);
       return id;
     },
@@ -1720,6 +1961,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     },
 
     toggleStarDocument: (id) => {
+      const target = get().documents.find((d) => d.id === id);
+      if (target && !target.starred) get().unlockAchievement('ach_star_doc');
       set((s) => ({
         documents: s.documents.map((d) => (d.id === id ? { ...d, starred: !d.starred } : d)),
         saveStatus: 'saving',
@@ -1867,6 +2110,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     },
 
     addStickyNote: (content = '', color = 'yellow', extra) => {
+      get().unlockAchievement('ach_sticky_create');
       const id = createId();
       const now = Date.now();
       const existing = get().stickyNotes;
@@ -2116,6 +2360,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     undo: () => {
       const state = get();
       if (state.undoStack.length === 0) return;
+      get().unlockAchievement('ach_undo_master');
       const last = state.undoStack[state.undoStack.length - 1];
       if (last.kind === 'workspace') {
         set({

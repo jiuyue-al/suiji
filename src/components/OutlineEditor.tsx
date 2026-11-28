@@ -41,6 +41,13 @@ import {
 } from 'lucide-react';
 import { BlockBgColor, HeadingLevel, OutlineNode } from '../types';
 import { DEFAULT_AI_PROVIDERS, useWorkspaceStore } from '../store/useWorkspaceStore';
+import { resolveFontFamilyStack } from '../utils/fonts';
+import {
+  applyHighlightToSelection,
+  clearAllFormatFromSelection,
+  removeHighlightFromSelection,
+} from '../utils/inlineFormat';
+import { readSavedVoicePos, saveVoicePos } from './GlobalVoiceButton';
 import {
   countStats,
   createNode,
@@ -254,39 +261,37 @@ export const OutlineEditor: React.FC = () => {
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceSec, setVoiceSec] = useState(0);
   const [voiceInterim, setVoiceInterim] = useState('');
-  const [voiceBtnPos, setVoiceBtnPos] = useState<{ x: number; y: number } | null>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('suiji-voice-btn-pos') || 'null');
-      if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') {
-        return {
-          x: Math.max(12, Math.min(window.innerWidth - 56, saved.x)),
-          y: Math.max(52, Math.min(window.innerHeight - 56, saved.y)),
-        };
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  });
+  const [voiceBtnPos, setVoiceBtnPos] = useState<{ x: number; y: number } | null>(readSavedVoicePos);
+  const voiceBtnWrapRef = useRef<HTMLDivElement>(null);
 
-  // Always keep floating voice button inside visible viewport when window resizes
+  // Sync position with GlobalVoiceButton & always keep inside visible viewport when window resizes
   useEffect(() => {
+    const onSync = (e: Event) => {
+      const detail = (e as CustomEvent<{ x: number; y: number } | null>).detail ?? null;
+      setVoiceBtnPos(detail);
+    };
     const onResize = () => {
       setVoiceBtnPos((prev) => {
         if (!prev) return null;
-        const nx = Math.max(12, Math.min(window.innerWidth - 56, prev.x));
-        const ny = Math.max(52, Math.min(window.innerHeight - 56, prev.y));
+        const nx = Math.max(12, Math.min(window.innerWidth - 52, prev.x));
+        const ny = Math.max(52, Math.min(window.innerHeight - 52, prev.y));
         return nx === prev.x && ny === prev.y ? prev : { x: nx, y: ny };
       });
     };
+    window.addEventListener('suiji:voice-pos-sync', onSync);
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('suiji:voice-pos-sync', onSync);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
   const voiceBtnDragRef = useRef<{
     startX: number;
     startY: number;
     origX: number;
     origY: number;
+    curX: number;
+    curY: number;
     moved: boolean;
   } | null>(null);
   const voiceBtnDidDragRef = useRef(false);
@@ -311,42 +316,52 @@ export const OutlineEditor: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       const d = voiceBtnDragRef.current;
       if (!d) return;
+      if (e.buttons === 0) {
+        voiceBtnDragRef.current = null;
+        return;
+      }
       const dx = e.clientX - d.startX;
       const dy = e.clientY - d.startY;
-      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      if (!d.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
         d.moved = true;
         voiceBtnDidDragRef.current = true;
       }
       if (!d.moved) return;
-      const nx = Math.max(12, Math.min(window.innerWidth - 56, d.origX + dx));
-      const ny = Math.max(52, Math.min(window.innerHeight - 56, d.origY + dy));
-      setVoiceBtnPos({ x: nx, y: ny });
+      const nx = Math.max(12, Math.min(window.innerWidth - 52, d.origX + dx));
+      const ny = Math.max(52, Math.min(window.innerHeight - 52, d.origY + dy));
+      d.curX = nx;
+      d.curY = ny;
+      const el = voiceBtnWrapRef.current;
+      if (el) {
+        el.style.left = `${nx}px`;
+        el.style.top = `${ny}px`;
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+      }
     };
     const onUp = () => {
       const d = voiceBtnDragRef.current;
       if (!d) return;
       voiceBtnDragRef.current = null;
-      if (d.moved && voiceBtnPos) {
-        try {
-          localStorage.setItem('suiji-voice-btn-pos', JSON.stringify(voiceBtnPos));
-        } catch {
-          // ignore
-        }
+      if (d.moved) {
+        const next = { x: d.curX, y: d.curY };
+        setVoiceBtnPos(next);
+        saveVoicePos(next);
       }
       setTimeout(() => {
         voiceBtnDidDragRef.current = false;
       }, 60);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
     return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
     };
-  }, [voiceBtnPos]);
+  }, []);
   const voiceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const voiceRecRef = useRef<{ stop: () => void } | null>(null);
   const voiceOffSpeechRef = useRef<(() => void) | null>(null);
@@ -508,7 +523,18 @@ export const OutlineEditor: React.FC = () => {
 
   const runCtxFormat = (cmd: string, value?: string) => {
     restoreSavedSelection();
-    document.execCommand(cmd, false, value);
+    if (cmd === 'hiliteColor') {
+      const sel = window.getSelection();
+      if (!value || value === 'transparent') {
+        removeHighlightFromSelection(sel);
+      } else {
+        applyHighlightToSelection(sel, value);
+      }
+    } else if (cmd === 'removeFormat') {
+      clearAllFormatFromSelection(window.getSelection());
+    } else {
+      document.execCommand(cmd, false, value);
+    }
     syncEditableAfterExec();
     setSelCtxMenu(null);
   };
@@ -551,16 +577,7 @@ export const OutlineEditor: React.FC = () => {
       ? 'max-w-none'
       : 'max-w-3xl';
 
-  const fontFamilyStyle =
-    settings.fontFamily === 'serif'
-      ? '"Noto Serif SC", "STSong", "SimSun", Georgia, "Microsoft YaHei UI", serif'
-      : settings.fontFamily === 'mono'
-      ? '"Cascadia Code", "JetBrains Mono", Consolas, "NSimSun", "Microsoft YaHei UI", monospace'
-      : settings.fontFamily === 'modern-sans'
-      ? '"Segoe UI", "DengXian", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI", sans-serif'
-      : settings.fontFamily && settings.fontFamily !== 'sans'
-      ? `"${settings.fontFamily}", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif`
-      : 'system-ui, -apple-system, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif';
+  const fontFamilyStyle = resolveFontFamilyStack(settings.fontFamily);
   const fontWeightStyle =
     settings.fontWeight === 'bold' ? 600 : settings.fontWeight === 'medium' ? 500 : 400;
 
@@ -2324,44 +2341,54 @@ export const OutlineEditor: React.FC = () => {
         </div>
       )}
 
-      {/* Floating Circular Voice Input Button (freely draggable anywhere; double-click resets position!) */}
+      {/* Floating Circular Voice Input Button (docked cleanly beside 「AI 助手」 by default; freely 60fps-draggable anywhere!) */}
       <div
+        ref={voiceBtnWrapRef}
         style={
           voiceBtnPos
             ? {
-                left: Math.max(12, Math.min(window.innerWidth - 56, voiceBtnPos.x)),
-                top: Math.max(52, Math.min(window.innerHeight - 56, voiceBtnPos.y)),
+                left: Math.max(12, Math.min(window.innerWidth - 52, voiceBtnPos.x)),
+                top: Math.max(52, Math.min(window.innerHeight - 52, voiceBtnPos.y)),
                 right: 'auto',
                 bottom: 'auto',
               }
             : undefined
         }
-        onMouseDown={(e) => {
+        onPointerDown={(e) => {
           if (e.button !== 0) return;
           const rect = e.currentTarget.getBoundingClientRect();
+          const ox = voiceBtnPos?.x ?? rect.left;
+          const oy = voiceBtnPos?.y ?? rect.top;
           voiceBtnDragRef.current = {
             startX: e.clientX,
             startY: e.clientY,
-            origX: voiceBtnPos?.x ?? rect.left,
-            origY: voiceBtnPos?.y ?? rect.top,
+            origX: ox,
+            origY: oy,
+            curX: ox,
+            curY: oy,
             moved: false,
           };
         }}
         onDoubleClick={() => {
           setVoiceBtnPos(null);
-          try {
-            localStorage.removeItem('suiji-voice-btn-pos');
-          } catch {
-            // ignore
-          }
-          flash('已恢复语音按钮默认位置');
+          saveVoicePos(null);
+          flash('已恢复语音按钮到 AI 助手旁边');
         }}
-        className={`fixed z-30 flex items-center gap-2 select-none ${
-          voiceBtnPos ? '' : `bottom-5 transition-all ${aiAssistantOpen ? 'right-[420px]' : 'right-28'}`
+        className={`fixed z-30 size-[34px] select-none ${
+          voiceBtnPos
+            ? ''
+            : `${useWorkspaceStore.getState().viewMode === 'split' ? 'bottom-16' : 'bottom-5'} transition-all ${
+                aiAssistantOpen ? 'right-[400px]' : 'right-[120px]'
+              }`
         }`}
       >
         {voiceActive && (
-          <div className="rounded-full border border-rose-200 dark:border-rose-800 bg-white/95 dark:bg-slate-900/95 px-3 py-1.5 text-[11px] font-medium text-rose-600 dark:text-rose-300 shadow-lg flex items-center gap-1.5 max-w-[360px] animate-pop">
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className={`absolute top-1/2 -translate-y-1/2 ${
+              voiceBtnPos && voiceBtnPos.x < 350 ? 'left-[calc(100%+10px)]' : 'right-[calc(100%+10px)]'
+            } rounded-full border border-rose-200 dark:border-rose-800 bg-[var(--app-bg)] dark:bg-[#252933] px-3 py-1.5 text-[11px] font-medium text-rose-600 dark:text-rose-300 shadow-lg flex items-center gap-1.5 w-max max-w-[360px] whitespace-nowrap animate-pop pointer-events-none`}
+          >
             <span className="size-2 rounded-full bg-rose-500 animate-pulse shrink-0" />
             <span className="truncate">
               {voiceLiveMode && liveRef.current.ctx
@@ -2396,13 +2423,13 @@ export const OutlineEditor: React.FC = () => {
               ? '点击停止语音输入（按住拖动位置 · 双击恢复默认 · 右键设置）'
               : '点击实时语音输入（按住可拖动到任意位置 · 双击恢复默认 · 右键设置）'
           }
-          className={`size-10 rounded-full border flex items-center justify-center shadow-lg hover:shadow-xl transition cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--ui-accent)] ${
+          className={`size-[34px] rounded-full border flex items-center justify-center shadow-lg hover:shadow-xl transition cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--ui-accent)] ${
             voiceActive
               ? 'border-rose-400 bg-rose-600 text-white ring-4 ring-rose-500/20'
-              : 'border-[var(--ui-accent-border)] bg-white/95 dark:bg-slate-800/95 text-[var(--ui-accent-text)] hover:bg-[var(--ui-accent-soft)]'
+              : 'border-[var(--ui-accent-border)] bg-[var(--app-bg)] dark:bg-slate-800 text-[var(--ui-accent-text)] hover:bg-[var(--ui-accent-soft)]'
           }`}
         >
-          {voiceActive ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+          {voiceActive ? <MicOff className="size-3.5" /> : <Mic className="size-3.5" />}
         </button>
       </div>
 
@@ -2548,8 +2575,23 @@ export const OutlineEditor: React.FC = () => {
               />
             </label>
 
+            {voiceBtnPos && (
+              <button
+                type="button"
+                onClick={() => {
+                  setVoiceBtnPos(null);
+                  saveVoicePos(null);
+                  setVoiceMenu(null);
+                  flash('已恢复语音按钮到 AI 助手旁边');
+                }}
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              >
+                恢复默认位置（AI 助手旁边）
+              </button>
+            )}
+
             <div className="text-[10px] leading-relaxed text-slate-400">
-              实时模式按「一句一停」切段识别；关掉则是说完再整段转写。右键麦克风可再次打开这里。
+              实时模式按「一句一停」切段识别；按住麦克风可自由拖动，双击或点击上方按钮可归位到 AI 助手旁。
             </div>
           </div>
         </>

@@ -310,6 +310,7 @@ declare global {
       isMaximized: () => Promise<boolean>;
       onMaximizedChanged: (cb: (maximized: boolean) => void) => () => void;
       setTheme: (isDark: boolean) => Promise<void>;
+      onThemeChanged?: (cb: (isDark: boolean) => void) => () => void;
       setAlwaysOnTop?: (on: boolean) => Promise<boolean>;
       getAlwaysOnTop?: () => Promise<boolean>;
       onAlwaysOnTopChanged?: (cb: (pinned: boolean) => void) => () => void;

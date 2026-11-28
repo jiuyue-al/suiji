@@ -774,7 +774,10 @@ export const PageGraphView: React.FC = () => {
         if (showLabel) {
           const text = n.label.length > 16 ? `${n.label.slice(0, 16)}…` : n.label;
           const fontSize = n.kind === 'folder' || iso === n.id ? 12 : 10.5;
-          ctx.font = `${n.kind === 'folder' || isFocused ? 600 : 400} ${fontSize}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+          const uiFont =
+            getComputedStyle(document.documentElement).getPropertyValue('--app-ui-font').trim() ||
+            '"PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.font = `${n.kind === 'folder' || isFocused ? 600 : 400} ${fontSize}px ${uiFont}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
           ctx.lineJoin = 'round';
