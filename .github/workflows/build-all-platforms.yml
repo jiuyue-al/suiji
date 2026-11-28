@@ -235,14 +235,45 @@ jobs:
         with:
           path: artifacts
 
-      - name: Show files
-        run: find artifacts -type f | sed 's/^/  /'
+      - uses: actions/checkout@v4
+
+      - name: 从 CHANGELOG.md 生成本版发布说明
+        run: |
+          set -e
+          TAG="${{ inputs.release_tag }}"
+          VER="${TAG#v}"
+          python3 - "$VER" <<'PY' > release-notes.md
+          import re, sys
+          ver = sys.argv[1]
+          text = open('CHANGELOG.md', encoding='utf-8').read()
+          pattern = re.compile(r'^##\s+v' + re.escape(ver) + r'\b.*?$(.*?)(?=^##\s+v|^---|\Z)', re.S | re.M)
+          m = pattern.search(text)
+          body = m.group(1).strip() if m else ''
+          if not body:
+              body = "该版本暂无手写更新日志，请补充 `CHANGELOG.md`。"
+          footer = """
+
+          ---
+
+          ### 安装说明
+
+          - **Windows**：`*-windows-setup.exe` 安装版；`*-windows-portable.exe` 便携版（双击即用）
+          - **macOS**：未签名，首次右键 App →「打开」，或 `xattr -dr com.apple.quarantine /Applications/随记.app`
+          - **Android**：`app-debug.apk`，debug 签名可直接安装（无法上架商店）
+          - **iOS**：`Suiji-unsigned.ipa` 未签名，需 Sideloadly / AltStore 侧载（免费 Apple ID 7 天有效）
+
+          > 更新日志全文见仓库根目录 `CHANGELOG.md`。
+          """
+          print(body + footer)
+          PY
+          cat release-notes.md
 
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag }}
           name: 随记 ${{ inputs.release_tag }}
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false
           files: artifacts/**/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
