@@ -24,8 +24,14 @@ import {
   X,
   Lock,
   Unlock,
+  ChevronDown,
+  Check,
+  Undo2,
+  Redo2,
+  CornerDownRight,
+  ListPlus,
 } from 'lucide-react';
-import { useIsMobile } from '../utils/platform';
+import { useIsMobile, useIsTablet } from '../utils/platform';
 import {
   MediaEmbed,
   MindMapCustomTheme,
@@ -75,6 +81,21 @@ interface MindMapPalette {
   nodeText: string;
   nodeStroke: string;
 }
+
+const MINDMAP_LAYOUT_OPTIONS: { id: MindMapLayout; label: string; short: string; desc: string }[] = [
+  { id: 'logic-right', label: '向右逻辑图', short: '向右逻辑', desc: '大纲向右层级展开' },
+  { id: 'logic-left', label: '向左逻辑图', short: '向左逻辑', desc: '主题在右，向左延展' },
+  { id: 'mindmap-both', label: '双向思维导图', short: '双向导图', desc: '中心发散，左右均衡' },
+  { id: 'org-down', label: '向下组织图', short: '向下组织', desc: '自上而下树状架构' },
+  { id: 'org-up', label: '向上树状图', short: '向上树状', desc: '自下而上归因溯源' },
+  { id: 'fishbone', label: '鱼骨因果图', short: '鱼骨因果', desc: '主干水平，上下鱼刺' },
+];
+
+const MINDMAP_EDGE_OPTIONS: { id: MindMapEdgeStyle; label: string; desc: string }[] = [
+  { id: 'curve', label: '贝塞尔曲线', desc: '柔和优雅的弧线连接' },
+  { id: 'polyline', label: '直角折线', desc: '规整利落的工程折线' },
+  { id: 'straight', label: '极简直线', desc: '直接紧凑的斜线连接' },
+];
 
 const THEMES: Record<MindMapTheme, MindMapPalette> = {
   ocean: {
@@ -439,6 +460,37 @@ function assignOrgCoords(
   }
 }
 
+function assignOrgCoordsUp(
+  node: LayoutNode,
+  leftX: number,
+  bottomY: number,
+  subtreeWidth: number,
+  widthMap: Map<string, number>,
+  accDx = 0,
+  accDy = 0
+) {
+  const gapY = 58;
+  const gapX = 24;
+  const totalDx = accDx + node.offset.dx;
+  const totalDy = accDy + node.offset.dy;
+
+  node.x = leftX + subtreeWidth / 2 - node.w / 2 + totalDx;
+  node.y = bottomY - node.h + totalDy;
+
+  if (node.children.length === 0) return;
+
+  const totalW =
+    node.children.reduce((acc, c) => acc + (widthMap.get(c.id) ?? c.w), 0) +
+    (node.children.length - 1) * gapX;
+
+  let curX = leftX + (subtreeWidth - totalW) / 2;
+  for (const child of node.children) {
+    const cw = widthMap.get(child.id) ?? child.w;
+    assignOrgCoordsUp(child, curX, bottomY - node.h - gapY, cw, widthMap, totalDx, totalDy);
+    curX += cw + gapX;
+  }
+}
+
 function computeLayout(
   rootTitle: string,
   nodes: OutlineNode[],
@@ -453,7 +505,7 @@ function computeLayout(
   });
   const effectiveNodes = nodes.map(applyLiveOffset);
 
-  if (layout === 'org-down') {
+  if (layout === 'org-down' || layout === 'org-up') {
     const widthMap = new Map<string, number>();
     const built = buildOrgTree('__root__', rootTitle, effectiveNodes, 0, 0, baseFontSize);
     const recordWidths = (n: LayoutNode): number => {
@@ -466,7 +518,11 @@ function computeLayout(
       return sw;
     };
     const totalW = recordWidths(built.node);
-    assignOrgCoords(built.node, -totalW / 2, 0, totalW, widthMap);
+    if (layout === 'org-up') {
+      assignOrgCoordsUp(built.node, -totalW / 2, 0, totalW, widthMap);
+    } else {
+      assignOrgCoords(built.node, -totalW / 2, 0, totalW, widthMap);
+    }
     return built.node;
   }
 
@@ -481,11 +537,74 @@ function computeLayout(
     return sh;
   };
 
-  if (layout === 'logic-right') {
-    const built = buildHorizontalTree('__root__', rootTitle, effectiveNodes, 0, 0, 'right', baseFontSize);
+  if (layout === 'logic-right' || layout === 'logic-left') {
+    const dir = layout === 'logic-left' ? 'left' : 'right';
+    const built = buildHorizontalTree('__root__', rootTitle, effectiveNodes, 0, 0, dir, baseFontSize);
     const totalH = recordHeights(built.node);
-    assignHorizontalCoords(built.node, 0, -totalH / 2, totalH, 'right', heightMap);
+    assignHorizontalCoords(built.node, 0, -totalH / 2, totalH, dir, heightMap);
     return built.node;
+  }
+
+  if (layout === 'fishbone') {
+    const { w, h } = measureNodeBox(rootTitle, 0, baseFontSize, [], [], false);
+    const branches = effectiveNodes.map((c, idx) =>
+      buildHorizontalTree(c.id, stripHtml(c.content), c.children, 1, idx, 'right', baseFontSize, {
+        offset: c.mindMapOffset,
+        note: c.note,
+        isTodo: c.isTodo,
+        completed: c.completed,
+        collapsed: c.collapsed,
+        icon: c.icon,
+        images: getNodeImages(c),
+        embeds: c.embeds ?? [],
+      })
+    );
+    branches.forEach((b) => recordHeights(b.node));
+
+    const root: LayoutNode = {
+      id: '__root__',
+      label: rootTitle,
+      hasText: true,
+      images: [],
+      embeds: [],
+      hasChildren: effectiveNodes.length > 0,
+      childCount: effectiveNodes.length,
+      depth: 0,
+      branchIndex: 0,
+      x: 0,
+      y: -h / 2,
+      w,
+      h,
+      side: 'right',
+      offset: { dx: 0, dy: 0 },
+      children: branches.map((b) => b.node),
+    };
+
+    const getSubtreeWidth = (n: LayoutNode): number => {
+      if (n.children.length === 0) return n.w;
+      return n.w + 58 + Math.max(...n.children.map(getSubtreeWidth));
+    };
+
+    let topX = root.x + root.w + 76;
+    let botX = root.x + root.w + 136;
+    const spineGap = 54;
+    const colGap = 48;
+
+    branches.forEach((item, idx) => {
+      const ch = heightMap.get(item.node.id) ?? item.node.h;
+      const cw = getSubtreeWidth(item.node);
+      if (idx % 2 === 0) {
+        // Upper rib
+        assignHorizontalCoords(item.node, topX, -spineGap - ch, ch, 'right', heightMap);
+        topX += cw + colGap;
+      } else {
+        // Lower rib
+        assignHorizontalCoords(item.node, botX, spineGap, ch, 'right', heightMap);
+        botX += cw + colGap;
+      }
+    });
+
+    return root;
   }
 
   const { w, h } = measureNodeBox(rootTitle, 0, baseFontSize, [], [], false);
@@ -589,6 +708,8 @@ export const MindMapView: React.FC = () => {
     deleteNode,
     batchDeleteNodes,
     renameDocument,
+    undo,
+    redo,
   } = useWorkspaceStore();
 
   const [aiOrganizing, setAiOrganizing] = useState(false);
@@ -602,15 +723,31 @@ export const MindMapView: React.FC = () => {
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const paletteBtnRef = useRef<HTMLButtonElement>(null);
+  const layoutBtnRef = useRef<HTMLButtonElement>(null);
+  const edgeBtnRef = useRef<HTMLButtonElement>(null);
 
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const scaleRef = useRef(1);
+  const panRef = useRef({ x: 0, y: 0 });
+  const svgGroupRef = useRef<SVGGElement>(null);
+  scaleRef.current = scale;
+  panRef.current = pan;
+
   const [isPanning, setIsPanning] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const panStartRef = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
   const isMobile = useIsMobile();
+  const isTablet = useIsTablet();
   const [mobileStyleOpen, setMobileStyleOpen] = useState(false);
+  const [mobileModeOpen, setMobileModeOpen] = useState(false);
+  const [zoomBadge, setZoomBadge] = useState<number | null>(null);
+  const zoomBadgeTimerRef = useRef<number | null>(null);
   const mindMapLocked = Boolean(settings.mobileMindMapLocked);
+  const mindMapLockedRef = useRef(mindMapLocked);
+  mindMapLockedRef.current = mindMapLocked;
+  const lastTouchTimeRef = useRef(0);
+  const lastTapRef = useRef<{ nodeId: string; time: number } | null>(null);
   const touchGestureRef = useRef<{
     mode: 'pan' | 'pinch';
     startX: number;
@@ -619,8 +756,11 @@ export const MindMapView: React.FC = () => {
     panY: number;
     startDist: number;
     startScale: number;
-    midX: number;
-    midY: number;
+    startMidX: number;
+    startMidY: number;
+    moved: boolean;
+    tapNodeId: string | null;
+    tapOnAction: boolean;
   } | null>(null);
 
   // Multi-selection & marquee box selection
@@ -631,9 +771,13 @@ export const MindMapView: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
 
-  // Palette & custom color popover
+  // Palette & custom color popover + custom dropdown menus
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [palettePos, setPalettePos] = useState<{ left: number; top: number }>({ left: 100, top: 80 });
+  const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
+  const [layoutMenuPos, setLayoutMenuPos] = useState<{ left: number; top: number }>({ left: 24, top: 64 });
+  const [edgeMenuOpen, setEdgeMenuOpen] = useState(false);
+  const [edgeMenuPos, setEdgeMenuPos] = useState<{ left: number; top: number }>({ left: 260, top: 64 });
 
   // Right-click context menu
   const [ctxMenu, setCtxMenu] = useState<{ left: number; top: number; nodeId: string | null } | null>(null);
@@ -718,21 +862,43 @@ export const MindMapView: React.FC = () => {
     };
   }, [layoutRoot, palette]);
 
+  const allNodesRef = useRef(allNodes);
+  allNodesRef.current = allNodes;
+
+  const showZoomBadge = (s: number) => {
+    setZoomBadge(Math.round(s * 100));
+    if (zoomBadgeTimerRef.current) window.clearTimeout(zoomBadgeTimerRef.current);
+    zoomBadgeTimerRef.current = window.setTimeout(() => {
+      setZoomBadge(null);
+      zoomBadgeTimerRef.current = null;
+    }, 900);
+  };
+
+  const applyTransform = (nextScale: number, nextPan: { x: number; y: number }) => {
+    scaleRef.current = nextScale;
+    panRef.current = nextPan;
+    if (svgGroupRef.current) {
+      svgGroupRef.current.setAttribute('transform', `translate(${nextPan.x}, ${nextPan.y}) scale(${nextScale})`);
+    }
+    setScale(nextScale);
+    setPan(nextPan);
+  };
+
   const fitView = () => {
     const el = containerRef.current;
     if (!el || !isFinite(bounds.width)) return;
-    const pad = 88;
     const cw = el.clientWidth;
     const ch = el.clientHeight;
     if (cw < 40 || ch < 40) return;
+    const padX = cw < 640 ? 28 : 88;
+    const padY = cw < 640 ? 64 : 88;
     const nextScale = Math.min(
       1.15,
-      Math.max(0.32, Math.min((cw - pad) / (bounds.width || 1), (ch - pad) / (bounds.height || 1)))
+      Math.max(0.15, Math.min((cw - padX) / (bounds.width || 1), (ch - padY) / (bounds.height || 1)))
     );
     const cx = (bounds.minX + bounds.maxX) / 2;
     const cy = (bounds.minY + bounds.maxY) / 2;
-    setScale(nextScale);
-    setPan({ x: cw / 2 - cx * nextScale, y: ch / 2 - cy * nextScale });
+    applyTransform(nextScale, { x: cw / 2 - cx * nextScale, y: ch / 2 - cy * nextScale });
   };
 
   useEffect(() => {
@@ -740,6 +906,216 @@ export const MindMapView: React.FC = () => {
     return () => cancelAnimationFrame(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDocumentId, mindMapLayout, zoomNodeId]);
+
+  // Native non-passive touch & pinch-zoom gesture handler (works reliably on iOS Safari, Android WebView & Capacitor)
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const isControlTarget = (target: EventTarget | null) => {
+      const node = target as HTMLElement | null;
+      if (!node || !node.closest) return false;
+      return Boolean(node.closest('[data-mindmap-control="true"]'));
+    };
+
+    const isInteractiveInput = (target: EventTarget | null) => {
+      const node = target as HTMLElement | null;
+      if (!node || !node.closest) return false;
+      return Boolean(node.closest('input, textarea, select, [contenteditable="true"]'));
+    };
+
+    const isNodeActionTarget = (target: EventTarget | null) => {
+      const node = target as HTMLElement | null;
+      if (!node || !node.closest) return false;
+      return Boolean(node.closest('button, [data-mindmap-action="true"]'));
+    };
+
+    const startPinch = (t1: Touch, t2: Touch) => {
+      const rect = el.getBoundingClientRect();
+      const dist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+      const startMidX = (t1.clientX + t2.clientX) / 2 - rect.left;
+      const startMidY = (t1.clientY + t2.clientY) / 2 - rect.top;
+      touchGestureRef.current = {
+        mode: 'pinch',
+        startX: startMidX,
+        startY: startMidY,
+        panX: panRef.current.x,
+        panY: panRef.current.y,
+        startDist: dist,
+        startScale: scaleRef.current,
+        startMidX,
+        startMidY,
+        moved: true,
+        tapNodeId: null,
+        tapOnAction: false,
+      };
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (isControlTarget(e.target) || isInteractiveInput(e.target)) return;
+      lastTouchTimeRef.current = Date.now();
+      setCtxMenu(null);
+
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        startPinch(e.touches[0], e.touches[1]);
+        return;
+      }
+
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        const targetEl = e.target as HTMLElement | null;
+        const nodeEl = targetEl?.closest?.<HTMLElement>('[data-mindmap-node-id]') ?? null;
+        touchGestureRef.current = {
+          mode: 'pan',
+          startX: t.clientX,
+          startY: t.clientY,
+          panX: panRef.current.x,
+          panY: panRef.current.y,
+          startDist: 0,
+          startScale: scaleRef.current,
+          startMidX: 0,
+          startMidY: 0,
+          moved: false,
+          tapNodeId: nodeEl?.dataset.mindmapNodeId ?? null,
+          tapOnAction: isNodeActionTarget(e.target),
+        };
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      const g = touchGestureRef.current;
+      if (!g) return;
+      lastTouchTimeRef.current = Date.now();
+
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        const t1 = e.touches[0];
+        const t2 = e.touches[1];
+        if (g.mode !== 'pinch') {
+          startPinch(t1, t2);
+          return;
+        }
+        const rect = el.getBoundingClientRect();
+        const dist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+        const curMidX = (t1.clientX + t2.clientX) / 2 - rect.left;
+        const curMidY = (t1.clientY + t2.clientY) / 2 - rect.top;
+        const nextScale = Math.min(2.5, Math.max(0.15, g.startScale * (dist / g.startDist)));
+        const ratio = nextScale / g.startScale;
+        const nextPan = {
+          x: curMidX - (g.startMidX - g.panX) * ratio,
+          y: curMidY - (g.startMidY - g.panY) * ratio,
+        };
+        applyTransform(nextScale, nextPan);
+        showZoomBadge(nextScale);
+        return;
+      }
+
+      if (e.touches.length === 1 && g.mode === 'pan') {
+        const t = e.touches[0];
+        const dx = t.clientX - g.startX;
+        const dy = t.clientY - g.startY;
+        if (!g.moved && Math.hypot(dx, dy) < 5) return;
+        g.moved = true;
+        if (e.cancelable) e.preventDefault();
+        applyTransform(scaleRef.current, {
+          x: g.panX + dx,
+          y: g.panY + dy,
+        });
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      const g = touchGestureRef.current;
+      lastTouchTimeRef.current = Date.now();
+
+      // Seamless multi-finger downgrade: 3->2 keeps pinching, 2->1 seamlessly switches to single-finger pan!
+      if (e.touches.length >= 2) {
+        startPinch(e.touches[0], e.touches[1]);
+        return;
+      }
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        touchGestureRef.current = {
+          mode: 'pan',
+          startX: t.clientX,
+          startY: t.clientY,
+          panX: panRef.current.x,
+          panY: panRef.current.y,
+          startDist: 0,
+          startScale: scaleRef.current,
+          startMidX: 0,
+          startMidY: 0,
+          moved: true,
+          tapNodeId: null,
+          tapOnAction: false,
+        };
+        return;
+      }
+
+      // All fingers lifted: handle clean tap (select / double-tap edit) when not dragged
+      if (g && g.mode === 'pan' && !g.moved && !g.tapOnAction) {
+        if (!mindMapLockedRef.current) {
+          if (g.tapNodeId) {
+            const tappedId = g.tapNodeId;
+            setSelectedIds([tappedId]);
+            const now = Date.now();
+            if (lastTapRef.current && lastTapRef.current.nodeId === tappedId && now - lastTapRef.current.time < 340) {
+              lastTapRef.current = null;
+              const found = allNodesRef.current.find((n) => n.id === tappedId);
+              if (found) {
+                setEditingId(tappedId);
+                setEditingText(found.label);
+              }
+            } else {
+              lastTapRef.current = { nodeId: tappedId, time: now };
+            }
+          } else {
+            lastTapRef.current = null;
+            setSelectedIds([]);
+          }
+        }
+      }
+      touchGestureRef.current = null;
+    };
+
+    const onGesture = (e: Event) => {
+      if (e.cancelable) e.preventDefault();
+    };
+
+    const onWheelNative = (e: WheelEvent) => {
+      if (e.cancelable) e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const factor = e.deltaY < 0 ? 1.1 : 0.9;
+      const curScale = scaleRef.current;
+      const curPan = panRef.current;
+      const nextScale = Math.min(2.5, Math.max(0.15, curScale * factor));
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      applyTransform(nextScale, {
+        x: mx - (mx - curPan.x) * (nextScale / curScale),
+        y: my - (my - curPan.y) * (nextScale / curScale),
+      });
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: false });
+    el.addEventListener('gesturestart', onGesture, { passive: false });
+    el.addEventListener('gesturechange', onGesture, { passive: false });
+    el.addEventListener('wheel', onWheelNative, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+      el.removeEventListener('gesturestart', onGesture);
+      el.removeEventListener('gesturechange', onGesture);
+      el.removeEventListener('wheel', onWheelNative);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDocumentId, Boolean(doc)]);
 
   // Keep SVG centered cleanly on window or split-pane resize (prevents black edge/clipping!)
   useEffect(() => {
@@ -778,6 +1154,8 @@ export const MindMapView: React.FC = () => {
       if (e.key === 'Escape') {
         setCtxMenu(null);
         setPaletteOpen(false);
+        setLayoutMenuOpen(false);
+        setEdgeMenuOpen(false);
         setSelectedIds([]);
       }
     };
@@ -937,7 +1315,7 @@ export const MindMapView: React.FC = () => {
     const fromCy = from.y + from.h / 2;
     const toCy = to.y + to.h / 2;
 
-    if (mindMapLayout === 'org-down') {
+    if (mindMapLayout === 'org-down' || mindMapLayout === 'org-up') {
       const x1 = fromCx;
       const y1 = toCy >= fromCy ? from.y + from.h : from.y;
       const x2 = toCx;
@@ -946,6 +1324,18 @@ export const MindMapView: React.FC = () => {
       if (edgeStyle === 'straight') return `M ${x1} ${y1} L ${x2} ${y2}`;
       if (edgeStyle === 'polyline') return `M ${x1} ${y1} L ${x1} ${my} L ${x2} ${my} L ${x2} ${y2}`;
       return `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`;
+    }
+
+    if (mindMapLayout === 'fishbone' && from.depth === 0) {
+      const spineY = fromCy;
+      const xStart = from.x + from.w;
+      const ribAttachX = Math.max(xStart + 18, to.x - 36);
+      const x2 = to.x;
+      const y2 = toCy;
+      if (edgeStyle === 'curve') {
+        return `M ${xStart} ${spineY} L ${ribAttachX} ${spineY} Q ${ribAttachX + 12} ${y2}, ${x2} ${y2}`;
+      }
+      return `M ${xStart} ${spineY} L ${ribAttachX} ${spineY} L ${x2} ${y2}`;
     }
 
     const isLeft = toCx < fromCx;
@@ -1149,81 +1539,8 @@ export const MindMapView: React.FC = () => {
   return (
     <div
       ref={containerRef}
-      style={{ backgroundColor: palette.bg }}
+      style={{ backgroundColor: palette.bg, touchAction: 'none' }}
       className="relative flex-1 h-full overflow-hidden select-none touch-none"
-      onTouchStart={(e) => {
-        if (e.touches.length === 1) {
-          const t = e.touches[0];
-          touchGestureRef.current = {
-            mode: 'pan',
-            startX: t.clientX,
-            startY: t.clientY,
-            panX: pan.x,
-            panY: pan.y,
-            startDist: 0,
-            startScale: scale,
-            midX: 0,
-            midY: 0,
-          };
-        } else if (e.touches.length === 2) {
-          const t1 = e.touches[0];
-          const t2 = e.touches[1];
-          const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-          const rect = containerRef.current?.getBoundingClientRect();
-          const midX = (t1.clientX + t2.clientX) / 2 - (rect?.left ?? 0);
-          const midY = (t1.clientY + t2.clientY) / 2 - (rect?.top ?? 0);
-          touchGestureRef.current = {
-            mode: 'pinch',
-            startX: midX,
-            startY: midY,
-            panX: pan.x,
-            panY: pan.y,
-            startDist: Math.max(10, dist),
-            startScale: scale,
-            midX,
-            midY,
-          };
-        }
-      }}
-      onTouchMove={(e) => {
-        const g = touchGestureRef.current;
-        if (!g) return;
-        if (e.touches.length === 1 && g.mode === 'pan') {
-          const t = e.touches[0];
-          setPan({
-            x: g.panX + (t.clientX - g.startX),
-            y: g.panY + (t.clientY - g.startY),
-          });
-        } else if (e.touches.length === 2 && g.mode === 'pinch') {
-          const t1 = e.touches[0];
-          const t2 = e.touches[1];
-          const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-          const nextScale = Math.min(2.5, Math.max(0.25, g.startScale * (dist / g.startDist)));
-          setPan({
-            x: g.midX - (g.midX - g.panX) * (nextScale / g.startScale),
-            y: g.midY - (g.midY - g.panY) * (nextScale / g.startScale),
-          });
-          setScale(nextScale);
-        }
-      }}
-      onTouchEnd={() => {
-        touchGestureRef.current = null;
-      }}
-      onWheel={(e) => {
-        e.preventDefault();
-        const rect = containerRef.current?.getBoundingClientRect();
-        const factor = e.deltaY < 0 ? 1.1 : 0.9;
-        const nextScale = Math.min(2.5, Math.max(0.25, scale * factor));
-        if (rect) {
-          const mx = e.clientX - rect.left;
-          const my = e.clientY - rect.top;
-          setPan({
-            x: mx - (mx - pan.x) * (nextScale / scale),
-            y: my - (my - pan.y) * (nextScale / scale),
-          });
-        }
-        setScale(nextScale);
-      }}
       onContextMenu={(e) => {
         e.preventDefault();
         const nodeEl = (e.target as HTMLElement).closest<HTMLElement>('[data-mindmap-node-id]');
@@ -1235,12 +1552,14 @@ export const MindMapView: React.FC = () => {
         setCtxMenu({ left: pos.left, top: pos.top, nodeId: nid });
       }}
       onMouseDown={(e) => {
+        // Ignore synthetic mouse events fired right after touch gestures on mobile/tablet
+        if (Date.now() - lastTouchTimeRef.current < 650) return;
         setCtxMenu(null);
         // Middle mouse button OR Space+Left drag => pan canvas immediately!
         if (e.button === 1 || (e.button === 0 && spaceHeld)) {
           e.preventDefault();
           setIsPanning(true);
-          panStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+          panStartRef.current = { x: e.clientX, y: e.clientY, panX: panRef.current.x, panY: panRef.current.y };
           return;
         }
         if (e.button !== 0) return;
@@ -1259,24 +1578,44 @@ export const MindMapView: React.FC = () => {
       onMouseLeave={handleCanvasMouseUp}
     >
       {/* Top Floating Mind Map Control Panel (Desktop & Tablet) */}
-      <div className="hidden md:flex absolute top-3.5 left-4 right-4 z-20 flex-wrap items-center justify-between gap-2 pointer-events-none">
+      <div
+        data-mindmap-control="true"
+        className="hidden md:flex absolute top-3.5 left-4 right-4 z-20 flex-wrap items-center justify-between gap-2 pointer-events-none"
+      >
         {/* Left: Layout & Visual Style Capsule */}
         <div
           onMouseDown={(e) => e.stopPropagation()}
           className="pointer-events-auto flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 px-2 py-1 shadow-sm text-xs"
         >
-          <div className="flex items-center gap-1 pr-2 border-r border-slate-200 dark:border-slate-700">
-            <GitBranch className="size-3.5 text-slate-400" />
-            <select
+          <div className="flex items-center pr-1.5 border-r border-slate-200 dark:border-slate-700">
+            <button
+              ref={layoutBtnRef}
+              type="button"
               aria-label="思维导图布局"
-              value={mindMapLayout}
-              onChange={(e) => setMindMapLayout(e.target.value as MindMapLayout)}
-              className="bg-transparent text-slate-700 dark:text-slate-200 outline-none cursor-pointer font-medium"
+              onClick={() => {
+                setPaletteOpen(false);
+                setEdgeMenuOpen(false);
+                if (!layoutMenuOpen && layoutBtnRef.current) {
+                  const r = layoutBtnRef.current.getBoundingClientRect();
+                  setLayoutMenuPos({
+                    left: Math.max(12, Math.min(window.innerWidth - 236, r.left)),
+                    top: r.bottom + 8,
+                  });
+                }
+                setLayoutMenuOpen((v) => !v);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium transition ${
+                layoutMenuOpen
+                  ? 'bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white'
+                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70'
+              }`}
             >
-              <option value="logic-right" className="dark:bg-slate-800">逻辑结构图</option>
-              <option value="mindmap-both" className="dark:bg-slate-800">双向思维导图</option>
-              <option value="org-down" className="dark:bg-slate-800">向下组织图</option>
-            </select>
+              <GitBranch className="size-3.5 text-[var(--ui-accent)]" />
+              <span>{MINDMAP_LAYOUT_OPTIONS.find((o) => o.id === mindMapLayout)?.label ?? '向右逻辑图'}</span>
+              <ChevronDown
+                className={`size-3 text-slate-400 transition-transform ${layoutMenuOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
           </div>
 
           <div className="flex items-center gap-1 pr-2 border-r border-slate-200 dark:border-slate-700">
@@ -1284,6 +1623,8 @@ export const MindMapView: React.FC = () => {
               ref={paletteBtnRef}
               type="button"
               onClick={() => {
+                setLayoutMenuOpen(false);
+                setEdgeMenuOpen(false);
                 if (!paletteOpen && paletteBtnRef.current) {
                   const r = paletteBtnRef.current.getBoundingClientRect();
                   setPalettePos({
@@ -1323,16 +1664,35 @@ export const MindMapView: React.FC = () => {
             ))}
           </div>
 
-          <select
+          <button
+            ref={edgeBtnRef}
+            type="button"
             aria-label="连线风格"
-            value={settings.mindMapEdgeStyle}
-            onChange={(e) => updateSettings({ mindMapEdgeStyle: e.target.value as MindMapEdgeStyle })}
-            className="bg-transparent px-1 text-slate-600 dark:text-slate-300 outline-none cursor-pointer"
+            onClick={() => {
+              setLayoutMenuOpen(false);
+              setPaletteOpen(false);
+              if (!edgeMenuOpen && edgeBtnRef.current) {
+                const r = edgeBtnRef.current.getBoundingClientRect();
+                setEdgeMenuPos({
+                  left: Math.max(12, Math.min(window.innerWidth - 208, r.left)),
+                  top: r.bottom + 8,
+                });
+              }
+              setEdgeMenuOpen((v) => !v);
+            }}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 transition ${
+              edgeMenuOpen
+                ? 'bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/70'
+            }`}
           >
-            <option value="curve" className="dark:bg-slate-800">贝塞尔曲线</option>
-            <option value="polyline" className="dark:bg-slate-800">直角折线</option>
-            <option value="straight" className="dark:bg-slate-800">极简直线</option>
-          </select>
+            <span>
+              {MINDMAP_EDGE_OPTIONS.find((o) => o.id === (settings.mindMapEdgeStyle ?? 'curve'))?.label ?? '贝塞尔曲线'}
+            </span>
+            <ChevronDown
+              className={`size-3 text-slate-400 transition-transform ${edgeMenuOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
         </div>
 
         {/* Right: Actions & Export Capsule */}
@@ -1387,6 +1747,92 @@ export const MindMapView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* MindMap Layout Mode Dropdown Popover (Portal) */}
+      {layoutMenuOpen &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-[990]" onClick={() => setLayoutMenuOpen(false)} />
+            <div
+              data-floating-panel="true"
+              style={{ left: layoutMenuPos.left, top: layoutMenuPos.top }}
+              onMouseDown={(e) => e.stopPropagation()}
+              className="fixed z-[1000] w-56 rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md p-1.5 shadow-2xl text-xs space-y-0.5 animate-pop select-none"
+            >
+              <div className="px-2.5 py-1 text-[10px] font-semibold text-slate-400">选择导图结构模式</div>
+              {MINDMAP_LAYOUT_OPTIONS.map((opt) => {
+                const active = mindMapLayout === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setMindMapLayout(opt.id);
+                      setLayoutMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition ${
+                      active
+                        ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-semibold'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs leading-tight">{opt.label}</div>
+                      <div className="text-[10px] text-slate-400 dark:text-slate-400 mt-0.5 font-normal">
+                        {opt.desc}
+                      </div>
+                    </div>
+                    {active && <Check className="size-3.5 shrink-0 text-[var(--ui-accent)]" />}
+                  </button>
+                );
+              })}
+            </div>
+          </>,
+          document.body
+        )}
+
+      {/* Edge Style Dropdown Popover (Portal) */}
+      {edgeMenuOpen &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-[990]" onClick={() => setEdgeMenuOpen(false)} />
+            <div
+              data-floating-panel="true"
+              style={{ left: edgeMenuPos.left, top: edgeMenuPos.top }}
+              onMouseDown={(e) => e.stopPropagation()}
+              className="fixed z-[1000] w-48 rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md p-1.5 shadow-2xl text-xs space-y-0.5 animate-pop select-none"
+            >
+              <div className="px-2.5 py-1 text-[10px] font-semibold text-slate-400">连线风格</div>
+              {MINDMAP_EDGE_OPTIONS.map((opt) => {
+                const active = (settings.mindMapEdgeStyle ?? 'curve') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      updateSettings({ mindMapEdgeStyle: opt.id });
+                      setEdgeMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition ${
+                      active
+                        ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-semibold'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs leading-tight">{opt.label}</div>
+                      <div className="text-[10px] text-slate-400 dark:text-slate-400 mt-0.5 font-normal">
+                        {opt.desc}
+                      </div>
+                    </div>
+                    {active && <Check className="size-3.5 shrink-0 text-[var(--ui-accent)]" />}
+                  </button>
+                );
+              })}
+            </div>
+          </>,
+          document.body
+        )}
 
       {/* Palette & Custom Color Picker Popover (Portal) */}
       {paletteOpen &&
@@ -1683,9 +2129,51 @@ export const MindMapView: React.FC = () => {
 
       {/* Bottom-Right Dedicated Zoom & Fit Capsule (Desktop & Tablet) */}
       <div
+        data-mindmap-control="true"
         onMouseDown={(e) => e.stopPropagation()}
-        className="hidden md:flex absolute bottom-3.5 right-4 z-20 items-center gap-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 px-1.5 py-1 shadow-sm text-xs"
+        className={`hidden md:flex absolute ${
+          isTablet ? 'bottom-20 right-4' : 'bottom-3.5 right-4'
+        } z-20 items-center gap-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 px-1.5 py-1 shadow-sm text-xs`}
       >
+        {isTablet && !mindMapLocked && primarySelectedId && primarySelectedId !== '__root__' && (
+          <>
+            <button
+              type="button"
+              aria-label="添加子节点"
+              onClick={() => {
+                const created = insertChildNode(primarySelectedId, '新节点');
+                if (created) setSelectedIds([created]);
+              }}
+              title="为当前选中节点添加子节点"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--ui-accent)] text-white font-medium hover:opacity-90"
+            >
+              <Plus className="size-3.5" /> 子节点
+            </button>
+            <div className="w-px h-3.5 bg-slate-200 dark:bg-slate-700 mx-0.5" />
+          </>
+        )}
+        {isTablet && (
+          <>
+            <button
+              type="button"
+              aria-label={mindMapLocked ? '解锁导图编辑' : '锁定防误触'}
+              onClick={() => {
+                const next = !mindMapLocked;
+                updateSettings({ mobileMindMapLocked: next });
+                flashMind(next ? '已锁定防误触（单指平移 / 双指缩放）' : '已解锁导图编辑');
+              }}
+              title={mindMapLocked ? '已锁定防误触（点击解锁）' : '锁定防误触（纯浏览手势）'}
+              className={`p-1.5 rounded-lg transition ${
+                mindMapLocked
+                  ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                  : 'hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300'
+              }`}
+            >
+              {mindMapLocked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
+            </button>
+            <div className="w-px h-3.5 bg-slate-200 dark:bg-slate-700 mx-0.5" />
+          </>
+        )}
         <button
           type="button"
           aria-label="重置手动拖动偏移"
@@ -1703,7 +2191,7 @@ export const MindMapView: React.FC = () => {
         <button
           type="button"
           aria-label="缩小"
-          onClick={() => setScale((s) => Math.max(0.25, s - 0.15))}
+          onClick={() => setScale((s) => Math.max(0.15, s - 0.15))}
           title="缩小"
           className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
         >
@@ -1734,69 +2222,453 @@ export const MindMapView: React.FC = () => {
 
       {/* Hint badge */}
       {mindToast && (
-        <div className="absolute top-16 right-4 z-30 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs shadow-xl animate-pop">
+        <div className="absolute top-16 right-4 z-30 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs shadow-xl animate-pop pointer-events-none">
           {mindToast}
         </div>
       )}
-      <div className="hidden md:block absolute bottom-3 left-3 z-10 rounded-lg bg-white/85 dark:bg-slate-800/85 backdrop-blur px-2.5 py-1 text-[11px] text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700 pointer-events-none">
-        左键拖拽框选 · 中键 / 空格+拖拽平移画布 · 右键菜单 · Shift+拖节点重组父子 · 双击编辑
-      </div>
-
-      {/* Mobile Floating Bottom Pill Toolbar for MindMap */}
-      {isMobile && (
-        <div
-          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)' }}
-          onMouseDown={(e) => e.stopPropagation()}
-          onTouchStart={(e) => e.stopPropagation()}
-          className="fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 h-12 px-2.5 rounded-full border border-slate-200/85 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_8px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.5)]"
-        >
-          <button
-            type="button"
-            aria-label="导图主题与布局"
-            onClick={() => setMobileStyleOpen(true)}
-            className="size-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-          >
-            <Palette className="size-5" />
-          </button>
-          <button
-            type="button"
-            aria-label="居中适应画布"
-            onClick={fitView}
-            className="size-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-          >
-            <Maximize2 className="size-[18px]" />
-          </button>
-          <button
-            type="button"
-            aria-label={mindMapLocked ? '解锁编辑' : '锁定防误触'}
-            onClick={() => {
-              const next = !mindMapLocked;
-              updateSettings({ mobileMindMapLocked: next });
-              flashMind(next ? '已锁定防误触（单指平移 / 双指缩放）' : '已解锁导图编辑');
-            }}
-            className={`size-10 rounded-full flex items-center justify-center transition ${
-              mindMapLocked
-                ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
-                : 'text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800'
-            }`}
-          >
-            {mindMapLocked ? <Lock className="size-[18px]" /> : <Unlock className="size-[18px]" />}
-          </button>
-          {!mindMapLocked && primarySelectedId && primarySelectedId !== '__root__' && (
-            <button
-              type="button"
-              aria-label="添加子节点"
-              onClick={() => {
-                const created = insertChildNode(primarySelectedId, '新节点');
-                if (created) setSelectedIds([created]);
-              }}
-              className="h-9 px-3 rounded-full bg-[var(--ui-accent)] text-white text-xs font-semibold inline-flex items-center gap-1 ml-0.5 active:scale-95 transition"
-            >
-              <Plus className="size-3.5" /> 子节点
-            </button>
-          )}
+      {zoomBadge !== null && (isMobile || isTablet) && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 rounded-full bg-slate-900/80 dark:bg-slate-800/90 text-white px-3 py-1 text-xs font-medium tabular-nums shadow-md backdrop-blur-sm pointer-events-none">
+          {zoomBadge}%
         </div>
       )}
+      {!isTablet && (
+        <div className="hidden md:block absolute bottom-3 left-3 z-10 rounded-lg bg-white/85 dark:bg-slate-800/85 backdrop-blur px-2.5 py-1 text-[11px] text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700 pointer-events-none">
+          左键拖拽框选 · 中键 / 空格+拖拽平移画布 · 右键菜单 · Shift+拖节点重组父子 · 双击编辑
+        </div>
+      )}
+
+      {/* Mobile Floating Bottom Bar: switches cleanly between Browse Dock & Node Edit Toolbar */}
+      {isMobile && (() => {
+        const selectedNode = primarySelectedId
+          ? allNodes.find((n) => n.id === primarySelectedId) ?? null
+          : null;
+        const showNodeToolbar = !mindMapLocked && Boolean(selectedNode);
+        const currentLayoutMeta =
+          MINDMAP_LAYOUT_OPTIONS.find((o) => o.id === mindMapLayout) ?? MINDMAP_LAYOUT_OPTIONS[0];
+        const anyCollapsed = allNodes.some((n) => n.depth > 0 && n.collapsed);
+
+        return (
+          <>
+            {/* Mobile MindMap Mode Column Picker Popover (above bottom bar) */}
+            {mobileModeOpen &&
+              createPortal(
+                <>
+                  <div
+                    className="fixed inset-0 z-[125] bg-slate-900/20 backdrop-blur-[1px]"
+                    onClick={() => setMobileModeOpen(false)}
+                  />
+                  <div
+                    data-floating-panel="true"
+                    data-mindmap-control="true"
+                    style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 74px)' }}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    className="fixed left-1/2 -translate-x-1/2 z-[130] w-[min(320px,calc(100vw-24px))] rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-2 shadow-2xl animate-pop select-none"
+                  >
+                    <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-slate-100 dark:border-slate-800 mb-1">
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100">思维导图模式</span>
+                      <span className="text-[10px] text-slate-400">共 6 套结构</span>
+                    </div>
+                    <div className="space-y-0.5 max-h-[46dvh] overflow-y-auto">
+                      {MINDMAP_LAYOUT_OPTIONS.map((opt) => {
+                        const active = mindMapLayout === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setMindMapLayout(opt.id);
+                              setMobileModeOpen(false);
+                              setTimeout(fitView, 60);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition ${
+                              active
+                                ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-semibold'
+                                : 'text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs leading-tight whitespace-nowrap">{opt.label}</div>
+                              <div className="text-[10px] text-slate-400 mt-0.5 font-normal truncate">{opt.desc}</div>
+                            </div>
+                            {active && <Check className="size-4 shrink-0 text-[var(--ui-accent)]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1 px-1">
+                      {MINDMAP_EDGE_OPTIONS.map((edge) => {
+                        const active = (settings.mindMapEdgeStyle ?? 'curve') === edge.id;
+                        return (
+                          <button
+                            key={edge.id}
+                            type="button"
+                            onClick={() => updateSettings({ mindMapEdgeStyle: edge.id })}
+                            className={`flex-1 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap transition ${
+                              active
+                                ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)]'
+                                : 'text-slate-500 dark:text-slate-400 active:bg-slate-100 dark:active:bg-slate-800'
+                            }`}
+                          >
+                            {edge.label.replace('贝塞尔', '').replace('直角', '').replace('极简', '')}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>,
+                document.body
+              )}
+
+            <div
+              data-mindmap-control="true"
+              style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 14px)' }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              className="fixed left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-20px)] rounded-2xl border border-slate-200/90 dark:border-slate-700/85 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_10px_30px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.55)] px-1.5 py-1.5"
+            >
+              {showNodeToolbar && selectedNode ? (
+                /* Node-Selected Rich Horizontal Editing Bar (XMind / Mubu style, zero line wrap!) */
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-pan-x">
+                  <button
+                    type="button"
+                    aria-label="添加子节点"
+                    onClick={() => {
+                      const targetId =
+                        selectedNode.id === '__root__' ? zoomNodeId ?? doc.nodes[0]?.id : selectedNode.id;
+                      if (targetId) {
+                        const created = insertChildNode(targetId, '新节点');
+                        if (created) {
+                          setSelectedIds([created]);
+                          setEditingId(created);
+                          setEditingText('新节点');
+                        }
+                      }
+                    }}
+                    className="shrink-0 whitespace-nowrap h-9 px-3 rounded-xl bg-[var(--ui-accent)] text-white text-xs font-semibold inline-flex items-center gap-1 active:scale-95 transition"
+                  >
+                    <CornerDownRight className="size-3.5 shrink-0" />
+                    <span>子节点</span>
+                  </button>
+
+                  {selectedNode.id !== '__root__' && (
+                    <button
+                      type="button"
+                      aria-label="添加同级节点"
+                      onClick={() => {
+                        const created = insertSiblingAfter(selectedNode.id, '同级节点');
+                        if (created) {
+                          setSelectedIds([created]);
+                          setEditingId(created);
+                          setEditingText('同级节点');
+                        }
+                      }}
+                      className="shrink-0 whitespace-nowrap h-9 px-2.5 rounded-xl bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] text-xs font-medium inline-flex items-center gap-1 active:scale-95 transition"
+                    >
+                      <ListPlus className="size-3.5 shrink-0" />
+                      <span>同级</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    aria-label="编辑节点文字"
+                    onClick={() => {
+                      setEditingId(selectedNode.id);
+                      setEditingText(selectedNode.label);
+                    }}
+                    className="shrink-0 whitespace-nowrap h-9 px-2.5 rounded-xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 text-xs font-medium inline-flex items-center gap-1"
+                  >
+                    <Edit3 className="size-3.5 shrink-0" />
+                    <span>编辑</span>
+                  </button>
+
+                  <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+
+                  {selectedNode.id !== '__root__' && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={selectedNode.isTodo ? '切换待办状态' : '转为待办'}
+                        onClick={() => {
+                          if (!selectedNode.isTodo) {
+                            updateNodePatch(selectedNode.id, { isTodo: true, completed: false });
+                            flashMind('已转为待办事项');
+                          } else {
+                            updateNodePatch(selectedNode.id, { completed: !selectedNode.completed });
+                          }
+                        }}
+                        className={`shrink-0 whitespace-nowrap size-9 rounded-xl inline-flex items-center justify-center transition ${
+                          selectedNode.isTodo
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800'
+                        }`}
+                      >
+                        <CheckSquare className="size-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label="插入图片"
+                        onClick={() => void handleInsertImageToNode(selectedNode.id)}
+                        className="shrink-0 size-9 rounded-xl inline-flex items-center justify-center text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <ImagePlus className="size-4" />
+                      </button>
+                    </>
+                  )}
+
+                  {selectedNode.hasChildren && selectedNode.id !== '__root__' && (
+                    <button
+                      type="button"
+                      aria-label={selectedNode.collapsed ? '展开分支' : '折叠分支'}
+                      onClick={() => updateNodePatch(selectedNode.id, { collapsed: !selectedNode.collapsed })}
+                      className="shrink-0 size-9 rounded-xl inline-flex items-center justify-center text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800"
+                    >
+                      {selectedNode.collapsed ? (
+                        <ChevronsUpDown className="size-4" />
+                      ) : (
+                        <ChevronsDownUp className="size-4" />
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    aria-label="复制节点文字"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(selectedNode.label);
+                      flashMind('已复制节点文字');
+                    }}
+                    className="shrink-0 size-9 rounded-xl inline-flex items-center justify-center text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <Copy className="size-4" />
+                  </button>
+
+                  <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+
+                  <button
+                    type="button"
+                    aria-label="撤销"
+                    onClick={() => undo()}
+                    className="shrink-0 size-9 rounded-xl inline-flex items-center justify-center text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <Undo2 className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="重做"
+                    onClick={() => redo()}
+                    className="shrink-0 size-9 rounded-xl inline-flex items-center justify-center text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <Redo2 className="size-4" />
+                  </button>
+
+                  {selectedNode.id !== '__root__' && (
+                    <button
+                      type="button"
+                      aria-label="删除节点"
+                      onClick={() => {
+                        deleteNode(selectedNode.id);
+                        setSelectedIds([]);
+                        flashMind('已删除节点（可撤销）');
+                      }}
+                      className="shrink-0 size-9 rounded-xl inline-flex items-center justify-center text-rose-500 active:bg-rose-50 dark:active:bg-rose-950/40"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    aria-label="退出选中"
+                    onClick={() => setSelectedIds([])}
+                    className="shrink-0 size-9 rounded-xl inline-flex items-center justify-center text-slate-400 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+              ) : (
+                /* Browse & Structure Mode Dock (with Mode Picker Column Trigger) */
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-pan-x">
+                  <button
+                    type="button"
+                    aria-label="切换思维导图模式"
+                    onClick={() => {
+                      setMobileStyleOpen(false);
+                      setMobileModeOpen((v) => !v);
+                    }}
+                    className={`shrink-0 whitespace-nowrap h-9 px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-medium transition ${
+                      mobileModeOpen
+                        ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                        : 'text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800'
+                    }`}
+                  >
+                    <GitBranch className="size-4 shrink-0 text-[var(--ui-accent)]" />
+                    <span>{currentLayoutMeta.short}</span>
+                    <ChevronDown
+                      className={`size-3 text-slate-400 shrink-0 transition-transform ${
+                        mobileModeOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+
+                  <button
+                    type="button"
+                    aria-label="导图主题与样式"
+                    onClick={() => {
+                      setMobileModeOpen(false);
+                      setMobileStyleOpen(true);
+                    }}
+                    className="shrink-0 size-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <Palette className="size-[18px]" />
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label="居中适应画布"
+                    onClick={fitView}
+                    className="shrink-0 size-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <Maximize2 className="size-[18px]" />
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label={anyCollapsed ? '全部展开' : '全部折叠'}
+                    onClick={() => {
+                      toggleCollapseAll(!anyCollapsed);
+                      setTimeout(fitView, 60);
+                    }}
+                    className="shrink-0 size-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    {anyCollapsed ? (
+                      <ChevronsUpDown className="size-[18px]" />
+                    ) : (
+                      <ChevronsDownUp className="size-[18px]" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label="一键规整排版"
+                    onClick={() => {
+                      tidyActiveDocument();
+                      setLiveOffsets({});
+                      setTimeout(fitView, 60);
+                      flashMind('已一键规整思维导图排版');
+                    }}
+                    className="shrink-0 size-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <Wand2 className="size-[17px]" />
+                  </button>
+
+                  <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+
+                  <button
+                    type="button"
+                    aria-label="撤销"
+                    onClick={() => undo()}
+                    className="shrink-0 size-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <Undo2 className="size-[17px]" />
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label={mindMapLocked ? '解锁编辑' : '锁定防误触'}
+                    onClick={() => {
+                      const next = !mindMapLocked;
+                      updateSettings({ mobileMindMapLocked: next });
+                      flashMind(next ? '已锁定防误触（单指平移 / 双指缩放）' : '已解锁导图编辑');
+                    }}
+                    className={`shrink-0 size-9 rounded-xl flex items-center justify-center transition ${
+                      mindMapLocked
+                        ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                        : 'text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800'
+                    }`}
+                  >
+                    {mindMapLocked ? <Lock className="size-[17px]" /> : <Unlock className="size-[17px]" />}
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
+        );
+      })()}
+
+      {/* Mobile Dedicated Node Text Editor Sheet (16px font prevents iOS zoom, crystal clear at any canvas scale) */}
+      {isMobile &&
+        editingId &&
+        createPortal(
+          <div
+            data-floating-panel="true"
+            data-mindmap-control="true"
+            onClick={() => commitEdit()}
+            className="fixed inset-0 z-[140] flex flex-col justify-end bg-slate-900/25 backdrop-blur-[1px]"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
+              className="w-full rounded-t-2xl border-t border-slate-200/90 dark:border-slate-700 bg-[var(--app-bg)] dark:bg-slate-900 shadow-2xl px-4 pt-3 space-y-2.5 animate-sheet-up"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  {editingId === '__root__' ? '编辑中心主题' : '编辑节点内容'}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(null)}
+                    className="px-2.5 py-1 rounded-lg text-xs text-slate-500 dark:text-slate-400 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => commitEdit()}
+                    className="px-3 py-1 rounded-lg bg-[var(--ui-accent)] text-white text-xs font-semibold active:opacity-90"
+                  >
+                    完成
+                  </button>
+                </div>
+              </div>
+              <textarea
+                autoFocus
+                rows={2}
+                value={editingText}
+                placeholder="输入节点文字…"
+                onFocus={(e) => {
+                  const v = e.currentTarget.value.trim();
+                  if (['新节点', '同级节点', '子主题', '同级主题', '新分支', '未命名节点'].includes(v)) {
+                    e.currentTarget.select();
+                  } else {
+                    const len = e.currentTarget.value.length;
+                    e.currentTarget.setSelectionRange(len, len);
+                  }
+                }}
+                onChange={(e) => setEditingText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    commitEdit();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setEditingId(null);
+                  }
+                }}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3 py-2.5 text-[16px] leading-snug text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] resize-none"
+              />
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Mobile MindMap Style & Layout Bottom Sheet */}
       {isMobile &&
@@ -1827,13 +2699,7 @@ export const MindMapView: React.FC = () => {
               <div>
                 <div className="text-[11px] font-medium text-slate-400 mb-2">结构布局</div>
                 <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { id: 'mindmap-both', label: '双向导图' },
-                      { id: 'logic-right', label: '逻辑结构' },
-                      { id: 'org-down', label: '向下组织' },
-                    ] as const
-                  ).map((opt) => (
+                  {MINDMAP_LAYOUT_OPTIONS.map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
@@ -1847,7 +2713,7 @@ export const MindMapView: React.FC = () => {
                           : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
-                      {opt.label}
+                      {opt.short}
                     </button>
                   ))}
                 </div>
@@ -1933,11 +2799,12 @@ export const MindMapView: React.FC = () => {
       {/* Main SVG Canvas */}
       <svg
         ref={svgRef}
-        className={`w-full h-full ${
+        style={{ touchAction: 'none' }}
+        className={`w-full h-full touch-none ${
           isPanning ? 'cursor-grabbing' : spaceHeld ? 'cursor-grab' : draggingNodes ? 'cursor-move' : 'cursor-default'
         }`}
       >
-        <g transform={`translate(${pan.x}, ${pan.y}) scale(${scale})`}>
+        <g ref={svgGroupRef} transform={`translate(${pan.x}, ${pan.y}) scale(${scale})`}>
           {edges.map((e) => (
             <path
               key={`${e.from.id}-${e.to.id}`}
@@ -1972,8 +2839,10 @@ export const MindMapView: React.FC = () => {
                 data-mindmap-node="true"
                 data-mindmap-node-id={n.id}
                 onMouseDown={(e) => {
+                  if (Date.now() - lastTouchTimeRef.current < 650) return;
                   if (e.button === 1 || spaceHeld) return; // let canvas pan handler take over!
                   if (e.button !== 0 || editingId === n.id) return;
+                  if (mindMapLocked) return;
                   e.stopPropagation();
 
                   let nextSelected = selectedIds;
@@ -2006,6 +2875,7 @@ export const MindMapView: React.FC = () => {
                   }
                 }}
                 onDoubleClick={(e) => {
+                  if (mindMapLocked) return;
                   e.stopPropagation();
                   setDraggingNodes(null);
                   setEditingId(n.id);
@@ -2031,7 +2901,9 @@ export const MindMapView: React.FC = () => {
                   strokeWidth={isDropTarget || isSelected ? 2.4 : n.depth <= 1 ? 2 : 1.2}
                   style={{
                     filter:
-                      draggingNodes?.leadId === n.id
+                      isEditing
+                        ? 'drop-shadow(0 4px 14px rgba(90,125,158,0.26))'
+                        : draggingNodes?.leadId === n.id
                         ? 'drop-shadow(0 8px 16px rgba(15,23,42,0.16))'
                         : n.depth <= 1
                         ? 'drop-shadow(0 2px 6px rgba(15,23,42,0.07))'
@@ -2039,19 +2911,50 @@ export const MindMapView: React.FC = () => {
                   }}
                 />
 
-                {isEditing ? (
-                  <foreignObject x={n.x + 4} y={n.y + 4} width={n.w - 8} height={Math.min(n.h - 8, 44)}>
-                    <input
-                      autoFocus
-                      value={editingText}
-                      onChange={(e) => setEditingText(e.target.value)}
-                      onBlur={commitEdit}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitEdit();
-                        if (e.key === 'Escape') setEditingId(null);
-                      }}
-                      className="w-full h-full rounded px-1.5 text-center text-xs bg-white text-slate-900 outline-none ring-2 ring-[#5a7d9e]"
-                    />
+                {isEditing && !isMobile ? (
+                  <foreignObject x={n.x + 8} y={n.y + 5} width={Math.max(24, n.w - 16)} height={Math.max(24, n.h - 10)}>
+                    <div className="w-full h-full flex items-center justify-center">
+                      <textarea
+                        autoFocus
+                        rows={1}
+                        value={editingText}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onFocus={(e) => {
+                          const v = e.currentTarget.value.trim();
+                          if (['新节点', '同级节点', '子主题', '同级主题', '新分支', '未命名节点'].includes(v)) {
+                            e.currentTarget.select();
+                          } else {
+                            const len = e.currentTarget.value.length;
+                            e.currentTarget.setSelectionRange(len, len);
+                          }
+                        }}
+                        onChange={(e) => setEditingText(e.target.value)}
+                        onBlur={commitEdit}
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            commitEdit();
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setEditingId(null);
+                          }
+                        }}
+                        style={{
+                          color: textColor,
+                          caretColor: textColor,
+                          fontSize:
+                            n.depth === 0
+                              ? `${baseFontSize + 1}px`
+                              : n.depth === 1
+                              ? `${baseFontSize}px`
+                              : `${Math.max(12, baseFontSize - 1)}px`,
+                        }}
+                        className={`w-full max-h-full bg-transparent border-0 outline-none resize-none overflow-y-auto no-scrollbar text-center leading-snug p-0 m-0 ${
+                          n.depth === 0 ? 'font-bold' : n.depth === 1 ? 'font-semibold' : ''
+                        }`}
+                      />
+                    </div>
                   </foreignObject>
                 ) : (
                   <foreignObject x={n.x + 8} y={n.y + 5} width={n.w - 16} height={n.h - 10}>
@@ -2134,6 +3037,7 @@ export const MindMapView: React.FC = () => {
 
                 {n.depth > 0 && n.hasChildren && (
                   <g
+                    data-mindmap-action="true"
                     onMouseDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -2143,13 +3047,19 @@ export const MindMapView: React.FC = () => {
                   >
                     <circle
                       cx={
-                        mindMapLayout === 'org-down'
+                        mindMapLayout === 'org-down' || mindMapLayout === 'org-up'
                           ? n.x + n.w / 2
                           : n.side === 'left'
                           ? n.x - 9
                           : n.x + n.w + 9
                       }
-                      cy={mindMapLayout === 'org-down' ? n.y + n.h + 9 : n.y + n.h / 2}
+                      cy={
+                        mindMapLayout === 'org-down'
+                          ? n.y + n.h + 9
+                          : mindMapLayout === 'org-up'
+                          ? n.y - 9
+                          : n.y + n.h / 2
+                      }
                       r={8}
                       fill={n.collapsed ? branchColor : '#ffffff'}
                       stroke={branchColor}
@@ -2157,13 +3067,19 @@ export const MindMapView: React.FC = () => {
                     />
                     <text
                       x={
-                        mindMapLayout === 'org-down'
+                        mindMapLayout === 'org-down' || mindMapLayout === 'org-up'
                           ? n.x + n.w / 2
                           : n.side === 'left'
                           ? n.x - 9
                           : n.x + n.w + 9
                       }
-                      y={(mindMapLayout === 'org-down' ? n.y + n.h + 9 : n.y + n.h / 2) + 3.5}
+                      y={
+                        (mindMapLayout === 'org-down'
+                          ? n.y + n.h + 9
+                          : mindMapLayout === 'org-up'
+                          ? n.y - 9
+                          : n.y + n.h / 2) + 3.5
+                      }
                       textAnchor="middle"
                       fontSize="10"
                       fontWeight="700"
@@ -2174,8 +3090,14 @@ export const MindMapView: React.FC = () => {
                   </g>
                 )}
 
-                {isSelected && selectedIds.length === 1 && n.id !== '__root__' && !draggingNodes && (
+                {isSelected &&
+                  selectedIds.length === 1 &&
+                  n.id !== '__root__' &&
+                  !draggingNodes &&
+                  !mindMapLocked &&
+                  !isEditing && (
                   <g
+                    data-mindmap-action="true"
                     onMouseDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();

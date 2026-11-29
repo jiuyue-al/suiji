@@ -234,6 +234,129 @@ export const StickyNotesView: React.FC = () => {
     }
   };
 
+  const pinchActiveRef = useRef(false);
+
+  // Native non-passive two-finger pinch-zoom & seamless pan for mobile/tablet infinite canvas
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    let pinch: {
+      startDist: number;
+      startZoom: number;
+      startMidX: number;
+      startMidY: number;
+      origX: number;
+      origY: number;
+    } | null = null;
+
+    let touchPan: { startX: number; startY: number; origX: number; origY: number } | null = null;
+
+    const startPinch = (t1: Touch, t2: Touch) => {
+      const rect = el.getBoundingClientRect();
+      pinchActiveRef.current = true;
+      panDragRef.current = null;
+      touchPan = null;
+      setIsPanning(false);
+      pinch = {
+        startDist: Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY)),
+        startZoom: camRef.current.zoom,
+        startMidX: (t1.clientX + t2.clientX) / 2 - rect.left,
+        startMidY: (t1.clientY + t2.clientY) / 2 - rect.top,
+        origX: camRef.current.x,
+        origY: camRef.current.y,
+      };
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        startPinch(e.touches[0], e.touches[1]);
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        if (!pinch) {
+          startPinch(e.touches[0], e.touches[1]);
+          return;
+        }
+        const rect = el.getBoundingClientRect();
+        const t1 = e.touches[0];
+        const t2 = e.touches[1];
+        const dist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+        const curMidX = (t1.clientX + t2.clientX) / 2 - rect.left;
+        const curMidY = (t1.clientY + t2.clientY) / 2 - rect.top;
+        const nextZoom = Math.max(0.25, Math.min(2.2, pinch.startZoom * (dist / pinch.startDist)));
+        const ratio = nextZoom / pinch.startZoom;
+        setCamera(
+          {
+            x: curMidX - (pinch.startMidX - pinch.origX) * ratio,
+            y: curMidY - (pinch.startMidY - pinch.origY) * ratio,
+            zoom: nextZoom,
+          },
+          false
+        );
+        return;
+      }
+      if (e.touches.length === 1 && touchPan) {
+        if (e.cancelable) e.preventDefault();
+        const t = e.touches[0];
+        setCamera(
+          {
+            x: touchPan.origX + (t.clientX - touchPan.startX),
+            y: touchPan.origY + (t.clientY - touchPan.startY),
+            zoom: camRef.current.zoom,
+          },
+          false
+        );
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        startPinch(e.touches[0], e.touches[1]);
+        return;
+      }
+      if (pinch && e.touches.length === 1) {
+        const t = e.touches[0];
+        pinch = null;
+        touchPan = {
+          startX: t.clientX,
+          startY: t.clientY,
+          origX: camRef.current.x,
+          origY: camRef.current.y,
+        };
+        setIsPanning(true);
+        return;
+      }
+      pinch = null;
+      touchPan = null;
+      pinchActiveRef.current = false;
+      setIsPanning(false);
+    };
+
+    const onGesture = (e: Event) => {
+      if (e.cancelable) e.preventDefault();
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: false });
+    el.addEventListener('gesturestart', onGesture, { passive: false });
+    el.addEventListener('gesturechange', onGesture, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+      el.removeEventListener('gesturestart', onGesture);
+      el.removeEventListener('gesturechange', onGesture);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const zoomAtCenter = (factor: number) => {
     const sc = canvasRef.current;
     if (!sc) return;
@@ -837,6 +960,7 @@ export const StickyNotesView: React.FC = () => {
         ref={canvasRef}
         onContextMenu={(e) => handleCanvasContextMenu(e)}
         onPointerDown={(e) => {
+          if (pinchActiveRef.current) return;
           const isBgTarget = e.target === e.currentTarget || e.target === worldRef.current;
           if (e.button === 1 || (e.button === 0 && (isBgTarget || spaceDownRef.current))) {
             e.preventDefault();
@@ -849,8 +973,8 @@ export const StickyNotesView: React.FC = () => {
             setIsPanning(true);
           }
         }}
-        style={wallBgStyle}
-        className={`flex-1 overflow-hidden relative select-none ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
+        style={{ ...wallBgStyle, touchAction: 'none' }}
+        className={`flex-1 overflow-hidden relative select-none touch-none ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
       >
         {filteredNotes.length === 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 pointer-events-none gap-2 z-10">
@@ -1001,6 +1125,7 @@ export const StickyNotesView: React.FC = () => {
                               value={clean}
                               onChange={(e) => updateCheckLineText(note, i, e.target.value)}
                               onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                 if (e.key === 'Enter') {
                                   e.preventDefault();
                                   addCheckLineAfter(note, i);
@@ -1048,6 +1173,7 @@ export const StickyNotesView: React.FC = () => {
                               value={clean}
                               onChange={(e) => updateCheckLineText(note, i, e.target.value)}
                               onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                 if (e.key === 'Enter') {
                                   e.preventDefault();
                                   addCheckLineAfter(note, i);

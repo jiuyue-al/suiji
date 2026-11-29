@@ -864,6 +864,157 @@ export const PageGraphView: React.FC = () => {
     return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}`;
   }, [topology.orderedIdsByTime, visibleCount]);
 
+  const lastTouchTimeRef = useRef(0);
+
+  // Native non-passive touch pan & pinch-zoom for mobile/tablet graph canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let gesture:
+      | {
+          mode: 'pan';
+          startX: number;
+          startY: number;
+          px: number;
+          py: number;
+          moved: boolean;
+        }
+      | {
+          mode: 'pinch';
+          startDist: number;
+          startK: number;
+          startMidX: number;
+          startMidY: number;
+          px: number;
+          py: number;
+        }
+      | null = null;
+
+    const beginPinch = (t1: Touch, t2: Touch) => {
+      const rect = canvas.getBoundingClientRect();
+      const startDist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+      const startMidX = (t1.clientX + t2.clientX) / 2 - rect.left;
+      const startMidY = (t1.clientY + t2.clientY) / 2 - rect.top;
+      userMovedRef.current = true;
+      camTarget.current = { ...camCur.current };
+      gesture = {
+        mode: 'pinch',
+        startDist,
+        startK: camCur.current.k,
+        startMidX,
+        startMidY,
+        px: camCur.current.x,
+        py: camCur.current.y,
+      };
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      lastTouchTimeRef.current = Date.now();
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        beginPinch(e.touches[0], e.touches[1]);
+        return;
+      }
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        userMovedRef.current = true;
+        camTarget.current = { ...camCur.current };
+        gesture = {
+          mode: 'pan',
+          startX: t.clientX,
+          startY: t.clientY,
+          px: camCur.current.x,
+          py: camCur.current.y,
+          moved: false,
+        };
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!gesture) return;
+      lastTouchTimeRef.current = Date.now();
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        const t1 = e.touches[0];
+        const t2 = e.touches[1];
+        if (gesture.mode !== 'pinch') {
+          beginPinch(t1, t2);
+          return;
+        }
+        const rect = canvas.getBoundingClientRect();
+        const dist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+        const curMidX = (t1.clientX + t2.clientX) / 2 - rect.left;
+        const curMidY = (t1.clientY + t2.clientY) / 2 - rect.top;
+        const nextK = Math.min(2.8, Math.max(0.22, gesture.startK * (dist / gesture.startDist)));
+        const ratio = nextK / gesture.startK;
+        const nx = curMidX - (gesture.startMidX - gesture.px) * ratio;
+        const ny = curMidY - (gesture.startMidY - gesture.py) * ratio;
+        camCur.current = { x: nx, y: ny, k: nextK };
+        camTarget.current = { x: nx, y: ny, k: nextK };
+        return;
+      }
+      if (e.touches.length === 1 && gesture.mode === 'pan') {
+        const t = e.touches[0];
+        const dx = t.clientX - gesture.startX;
+        const dy = t.clientY - gesture.startY;
+        if (!gesture.moved && Math.hypot(dx, dy) < 5) return;
+        gesture.moved = true;
+        if (e.cancelable) e.preventDefault();
+        const nx = gesture.px + dx;
+        const ny = gesture.py + dy;
+        camCur.current.x = nx;
+        camCur.current.y = ny;
+        camTarget.current.x = nx;
+        camTarget.current.y = ny;
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      lastTouchTimeRef.current = Date.now();
+      if (e.touches.length >= 2) {
+        beginPinch(e.touches[0], e.touches[1]);
+        return;
+      }
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        gesture = {
+          mode: 'pan',
+          startX: t.clientX,
+          startY: t.clientY,
+          px: camCur.current.x,
+          py: camCur.current.y,
+          moved: true,
+        };
+        return;
+      }
+      if (gesture && gesture.mode === 'pan' && !gesture.moved) {
+        const hit = hitTestNode(gesture.startX, gesture.startY);
+        setSelectedId(hit?.id ?? null);
+      }
+      gesture = null;
+    };
+
+    const onGesture = (e: Event) => {
+      if (e.cancelable) e.preventDefault();
+    };
+
+    canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+    canvas.addEventListener('touchend', onTouchEnd, { passive: false });
+    canvas.addEventListener('touchcancel', onTouchEnd, { passive: false });
+    canvas.addEventListener('gesturestart', onGesture, { passive: false });
+    canvas.addEventListener('gesturechange', onGesture, { passive: false });
+    return () => {
+      canvas.removeEventListener('touchstart', onTouchStart);
+      canvas.removeEventListener('touchmove', onTouchMove);
+      canvas.removeEventListener('touchend', onTouchEnd);
+      canvas.removeEventListener('touchcancel', onTouchEnd);
+      canvas.removeEventListener('gesturestart', onGesture);
+      canvas.removeEventListener('gesturechange', onGesture);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <div
       ref={containerRef}
@@ -872,7 +1023,8 @@ export const PageGraphView: React.FC = () => {
       {/* Hardware-Accelerated 60fps Canvas */}
       <canvas
         ref={canvasRef}
-        className={`block w-full h-full ${
+        style={{ touchAction: 'none' }}
+        className={`block w-full h-full touch-none ${
           cursorMode === 'grabbing' ? 'cursor-grabbing' : cursorMode === 'pointer' ? 'cursor-pointer' : 'cursor-grab'
         }`}
         onWheel={(e) => {
@@ -888,6 +1040,7 @@ export const PageGraphView: React.FC = () => {
           userMovedRef.current = true;
         }}
         onMouseDown={(e) => {
+          if (Date.now() - lastTouchTimeRef.current < 650) return;
           if (e.button !== 0 && e.button !== 1) return;
           const hit = e.button === 0 ? hitTestNode(e.clientX, e.clientY) : null;
           if (hit) {

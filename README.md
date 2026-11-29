@@ -71,16 +71,16 @@
 
 ## 📦 下载
 
-**当前版本 v1.5.11** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/suiji/releases)**
+**当前版本 v1.5.12** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/suiji/releases)**
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10/11 x64 | `suiji-1.5.11-windows-setup.exe` | NSIS 安装版 |
-| Windows 10/11 x64 | `suiji-1.5.11-windows-portable.exe` | 便携版，双击即用 |
-| macOS（Apple 芯片 M1–M4） | `suiji-1.5.11-macos-arm64.dmg` | 未签名，见下方提示 |
-| macOS（Intel） | `suiji-1.5.11-macos-x64.dmg` | 未签名，见下方提示 |
-| Linux x64 | `suiji-1.5.11-linux-x86_64.AppImage` | 免安装：`chmod +x` 后运行（Ubuntu 24.04 需 `--no-sandbox`，程序已默认处理） |
-| Linux x64 | `suiji-1.5.11-linux-amd64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
+| Windows 10/11 x64 | `suiji-1.5.12-windows-setup.exe` | NSIS 安装版 |
+| Windows 10/11 x64 | `suiji-1.5.12-windows-portable.exe` | 便携版，双击即用 |
+| macOS（Apple 芯片 M1–M4） | `suiji-1.5.12-macos-arm64.dmg` | 未签名，见下方提示 |
+| macOS（Intel） | `suiji-1.5.12-macos-x64.dmg` | 未签名，见下方提示 |
+| Linux x64 | `suiji-1.5.12-linux-x86_64.AppImage` | 免安装：`chmod +x` 后运行（Ubuntu 24.04 需 `--no-sandbox`，程序已默认处理） |
+| Linux x64 | `suiji-1.5.12-linux-amd64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
 | Android 8.0+ | `app-debug.apk` | debug 签名，可直装，不可上架 |
 | iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
 
@@ -89,7 +89,8 @@
 | 版本 | 发布 | 主要内容 |
 |---|---|---|
 | **v1.5.6** | 2026-11-29 | 手机端一体化界面（文档列表 / 胶囊底栏 / 新建面板 / 我的空间）、三档设备布局、设置「手机与触控」页 |
-| **v1.5.11** | 2026-11-30 | 反馈弱网可靠性：多端点回退 + 本地待发队列 + endpoint 缓存修正 |
+| **v1.5.12** | 2026-11-30 | 思维导图重做（多布局 / 多行节点 / 手机编辑面板）、IME 防误提交、Android 版本号自动同步 |
+| v1.5.11 | 2026-11-30 | 反馈弱网可靠性：多端点回退 + 本地待发队列 + endpoint 缓存修正 |
 | v1.5.10 | 2026-11-29 | 反馈页「一键发送」+「跳转仓库发送」双按钮 |
 | v1.5.9 | 2026-11-29 | 黑胶唱机在线曲目与彩胶配色、侧边栏快捷入口与拖拽调宽、语音浮标磁性吸附 |
 | v1.5.8 | 2026-11-29 | 反馈支持四种类型 + 模块标签 + 可选静默提交（Cloudflare Worker 中转） |

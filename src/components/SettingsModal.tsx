@@ -40,7 +40,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useDeviceMode } from '../utils/platform';
-import { checkForUpdate, type UpdateCheckResult } from '../utils/updater';
+import { formatAssetSize } from '../utils/updater';
 import {
   buildIssueMarkdown,
   buildIssueUrl,
@@ -104,6 +104,12 @@ export const SettingsModal: React.FC = () => {
     renameCategory,
     viewMemory,
     updateViewMemory,
+    availableUpdate,
+    updateCheckPhase,
+    updateCheckError,
+    updateBadgeVisible,
+    checkAppUpdate,
+    dismissUpdateBadge,
   } = useWorkspaceStore();
 
   const deviceMode = useDeviceMode();
@@ -120,12 +126,6 @@ export const SettingsModal: React.FC = () => {
   const [secretInput, setSecretInput] = useState('');
   const [achFilter, setAchFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
   const [copiedAchId, setCopiedAchId] = useState<string | null>(null);
-  const [updateState, setUpdateState] = useState<
-    | { phase: 'idle' }
-    | { phase: 'checking' }
-    | { phase: 'done'; result: UpdateCheckResult }
-    | { phase: 'error'; message: string }
-  >({ phase: 'idle' });
   const [feedbackKind, setFeedbackKind] = useState<FeedbackKind>('bug');
   const [feedbackModule, setFeedbackModule] = useState<string>('');
   const [feedbackTitle, setFeedbackTitle] = useState('');
@@ -269,7 +269,7 @@ export const SettingsModal: React.FC = () => {
       ...(!isMobile ? [{ id: 'shortcuts', label: '快捷键设置', icon: Keyboard }] : []),
       { id: 'ai', label: 'AI 模型与 API', icon: CloverAIIcon },
       { id: 'achievements', label: '成就与典藏', icon: Trophy },
-      { id: 'data', label: '数据与系统', icon: Database },
+      { id: 'data', label: '数据与更新', icon: Database },
       { id: 'feedback', label: '反馈与支持', icon: MessageSquareHeart },
       { id: 'about', label: '关于随记', icon: Info },
     ] as const
@@ -342,6 +342,11 @@ export const SettingsModal: React.FC = () => {
                   >
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
+                    {item.id === 'data' && updateBadgeVisible && (
+                      <span className="ml-auto inline-flex items-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">
+                        NEW
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -373,7 +378,12 @@ export const SettingsModal: React.FC = () => {
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
-                      {item.label}
+                      <span>{item.label}</span>
+                      {item.id === 'data' && updateBadgeVisible && (
+                        <span className="ml-auto inline-flex items-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">
+                          NEW
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -1150,7 +1160,14 @@ export const SettingsModal: React.FC = () => {
                   <div className="flex items-center justify-between px-3.5 py-2 border-b border-slate-200/70 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] text-[11px]">
                     <span className="font-semibold text-slate-700 dark:text-slate-200">实时样式预览</span>
                     <span className="text-slate-400">
-                      {mindMapLayout === 'logic-right' ? '逻辑结构图' : mindMapLayout === 'mindmap-both' ? '双向思维导图' : '组织架构图'} · {pal.label} · 圆角 {settings.mindMapNodeRadius}px
+                      {{
+                        'logic-right': '向右逻辑图',
+                        'logic-left': '向左逻辑图',
+                        'mindmap-both': '双向思维导图',
+                        'org-down': '向下组织图',
+                        'org-up': '向上树状图',
+                        fishbone: '鱼骨因果图',
+                      }[mindMapLayout]} · {pal.label} · 圆角 {settings.mindMapNodeRadius}px
                     </span>
                   </div>
                   <div style={{ backgroundColor: pal.bg }} className="w-full h-[156px] flex items-center justify-center transition-colors duration-300">
@@ -1245,6 +1262,63 @@ export const SettingsModal: React.FC = () => {
                           ))}
                         </>
                       )}
+
+                      {mindMapLayout === 'logic-left' && (
+                        <>
+                          <path d={makeEdge(262, 74, 208, 34)} stroke={pal.branches[0]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(262, 74, 208, 74)} stroke={pal.branches[1]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(262, 74, 208, 114)} stroke={pal.branches[2]} strokeWidth="2" strokeLinecap="round" />
+                          <rect x="262" y="58" width="76" height="32" rx={rx} fill={pal.root} />
+                          <text x="300" y="78" textAnchor="middle" fill={pal.rootText} fontSize="11" fontWeight="600">核心主题</text>
+                          {[
+                            { y: 21, label: '问题定位', c: pal.branches[0] },
+                            { y: 61, label: '关键依据', c: pal.branches[1] },
+                            { y: 101, label: '行动清单', c: pal.branches[2] },
+                          ].map((n) => (
+                            <g key={n.label}>
+                              <rect x="134" y={n.y} width="74" height="26" rx={rx} fill={pal.nodeBg} stroke={n.c} strokeWidth="1.4" />
+                              <text x="171" y={n.y + 17} textAnchor="middle" fill={pal.nodeText} fontSize="10">{n.label}</text>
+                            </g>
+                          ))}
+                        </>
+                      )}
+
+                      {mindMapLayout === 'org-up' && (
+                        <>
+                          <path d={makeEdge(180, 100, 72, 56, true)} stroke={pal.branches[0]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(180, 100, 180, 56, true)} stroke={pal.branches[1]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(180, 100, 288, 56, true)} stroke={pal.branches[2]} strokeWidth="2" strokeLinecap="round" />
+                          <rect x="136" y="100" width="88" height="32" rx={rx} fill={pal.root} />
+                          <text x="180" y="120" textAnchor="middle" fill={pal.rootText} fontSize="11" fontWeight="600">核心结论</text>
+                          {[
+                            { x: 34, label: '论据一', c: pal.branches[0] },
+                            { x: 142, label: '论据二', c: pal.branches[1] },
+                            { x: 250, label: '论据三', c: pal.branches[2] },
+                          ].map((n) => (
+                            <g key={n.label}>
+                              <rect x={n.x} y="28" width="76" height="28" rx={rx} fill={pal.nodeBg} stroke={n.c} strokeWidth="1.4" />
+                              <text x={n.x + 38} y="46" textAnchor="middle" fill={pal.nodeText} fontSize="10">{n.label}</text>
+                            </g>
+                          ))}
+                        </>
+                      )}
+
+                      {mindMapLayout === 'fishbone' && (
+                        <>
+                          <line x1="98" y1="74" x2="328" y2="74" stroke={pal.root} strokeWidth="2.4" strokeLinecap="round" />
+                          <path d="M 150 74 L 180 34" stroke={pal.branches[0]} strokeWidth="2" strokeLinecap="round" />
+                          <path d="M 195 74 L 225 114" stroke={pal.branches[1]} strokeWidth="2" strokeLinecap="round" />
+                          <path d="M 255 74 L 285 34" stroke={pal.branches[2]} strokeWidth="2" strokeLinecap="round" />
+                          <rect x="20" y="58" width="78" height="32" rx={rx} fill={pal.root} />
+                          <text x="59" y="78" textAnchor="middle" fill={pal.rootText} fontSize="11" fontWeight="600">核心议题</text>
+                          <rect x="150" y="16" width="66" height="24" rx={rx} fill={pal.nodeBg} stroke={pal.branches[0]} strokeWidth="1.4" />
+                          <text x="183" y="32" textAnchor="middle" fill={pal.nodeText} fontSize="9.5">人员因素</text>
+                          <rect x="195" y="106" width="66" height="24" rx={rx} fill={pal.nodeBg} stroke={pal.branches[1]} strokeWidth="1.4" />
+                          <text x="228" y="122" textAnchor="middle" fill={pal.nodeText} fontSize="9.5">流程环节</text>
+                          <rect x="255" y="16" width="66" height="24" rx={rx} fill={pal.nodeBg} stroke={pal.branches[2]} strokeWidth="1.4" />
+                          <text x="288" y="32" textAnchor="middle" fill={pal.nodeText} fontSize="9.5">工具方法</text>
+                        </>
+                      )}
                     </svg>
                   </div>
                 </div>
@@ -1254,9 +1328,12 @@ export const SettingsModal: React.FC = () => {
                   <div className="grid grid-cols-3 gap-2">
                     {(
                       [
-                        { id: 'logic-right', label: '逻辑结构图' },
+                        { id: 'logic-right', label: '向右逻辑图' },
+                        { id: 'logic-left', label: '向左逻辑图' },
                         { id: 'mindmap-both', label: '双向思维导图' },
-                        { id: 'org-down', label: '组织架构图' },
+                        { id: 'org-down', label: '向下组织图' },
+                        { id: 'org-up', label: '向上树状图' },
+                        { id: 'fishbone', label: '鱼骨因果图' },
                       ] as { id: MindMapLayout; label: string }[]
                     ).map((l) => (
                       <button
@@ -2428,75 +2505,96 @@ export const SettingsModal: React.FC = () => {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                        <Package className="size-3.5 text-[var(--ui-accent)]" /> 软件更新
+                        <Package className="size-3.5 text-[var(--ui-accent)]" />
+                        <span>软件更新</span>
+                        {availableUpdate && (
+                          <span className="inline-flex items-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">
+                            NEW v{availableUpdate.latest}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        当前版本 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '—'} · 从 GitHub 检查最新发布
+                        当前版本 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '—'} · 自动匹配本端安装包，覆盖安装保留全部笔记记录
                       </p>
                     </div>
                     <button
                       type="button"
-                      disabled={updateState.phase === 'checking'}
-                      onClick={async () => {
-                        setUpdateState({ phase: 'checking' });
-                        try {
-                          const result = await checkForUpdate();
-                          setUpdateState({ phase: 'done', result });
-                        } catch (err) {
-                          setUpdateState({
-                            phase: 'error',
-                            message: err instanceof Error ? err.message : '检查失败',
-                          });
-                        }
-                      }}
+                      disabled={updateCheckPhase === 'checking'}
+                      onClick={() => void checkAppUpdate({ silent: false })}
                       className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--ui-accent-text)] disabled:opacity-60"
                     >
                       <Compass className="size-3.5" />
-                      {updateState.phase === 'checking' ? '检查中…' : '检查更新'}
+                      {updateCheckPhase === 'checking' ? '检查中…' : '检查更新'}
                     </button>
                   </div>
 
-                  {updateState.phase === 'done' && updateState.result.status === 'latest' && (
+                  {updateCheckPhase === 'latest' && !availableUpdate && (
                     <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                      <Check className="size-3.5" /> 已是最新版本（v{updateState.result.latest}）
+                      <Check className="size-3.5" /> 已是最新版本（v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '—'}）
                     </p>
                   )}
 
-                  {updateState.phase === 'done' && updateState.result.status === 'available' && (
-                    <div className="rounded-lg bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] p-2.5 space-y-2">
-                      <div className="text-[11px] font-semibold text-[var(--ui-accent-text)]">
-                        发现新版本 v{updateState.result.latest}（当前 v{updateState.result.current}）
+                  {availableUpdate && (
+                    <div className="rounded-lg bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-[11px] font-semibold text-[var(--ui-accent-text)]">
+                          发现新版本 v{availableUpdate.latest}（当前 v{availableUpdate.current}）
+                        </div>
+                        {updateBadgeVisible && (
+                          <button
+                            type="button"
+                            onClick={() => dismissUpdateBadge()}
+                            className="text-[10px] text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 underline underline-offset-2"
+                          >
+                            暂不提醒此版本
+                          </button>
+                        )}
                       </div>
-                      {updateState.result.notes && (
+                      {availableUpdate.notes && (
                         <div className="max-h-32 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-                          {updateState.result.notes.slice(0, 800)}
+                          {availableUpdate.notes.slice(0, 800)}
                         </div>
                       )}
-                      <div className="flex flex-wrap gap-2">
+                      <div className="rounded-lg bg-white/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-1.5 text-[10.5px] leading-relaxed text-slate-600 dark:text-slate-300">
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">覆盖升级不丢数据：</span>
+                        直接安装即可自动替换旧版本，您的全部笔记、图片、导图、画板与偏好设置都会完整保留（Windows 便携版替换主程序并保留同级 SuijiData 文件夹即可）。
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
                         <a
-                          href={updateState.result.asset?.url ?? updateState.result.pageUrl}
+                          href={availableUpdate.asset?.url ?? availableUpdate.pageUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--ui-accent)] text-white px-2.5 py-1.5 text-[11px] font-medium hover:opacity-90"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ui-accent)] text-white px-3 py-1.5 text-[11px] font-medium hover:opacity-90 shadow-xs"
                         >
                           <Download className="size-3.5" />
-                          {updateState.result.asset ? '下载本平台安装包' : '前往 Releases'}
+                          <span>
+                            {availableUpdate.asset
+                              ? `一键下载 ${availableUpdate.platformLabel}${
+                                  availableUpdate.asset.size ? `（${formatAssetSize(availableUpdate.asset.size)}）` : ''
+                                }`
+                              : '前往下载新版本'}
+                          </span>
                         </a>
                         <a
-                          href={updateState.result.pageUrl}
+                          href={availableUpdate.pageUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-800/70 px-2.5 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                         >
                           <ExternalLink className="size-3.5" /> 查看全部版本
                         </a>
                       </div>
+                      {availableUpdate.asset && (
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          已为您自动匹配：{availableUpdate.asset.name}
+                        </div>
+                      )}
                     </div>
                   )}
 
-                  {updateState.phase === 'error' && (
+                  {updateCheckPhase === 'error' && updateCheckError && (
                     <p className="text-[11px] text-rose-600 dark:text-rose-400">
-                      检查失败：{updateState.message}（可稍后重试，或直接访问 GitHub Releases）
+                      检查失败：{updateCheckError}（可稍后重试，或直接访问 GitHub Releases）
                     </p>
                   )}
                 </div>

@@ -22,6 +22,12 @@ import {
 import { tidyOutlineNodes } from '../utils/tidyOutline';
 import { applyUiThemePalette } from '../utils/colors';
 import { PROVIDER_TEMPLATES } from '../utils/aiClient';
+import {
+  checkForUpdate,
+  getDismissedUpdateVersion,
+  setDismissedUpdateVersion,
+  type UpdateCheckResult,
+} from '../utils/updater';
 import { ACHIEVEMENTS } from '../data/achievements';
 import {
   createInitialWorkspace,
@@ -199,6 +205,10 @@ interface WorkspaceState extends WorkspaceData {
   shareDocId: string | null;
   settingsOpen: boolean;
   aboutOpen: boolean;
+  availableUpdate: Extract<UpdateCheckResult, { status: 'available' }> | null;
+  updateCheckPhase: 'idle' | 'checking' | 'latest' | 'available' | 'error';
+  updateCheckError: string | null;
+  updateBadgeVisible: boolean;
   easterEggOpen: boolean;
   easterEggCount: number;
   unlockedAchievements: Record<string, number>;
@@ -237,6 +247,8 @@ interface WorkspaceState extends WorkspaceData {
   setShareDocId: (id: string | null) => void;
   setSettingsOpen: (open: boolean) => void;
   setAboutOpen: (open: boolean) => void;
+  checkAppUpdate: (opts?: { silent?: boolean }) => Promise<UpdateCheckResult | null>;
+  dismissUpdateBadge: () => void;
   triggerEasterEgg: () => void;
   closeEasterEgg: () => void;
   unlockAchievement: (id: string) => boolean;
@@ -530,6 +542,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     shareDocId: null,
     settingsOpen: false,
     aboutOpen: false,
+    availableUpdate: null,
+    updateCheckPhase: 'idle',
+    updateCheckError: null,
+    updateBadgeVisible: false,
     easterEggOpen: false,
     easterEggCount: (() => {
       try {
@@ -930,6 +946,46 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     setAboutOpen: (aboutOpen) => {
       if (aboutOpen) get().unlockAchievement('ach_about_jiuyue');
       set({ aboutOpen });
+    },
+    checkAppUpdate: async (opts) => {
+      const silent = Boolean(opts?.silent);
+      if (!silent) {
+        set({ updateCheckPhase: 'checking', updateCheckError: null });
+      }
+      try {
+        const result = await checkForUpdate();
+        if (result.status === 'available') {
+          const dismissed = getDismissedUpdateVersion();
+          const showBadge = !silent || dismissed !== result.latest;
+          set({
+            availableUpdate: result,
+            updateCheckPhase: 'available',
+            updateCheckError: null,
+            updateBadgeVisible: showBadge,
+          });
+        } else {
+          set({
+            availableUpdate: null,
+            updateCheckPhase: 'latest',
+            updateCheckError: null,
+            updateBadgeVisible: false,
+          });
+        }
+        return result;
+      } catch (err) {
+        if (!silent) {
+          set({
+            updateCheckPhase: 'error',
+            updateCheckError: err instanceof Error ? err.message : '检查失败',
+          });
+        }
+        return null;
+      }
+    },
+    dismissUpdateBadge: () => {
+      const latest = get().availableUpdate?.latest;
+      if (latest) setDismissedUpdateVersion(latest);
+      set({ updateBadgeVisible: false });
     },
     triggerEasterEgg: () => {
       const next = get().easterEggCount + 1;

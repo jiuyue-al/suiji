@@ -108,6 +108,7 @@ const EditableSideTree: React.FC<EditableTreeProps> = ({
                 value={stripHtml(n.content)}
                 onChange={(e) => onUpdateNode(n.id, { content: e.target.value })}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     onAddSibling(n.id);

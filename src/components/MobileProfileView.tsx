@@ -85,6 +85,8 @@ export const MobileProfileView: React.FC = () => {
     updateViewMemory,
     setSidebarFilter,
     setSettingsOpen,
+    updateBadgeVisible,
+    availableUpdate,
     openCdPlayer,
     selectDocument,
     createDocument,
@@ -650,10 +652,16 @@ export const MobileProfileView: React.FC = () => {
           >
             <span className="flex items-center gap-3">
               <HardDrive className="size-[18px] text-slate-500 dark:text-slate-400" />
-              <span className="font-medium">本地数据与备份导出</span>
+              <span className="font-medium">本地数据、备份与软件更新</span>
             </span>
             <span className="flex items-center gap-1.5 text-xs text-slate-400">
-              <span>纯本地存储</span>
+              {updateBadgeVisible && availableUpdate ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                  NEW v{availableUpdate.latest}
+                </span>
+              ) : (
+                <span>纯本地存储</span>
+              )}
               <ChevronRight className="size-4" />
             </span>
           </button>

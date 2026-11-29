@@ -194,7 +194,13 @@ export interface ViewMemory {
 
 export type ViewMode = 'outline' | 'mindmap' | 'split' | 'whiteboard';
 export type MainView = 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile';
-export type MindMapLayout = 'logic-right' | 'mindmap-both' | 'org-down';
+export type MindMapLayout =
+  | 'logic-right'
+  | 'logic-left'
+  | 'mindmap-both'
+  | 'org-down'
+  | 'org-up'
+  | 'fishbone';
 export type MindMapTheme = 'ocean' | 'slate' | 'morandi' | 'emerald' | 'amber' | 'lavender' | 'rose' | 'oat';
 export type MindMapEdgeStyle = 'curve' | 'polyline' | 'straight';
 

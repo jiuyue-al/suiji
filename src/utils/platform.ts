@@ -14,9 +14,17 @@ export function isMacDesktop(): boolean {
   return isElectronEnv() && /Mac/i.test(navigator.platform || navigator.userAgent);
 }
 
+export function isIPadOS(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /iPad/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
 export function isTouchMobileDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
-  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || isIPadOS();
 }
 
 export type DeviceMode = 'mobile' | 'tablet' | 'desktop';
@@ -24,7 +32,7 @@ export type DeviceMode = 'mobile' | 'tablet' | 'desktop';
 /**
  * Reactive 3-tier device layout hook:
  * - mobile: < 768px (phones)
- * - tablet: 768px..1179px OR touch tablets (iPad / Android Pad)
+ * - tablet: 768px..1179px OR touch tablets (iPad / iPadOS Safari / Android Pad)
  * - desktop: >= 1180px non-touch
  */
 export function useDeviceMode(): DeviceMode {
@@ -35,8 +43,10 @@ export function useDeviceMode(): DeviceMode {
     const w = window.innerWidth;
     if (w < 768) return 'mobile';
     const coarse =
-      typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-    if (w < 1180 || (coarse && w < 1400)) return 'tablet';
+      typeof window.matchMedia === 'function' &&
+      (window.matchMedia('(pointer: coarse)').matches ||
+        window.matchMedia('(any-pointer: coarse)').matches);
+    if (w < 1180 || ((coarse || isIPadOS()) && w <= 1440)) return 'tablet';
     return 'desktop';
   };
 

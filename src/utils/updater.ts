@@ -5,6 +5,26 @@
 
 export const UPDATE_REPO = 'jiuyue-al/suiji';
 
+const DISMISSED_UPDATE_KEY = 'suiji_dismissed_update_v1';
+
+export function getDismissedUpdateVersion(): string {
+  try {
+    return normalizeVersion(window.localStorage.getItem(DISMISSED_UPDATE_KEY) || '');
+  } catch {
+    return '';
+  }
+}
+
+export function setDismissedUpdateVersion(version: string): void {
+  try {
+    const clean = normalizeVersion(version);
+    if (clean) window.localStorage.setItem(DISMISSED_UPDATE_KEY, clean);
+    else window.localStorage.removeItem(DISMISSED_UPDATE_KEY);
+  } catch {
+    // ignore storage quota / private mode
+  }
+}
+
 export type ReleaseAsset = { name: string; size: number; url: string };
 
 export type ReleaseInfo = {
@@ -18,7 +38,17 @@ export type ReleaseInfo = {
 
 export type UpdateCheckResult =
   | { status: 'latest'; current: string; latest: string; pageUrl: string }
-  | { status: 'available'; current: string; latest: string; pageUrl: string; notes: string; asset: ReleaseAsset | null; publishedAt: string };
+  | {
+      status: 'available';
+      current: string;
+      latest: string;
+      pageUrl: string;
+      notes: string;
+      asset: ReleaseAsset | null;
+      platform: PlatformKind;
+      platformLabel: string;
+      publishedAt: string;
+    };
 
 /** 去掉前缀 v，便于比较 */
 export function normalizeVersion(v: string): string {
@@ -44,14 +74,39 @@ export function detectPlatform(): PlatformKind {
   if (typeof navigator === 'undefined') return 'web';
   const ua = navigator.userAgent || '';
   if (/Android/i.test(ua)) return 'android';
-  if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+  if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    return 'ios';
+  }
   if (/Macintosh|Mac OS X/i.test(ua)) return 'macos';
   if (/Windows/i.test(ua)) return 'windows';
   if (/Linux/i.test(ua)) return 'linux';
   return 'web';
 }
 
-/** 从 release 资产里挑最合适当前平台的安装包 */
+export function getPlatformLabel(platform: PlatformKind): string {
+  switch (platform) {
+    case 'windows':
+      return 'Windows 安装版';
+    case 'macos':
+      return 'macOS 安装包';
+    case 'linux':
+      return 'Linux 安装包';
+    case 'android':
+      return 'Android APK';
+    case 'ios':
+      return 'iOS / iPadOS 安装包';
+    default:
+      return '本平台安装包';
+  }
+}
+
+export function formatAssetSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return '';
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** 从 release 资产里挑最合适当前平台的安装包（所有端均优先匹配支持覆盖升级的安装包） */
 export function pickAssetForPlatform(assets: ReleaseAsset[], platform = detectPlatform()): ReleaseAsset | null {
   if (!assets?.length) return null;
   const find = (re: RegExp) => assets.find((a) => re.test(a.name)) ?? null;
@@ -59,13 +114,16 @@ export function pickAssetForPlatform(assets: ReleaseAsset[], platform = detectPl
     case 'windows':
       return find(/windows-setup\.exe$/i) ?? find(/windows.*\.exe$/i) ?? find(/\.exe$/i);
     case 'macos': {
-      const arm = /arm64|aarch64/i.test(navigator.userAgent) || true; // 浏览器无法可靠区分，优先 Apple 芯片包
-      return arm ? find(/macos-arm64\.dmg$/i) ?? find(/macos-x64\.dmg$/i) ?? find(/\.dmg$/i) : find(/\.dmg$/i);
+      const isIntel = typeof navigator !== 'undefined' && /Intel/i.test(navigator.userAgent) && !/arm64|aarch64/i.test(navigator.userAgent);
+      // 现代 Apple Silicon Safari 也上报 Intel Mac，默认仍优先 arm64，仅在明确缺失 arm64 时回退 x64
+      return !isIntel
+        ? find(/macos-arm64\.dmg$/i) ?? find(/macos-x64\.dmg$/i) ?? find(/\.dmg$/i)
+        : find(/macos-arm64\.dmg$/i) ?? find(/macos-x64\.dmg$/i) ?? find(/\.dmg$/i);
     }
     case 'linux':
-      return find(/\.AppImage$/i) ?? find(/\.deb$/i);
+      return find(/\.deb$/i) ?? find(/\.AppImage$/i);
     case 'android':
-      return find(/\.apk$/i);
+      return find(/release.*\.apk$/i) ?? find(/\.apk$/i);
     case 'ios':
       return find(/\.ipa$/i);
     default:
@@ -125,6 +183,7 @@ export async function fetchLatestRelease(): Promise<ReleaseInfo> {
   const m = (await fallback.json()) as {
     version?: string;
     tag?: string;
+    notes?: string;
     pageUrl?: string;
     releasesUrl?: string;
     publishedAt?: string;
@@ -135,7 +194,7 @@ export async function fetchLatestRelease(): Promise<ReleaseInfo> {
   return {
     tag: m.tag || `v${version}`,
     version,
-    notes: '',
+    notes: (m.notes || '').trim(),
     pageUrl: m.pageUrl || `https://github.com/${UPDATE_REPO}/releases`,
     publishedAt: m.publishedAt || '',
     assets: (m.assets || []).map((a) => ({ name: a.name, size: 0, url: a.url })),
@@ -149,6 +208,7 @@ export async function checkForUpdate(currentVersion?: string): Promise<UpdateChe
   );
   const latest = await fetchLatestRelease();
   if (compareVersions(latest.version, current) > 0) {
+    const platform = detectPlatform();
     return {
       status: 'available',
       current,
@@ -156,7 +216,9 @@ export async function checkForUpdate(currentVersion?: string): Promise<UpdateChe
       pageUrl: latest.pageUrl,
       notes: latest.notes,
       publishedAt: latest.publishedAt,
-      asset: pickAssetForPlatform(latest.assets),
+      platform,
+      platformLabel: getPlatformLabel(platform),
+      asset: pickAssetForPlatform(latest.assets, platform),
     };
   }
   return { status: 'latest', current, latest: latest.version, pageUrl: latest.pageUrl };

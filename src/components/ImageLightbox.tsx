@@ -26,7 +26,12 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, onReplace, on
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [cropOpen, setCropOpen] = useState(false);
 
+  const backdropRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const scaleRef = useRef(scale);
+  const offsetRef = useRef(offset);
+  scaleRef.current = scale;
+  offsetRef.current = offset;
   const panStartRef = useRef<{ x: number; y: number; origX: number; origY: number } | null>(null);
   const didPanRef = useRef(false);
 
@@ -111,6 +116,133 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, onReplace, on
     };
   }, [isPanning]);
 
+  // Native non-passive pinch-zoom & single-finger pan for mobile lightbox
+  useEffect(() => {
+    const el = backdropRef.current;
+    if (!el || !currentSrc || cropOpen) return;
+    let gesture:
+      | { mode: 'pan'; startX: number; startY: number; origX: number; origY: number; moved: boolean }
+      | { mode: 'pinch'; startDist: number; startScale: number; startMidX: number; startMidY: number; origX: number; origY: number }
+      | null = null;
+
+    const beginPinch = (t1: Touch, t2: Touch) => {
+      gesture = {
+        mode: 'pinch',
+        startDist: Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY)),
+        startScale: scaleRef.current,
+        startMidX: (t1.clientX + t2.clientX) / 2,
+        startMidY: (t1.clientY + t2.clientY) / 2,
+        origX: offsetRef.current.x,
+        origY: offsetRef.current.y,
+      };
+      setIsPanning(true);
+      didPanRef.current = true;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, [data-lightbox-control="true"]')) return;
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        beginPinch(e.touches[0], e.touches[1]);
+        return;
+      }
+      if (e.touches.length === 1 && scaleRef.current > 1.02) {
+        const t = e.touches[0];
+        gesture = {
+          mode: 'pan',
+          startX: t.clientX,
+          startY: t.clientY,
+          origX: offsetRef.current.x,
+          origY: offsetRef.current.y,
+          moved: false,
+        };
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!gesture) return;
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        if (gesture.mode !== 'pinch') {
+          beginPinch(e.touches[0], e.touches[1]);
+          return;
+        }
+        const t1 = e.touches[0];
+        const t2 = e.touches[1];
+        const dist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+        const curMidX = (t1.clientX + t2.clientX) / 2;
+        const curMidY = (t1.clientY + t2.clientY) / 2;
+        const nextScale = Math.min(5, Math.max(0.2, Number((gesture.startScale * (dist / gesture.startDist)).toFixed(3))));
+        scaleRef.current = nextScale;
+        const nextOffset = {
+          x: gesture.origX + (curMidX - gesture.startMidX),
+          y: gesture.origY + (curMidY - gesture.startMidY),
+        };
+        offsetRef.current = nextOffset;
+        setScale(nextScale);
+        setOffset(nextOffset);
+        return;
+      }
+      if (e.touches.length === 1 && gesture.mode === 'pan') {
+        const t = e.touches[0];
+        const dx = t.clientX - gesture.startX;
+        const dy = t.clientY - gesture.startY;
+        if (!gesture.moved && Math.hypot(dx, dy) < 4) return;
+        gesture.moved = true;
+        didPanRef.current = true;
+        setIsPanning(true);
+        if (e.cancelable) e.preventDefault();
+        const nextOffset = { x: gesture.origX + dx, y: gesture.origY + dy };
+        offsetRef.current = nextOffset;
+        setOffset(nextOffset);
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        beginPinch(e.touches[0], e.touches[1]);
+        return;
+      }
+      if (e.touches.length === 1 && scaleRef.current > 1.02) {
+        const t = e.touches[0];
+        gesture = {
+          mode: 'pan',
+          startX: t.clientX,
+          startY: t.clientY,
+          origX: offsetRef.current.x,
+          origY: offsetRef.current.y,
+          moved: true,
+        };
+        return;
+      }
+      gesture = null;
+      setIsPanning(false);
+      setTimeout(() => {
+        didPanRef.current = false;
+      }, 80);
+    };
+
+    const onGesture = (e: Event) => {
+      if (e.cancelable) e.preventDefault();
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: false });
+    el.addEventListener('gesturestart', onGesture, { passive: false });
+    el.addEventListener('gesturechange', onGesture, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+      el.removeEventListener('gesturestart', onGesture);
+      el.removeEventListener('gesturechange', onGesture);
+    };
+  }, [currentSrc, cropOpen]);
+
   if (!currentSrc) return null;
 
   const handleResetView = () => {
@@ -184,6 +316,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, onReplace, on
   return createPortal(
     <>
       <div
+        ref={backdropRef}
         onMouseDown={handleBackdropMouseDown}
         onAuxClick={(e) => {
           if (e.button === 1) e.preventDefault();
@@ -197,12 +330,14 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, onReplace, on
           e.preventDefault();
           setScale((s) => Math.min(5, Math.max(0.2, Number((s * (e.deltaY < 0 ? 1.12 : 0.9)).toFixed(2)))));
         }}
-        className={`fixed inset-0 z-[9990] flex flex-col items-center justify-center bg-slate-950/80 p-6 select-none animate-pop ${
+        style={{ touchAction: 'none' }}
+        className={`fixed inset-0 z-[9990] flex flex-col items-center justify-center bg-slate-950/80 p-6 select-none touch-none animate-pop ${
           isPanning ? 'cursor-grabbing' : spacePressed ? 'cursor-grab' : ''
         }`}
       >
         {/* Top Floating Controls */}
         <div
+          data-lightbox-control="true"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
           className="fixed top-5 left-1/2 -translate-x-1/2 z-[9995] flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900/95 px-2.5 py-1.5 text-xs text-slate-200 shadow-xl"

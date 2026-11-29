@@ -63,6 +63,8 @@ export const Sidebar: React.FC = () => {
     setMainView,
     setCommandPaletteOpen,
     setSettingsOpen,
+    updateBadgeVisible,
+    availableUpdate,
     setAiModalOpen,
     setAiAssistantOpen,
     setSidePreviewDocId,
@@ -922,12 +924,28 @@ export const Sidebar: React.FC = () => {
       >
         <button
           type="button"
-          onClick={() => setSettingsOpen(true)}
-          className={`flex-1 flex items-center justify-center gap-2 rounded-xl ${
+          onClick={() => {
+            setSettingsOpen(true);
+            if (updateBadgeVisible) {
+              setTimeout(() => window.dispatchEvent(new CustomEvent('suiji:open-data-tab')), 0);
+            }
+          }}
+          title={
+            updateBadgeVisible && availableUpdate
+              ? `发现新版本 v${availableUpdate.latest}，点击查看更新`
+              : '偏好设置'
+          }
+          className={`relative flex-1 flex items-center justify-center gap-1.5 rounded-xl ${
             isMobile ? 'py-2.5' : 'py-1.5'
           } text-slate-600 dark:text-slate-300 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 font-medium`}
         >
-          <Settings className={isMobile ? 'w-[17px] h-[17px]' : 'w-3.5 h-3.5'} /> 设置
+          <Settings className={isMobile ? 'w-[17px] h-[17px]' : 'w-3.5 h-3.5'} />
+          <span>设置</span>
+          {updateBadgeVisible && (
+            <span className="inline-flex items-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white tracking-wide shadow-xs animate-pulse">
+              NEW
+            </span>
+          )}
         </button>
         <div className={`w-px ${isMobile ? 'h-5' : 'h-4'} bg-slate-200 dark:bg-slate-800`} />
         <button

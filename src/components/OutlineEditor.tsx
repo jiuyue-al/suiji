@@ -2424,7 +2424,15 @@ export const OutlineEditor: React.FC = () => {
         className={`fixed z-30 ${isTablet ? 'size-11' : 'size-[34px]'} select-none ${
           voicePixelPos
             ? ''
-            : `${useWorkspaceStore.getState().viewMode === 'split' ? 'bottom-16' : isTablet ? 'bottom-4' : 'bottom-5'} transition-all ${
+            : `${
+                useWorkspaceStore.getState().viewMode === 'split'
+                  ? isTablet
+                    ? 'bottom-32'
+                    : 'bottom-16'
+                  : isTablet
+                  ? 'bottom-20'
+                  : 'bottom-5'
+              } transition-all ${
                 aiAssistantOpen ? 'right-[400px]' : isTablet ? 'right-4' : 'right-[132px]'
               }`
         }`}

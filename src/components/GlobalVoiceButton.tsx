@@ -6,6 +6,7 @@ import {
   useSharedVoiceInput,
 } from '../utils/useVoiceInput';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
+import { useIsTablet } from '../utils/platform';
 
 export const VOICE_POS_KEY = 'suiji-voice-pos-v3';
 
@@ -90,6 +91,7 @@ export const GlobalVoiceButton: React.FC<{
   elevatedBottom?: boolean;
 }> = ({ elevatedBottom = false }) => {
   const { aiAssistantOpen, addStickyNote } = useWorkspaceStore();
+  const isTablet = useIsTablet();
   const [pos, setPos] = useState<VoiceSavedPos | null>(readSavedVoicePos);
   const [, setViewportTick] = useState(0);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -257,11 +259,19 @@ export const GlobalVoiceButton: React.FC<{
           };
         }}
         onDoubleClick={resetToDefault}
-        className={`fixed z-30 size-[34px] select-none ${
+        className={`fixed z-30 ${isTablet ? 'size-11' : 'size-[34px]'} select-none ${
           pixelPos
             ? ''
-            : `${elevatedBottom ? 'bottom-16' : 'bottom-5'} transition-all ${
-                aiAssistantOpen ? 'right-[400px]' : 'right-[132px]'
+            : `${
+                elevatedBottom
+                  ? isTablet
+                    ? 'bottom-32'
+                    : 'bottom-16'
+                  : isTablet
+                  ? 'bottom-20'
+                  : 'bottom-5'
+              } transition-all ${
+                aiAssistantOpen ? 'right-[400px]' : isTablet ? 'right-4' : 'right-[132px]'
               }`
         }`}
       >

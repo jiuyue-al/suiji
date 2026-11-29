@@ -134,6 +134,7 @@ const MainApp: React.FC = () => {
     setAiAssistantOpen,
     undo,
     redo,
+    checkAppUpdate,
   } = useWorkspaceStore();
 
   const [lightboxState, setLightboxState] = useState<{
@@ -153,6 +154,20 @@ const MainApp: React.FC = () => {
     window.addEventListener('suiji:open-mobile-create', onOpenCreate);
     return () => window.removeEventListener('suiji:open-mobile-create', onOpenCreate);
   }, []);
+
+  // Silent background update check on startup (+ every 6 hours) so NEW/red-dot badges guide users seamlessly
+  useEffect(() => {
+    const initialTimer = window.setTimeout(() => {
+      void checkAppUpdate({ silent: true });
+    }, 2500);
+    const intervalId = window.setInterval(() => {
+      void checkAppUpdate({ silent: true });
+    }, 6 * 60 * 60 * 1000);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+    };
+  }, [checkAppUpdate]);
 
   // Auto-collapse sidebar on mobile screens & after switching views/docs or opening modals on mobile
   const activeDocIdForMobile = useWorkspaceStore((s) => s.activeDocumentId);
@@ -186,7 +201,7 @@ const MainApp: React.FC = () => {
   useEffect(() => {
     if (!draggingSplit) return;
     let latestRatio = splitRatio;
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       const box = splitContainerRef.current;
       if (!box) return;
       const rect = box.getBoundingClientRect();
@@ -199,11 +214,13 @@ const MainApp: React.FC = () => {
       setDraggingSplit(false);
       updateSettings({ splitRatio: latestRatio });
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
   }, [draggingSplit, splitRatio, updateSettings]);
 
@@ -703,7 +720,7 @@ const MainApp: React.FC = () => {
                       role="separator"
                       aria-orientation="vertical"
                       title="拖动调整左右分屏宽度 · 双击恢复 1:1"
-                      onMouseDown={(e) => {
+                      onPointerDown={(e) => {
                         e.preventDefault();
                         setDraggingSplit(true);
                       }}
@@ -711,7 +728,8 @@ const MainApp: React.FC = () => {
                         setSplitRatio(50);
                         updateSettings({ splitRatio: 50 });
                       }}
-                      className={`group/split relative w-2 -mx-[3px] z-20 shrink-0 cursor-col-resize flex items-center justify-center transition-colors ${
+                      style={{ touchAction: 'none' }}
+                      className={`group/split relative w-3 -mx-[5px] z-20 shrink-0 cursor-col-resize touch-none flex items-center justify-center transition-colors ${
                         draggingSplit ? 'bg-slate-300/60 dark:bg-slate-600/60' : 'hover:bg-slate-200/60 dark:hover:bg-slate-700/50'
                       }`}
                     >

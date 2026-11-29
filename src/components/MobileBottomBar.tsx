@@ -54,6 +54,8 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
     setZoomNodeId,
     settings,
     setSettingsOpen,
+    updateBadgeVisible,
+    availableUpdate,
     aiAssistantOpen,
     setAiAssistantOpen,
     createDocument,
@@ -236,10 +238,23 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
           <button
             type="button"
             aria-label="偏好设置"
-            onClick={() => setSettingsOpen(true)}
-            className="mobile-spring-btn size-9 rounded-full inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+            title={
+              updateBadgeVisible && availableUpdate
+                ? `发现新版本 v${availableUpdate.latest}，点击查看更新`
+                : '偏好设置'
+            }
+            onClick={() => {
+              setSettingsOpen(true);
+              if (updateBadgeVisible) {
+                setTimeout(() => window.dispatchEvent(new CustomEvent('suiji:open-data-tab')), 0);
+              }
+            }}
+            className="relative mobile-spring-btn size-9 rounded-full inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
           >
             <SlidersHorizontal className="size-4" />
+            {updateBadgeVisible && (
+              <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-rose-500 ring-2 ring-[var(--app-bg)] dark:ring-slate-900" />
+            )}
           </button>
         </nav>
       </div>
@@ -316,13 +331,18 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
             setAiAssistantOpen(false);
             setMainView('profile');
           }}
-          className={`mobile-spring-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium ${
+          className={`relative mobile-spring-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium ${
             !aiAssistantOpen && mainView === 'profile'
               ? 'text-[var(--ui-accent-text)]'
               : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <CrossStarIcon className="size-[18px]" active={!aiAssistantOpen && mainView === 'profile'} />
+          <span className="relative">
+            <CrossStarIcon className="size-[18px]" active={!aiAssistantOpen && mainView === 'profile'} />
+            {updateBadgeVisible && (
+              <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-rose-500 ring-2 ring-[var(--ui-chrome-bg)] dark:ring-slate-900" />
+            )}
+          </span>
           <span>空间</span>
         </button>
       </nav>
@@ -381,7 +401,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
             setAiAssistantOpen(false);
             setMainView('profile');
           }}
-          className={`mobile-spring-btn size-11 rounded-full flex items-center justify-center ${
+          className={`relative mobile-spring-btn size-11 rounded-full flex items-center justify-center ${
             isProfileActive
               ? 'text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)] shadow-xs'
               : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -391,6 +411,9 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
             className={`size-[26px] ${tapPulse === 'star' ? 'animate-star-pop' : ''}`}
             active={isProfileActive}
           />
+          {updateBadgeVisible && (
+            <span className="absolute top-2 right-2 size-2 rounded-full bg-rose-500 ring-2 ring-[var(--app-bg)] dark:ring-slate-900" />
+          )}
         </button>
       </nav>
     </div>
