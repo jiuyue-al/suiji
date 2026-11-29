@@ -6,10 +6,12 @@
 
 export const FEEDBACK_REPO = 'jiuyue-al/suiji';
 
+export const DEFAULT_FEEDBACK_ENDPOINT = 'https://suiji-feedback.suiji-app.workers.dev';
+
 export const FEEDBACK_ENDPOINT: string =
   (typeof import.meta !== 'undefined' &&
     (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_FEEDBACK_ENDPOINT) ||
-  '';
+  DEFAULT_FEEDBACK_ENDPOINT;
 
 const REMOTE_CONFIG_URL = `https://raw.githubusercontent.com/${FEEDBACK_REPO}/main/latest.json`;
 const REMOTE_ENDPOINT_CACHE_KEY = 'suiji_feedback_endpoint_cache_v1';
@@ -21,8 +23,9 @@ async function resolveFeedbackEndpoint(): Promise<string> {
     const raw = localStorage.getItem(REMOTE_ENDPOINT_CACHE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as { url?: string; ts?: number };
-      if (parsed.ts && Date.now() - parsed.ts < 6 * 3600 * 1000) {
-        return typeof parsed.url === 'string' ? parsed.url.trim() : '';
+      const cachedUrl = typeof parsed.url === 'string' ? parsed.url.trim() : '';
+      if (cachedUrl && parsed.ts && Date.now() - parsed.ts < 6 * 3600 * 1000) {
+        return cachedUrl;
       }
     }
   } catch {
@@ -36,10 +39,12 @@ async function resolveFeedbackEndpoint(): Promise<string> {
     if (res.ok) {
       const json = (await res.json()) as { feedbackEndpoint?: string };
       const url = typeof json?.feedbackEndpoint === 'string' ? json.feedbackEndpoint.trim() : '';
-      try {
-        localStorage.setItem(REMOTE_ENDPOINT_CACHE_KEY, JSON.stringify({ url, ts: Date.now() }));
-      } catch {
-        // ignore
+      if (url) {
+        try {
+          localStorage.setItem(REMOTE_ENDPOINT_CACHE_KEY, JSON.stringify({ url, ts: Date.now() }));
+        } catch {
+          // ignore
+        }
       }
       return url;
     }

@@ -2256,18 +2256,18 @@ export const SettingsModal: React.FC = () => {
                             contact: feedbackContact,
                           };
                           setFeedbackSentInfo(null);
-                          if (FEEDBACK_ENDPOINT) {
-                            setFeedbackSending(true);
-                            const res = await submitFeedbackDirect(payload);
-                            setFeedbackSending(false);
-                            if (res.ok) {
-                              setFeedbackSentInfo({ issueNumber: res.issueNumber, issueUrl: res.issueUrl });
-                              setFeedbackTitle('');
-                              setFeedbackDetail('');
-                              setFeedbackSteps('');
-                              flash('反馈已直接发送，无需跳转！');
-                              return;
-                            }
+                          setFeedbackSending(true);
+                          const res = await submitFeedbackDirect(payload);
+                          setFeedbackSending(false);
+                          if (res.ok) {
+                            setFeedbackSentInfo({ issueNumber: res.issueNumber, issueUrl: res.issueUrl });
+                            setFeedbackTitle('');
+                            setFeedbackDetail('');
+                            setFeedbackSteps('');
+                            flash('反馈已直接发送，无需跳转！');
+                            return;
+                          }
+                          if (res.mode === 'direct') {
                             flash(`直连发送失败（${res.error || '网络异常'}），已为你打开 GitHub 兜底`);
                           }
                           const url = buildIssueUrl(payload);
