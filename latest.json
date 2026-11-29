@@ -3,7 +3,7 @@
   "tag": "v1.5.9",
   "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.5.9",
   "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
-  "feedbackEndpoint": "",
+  "feedbackEndpoint": "https://suiji-feedback.suiji-app.workers.dev",
   "publishedAt": "2026-11-29T14:52:08.721Z",
   "assets": [
     {
