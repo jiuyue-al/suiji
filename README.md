@@ -130,12 +130,17 @@ npm run pack:mac:arm64   # 仅 Apple 芯片
 npm run pack:mac:x64     # 仅 Intel
 ```
 
-### 四端云端打包（不需要 Xcode / Android Studio）
+### 五端云端打包（不需要 Xcode / Android Studio）
 
 推送到 GitHub → **Actions** → **Build All Platforms** → **Run workflow**，
-约 5–8 分钟产出 Windows / macOS(双架构) / Android / iOS 四端安装包（Artifacts 可下载）。
+约 8–10 分钟产出 Windows / macOS(双架构) / Linux(AppImage+deb) / Android / iOS 五端安装包（Artifacts 可下载，也可自动发 Release）。
 
 细节与签名配置见 **[docs/CLOUD_BUILD.md](docs/CLOUD_BUILD.md)**。
+
+### App 内一键反馈（可选增强）
+
+想启用「点一下就提交到 GitHub Issues」的静默反馈通道（Cloudflare Worker 中转，全程免费），
+按 **[docs/FEEDBACK_SETUP.md](docs/FEEDBACK_SETUP.md)** 配置即可；不配置也能用预填页 / 复制兜底。
 
 ---
 
