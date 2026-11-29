@@ -66,14 +66,14 @@
 
 ## 📦 下载
 
-**当前版本 v1.5.3** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/-/releases)**
+**当前版本 v1.5.4** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/suiji/releases)**
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10/11 x64 | `suiji-1.5.3-windows-setup.exe` | NSIS 安装版 |
-| Windows 10/11 x64 | `suiji-1.5.3-windows-portable.exe` | 便携版，双击即用 |
-| macOS（Apple 芯片 M1–M4） | `suiji-1.5.3-macos-arm64.dmg` | 未签名，见下方提示 |
-| macOS（Intel） | `suiji-1.5.3-macos-x64.dmg` | 未签名，见下方提示 |
+| Windows 10/11 x64 | `suiji-1.5.4-windows-setup.exe` | NSIS 安装版 |
+| Windows 10/11 x64 | `suiji-1.5.4-windows-portable.exe` | 便携版，双击即用 |
+| macOS（Apple 芯片 M1–M4） | `suiji-1.5.4-macos-arm64.dmg` | 未签名，见下方提示 |
+| macOS（Intel） | `suiji-1.5.4-macos-x64.dmg` | 未签名，见下方提示 |
 | Android 8.0+ | `app-debug.apk` | debug 签名，可直装，不可上架 |
 | iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
 
@@ -81,7 +81,8 @@
 
 | 版本 | 发布 | 主要内容 |
 |---|---|---|
-| **v1.5.3** | 2026-11-29 | 成就系统（37 枚）、黑胶唱片机、便利贴无限画布、全局字体、多色高亮 |
+| **v1.5.4** | 2026-11-29 | 移动端顶部栏自适应、底部 Tab 选中态统一 + 点击动效 |
+| v1.5.3 | 2026-11-29 | 成就系统（37 枚）、黑胶唱片机、便利贴无限画布、全局字体、多色高亮 |
 | v1.3.0 | 2026-11-28 | 首个四端打包版本（语音转写三引擎 / 多 API 渠道 / 五视图） |
 
 > 每个版本都是**独立 tag + 独立 Release**，旧版本的安装包不会被覆盖或删除。
@@ -165,4 +166,8 @@ capacitor.config.ts  移动端壳配置
 
 ## 许可
 
-本仓库为私人项目（Private）。如需授权，请联系作者。
+- **代码**：[MIT](LICENSE) —— 可自由使用、修改、分发、商用，保留版权声明即可。
+- **品牌与素材**（「随记」名称、图标、界面截图、宣传片与片中的音乐）：版权归作者所有，未经许可请勿用于商业宣传或二次发行。
+- 第三方依赖遵循各自许可证（Remotion、Excalidraw、faster-whisper 等）。
+
+> 如果这个项目对你有帮助，欢迎 Star ⭐ 或提 Issue 反馈问题。
