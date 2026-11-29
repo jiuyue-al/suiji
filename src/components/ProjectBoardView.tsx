@@ -577,7 +577,7 @@ export const ProjectBoardView: React.FC = () => {
       className="flex-1 h-full flex flex-col bg-white dark:bg-slate-900 overflow-hidden animate-fade-slide"
     >
       {/* Header */}
-      <div className="px-8 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4 shrink-0">
+      <div className="px-4 sm:px-8 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">内容项目看板与排期</h1>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -585,12 +585,12 @@ export const ProjectBoardView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-medium">
+        <div className="w-full sm:w-auto flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-medium shrink-0">
             <button
               type="button"
               onClick={() => setSubView('kanban')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
                 subView === 'kanban'
                   ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-500'
@@ -601,7 +601,7 @@ export const ProjectBoardView: React.FC = () => {
             <button
               type="button"
               onClick={() => setSubView('timeline')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
                 subView === 'timeline'
                   ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-500'
@@ -612,7 +612,7 @@ export const ProjectBoardView: React.FC = () => {
             <button
               type="button"
               onClick={() => setSubView('calendar')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
                 subView === 'calendar'
                   ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-500'
@@ -625,7 +625,7 @@ export const ProjectBoardView: React.FC = () => {
           <button
             type="button"
             onClick={() => setLinkModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
           >
             <Link2 className="w-3.5 h-3.5" /> 导入已有文档
           </button>
@@ -633,7 +633,7 @@ export const ProjectBoardView: React.FC = () => {
           <button
             type="button"
             onClick={() => setCreatingCol(kanbanColumns[0]?.id ?? null)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-200/90 dark:bg-slate-700 text-slate-900 dark:text-white px-3.5 py-2 text-xs font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-600"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl bg-slate-200/90 dark:bg-slate-700 text-slate-900 dark:text-white px-3.5 py-2 text-xs font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-600"
           >
             <Plus className="w-3.5 h-3.5" /> 新建选题
           </button>
@@ -996,13 +996,13 @@ export const ProjectBoardView: React.FC = () => {
       {/* 2. TIMELINE VIEW (Left-click drag date header + Left column inline add topic!) */}
       {subView === 'timeline' && (
         <div className="flex-1 flex flex-col overflow-hidden select-none">
-          <div className="px-6 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs shrink-0">
-            <div className="flex items-center gap-2">
+          <div className="px-3 sm:px-6 py-2.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
               <button
                 type="button"
                 onClick={() => setAnchorDate(addDays(anchorDate, -30))}
                 title="上一个月"
-                className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px]"
+                className="shrink-0 whitespace-nowrap px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px]"
               >
                 « 上月
               </button>
@@ -1023,7 +1023,7 @@ export const ProjectBoardView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setAnchorDate(addDays(todayStr, -4))}
-                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
               >
                 回到今天
               </button>
@@ -1039,12 +1039,12 @@ export const ProjectBoardView: React.FC = () => {
                 type="button"
                 onClick={() => setAnchorDate(addDays(anchorDate, 30))}
                 title="下一个月"
-                className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px]"
+                className="shrink-0 whitespace-nowrap px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px]"
               >
                 下月 »
               </button>
             </div>
-            <span className="text-[11px] text-slate-400">
+            <span className="hidden lg:inline text-[11px] text-slate-400">
               右键任意日期格子可写入每日日程块并自定义颜色 · 左键按住日期栏可左右拖动
             </span>
           </div>

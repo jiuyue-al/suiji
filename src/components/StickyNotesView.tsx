@@ -596,7 +596,7 @@ export const StickyNotesView: React.FC = () => {
   return (
     <div className="flex-1 h-full flex flex-col bg-[#f7f5f0] dark:bg-[#141518] overflow-hidden animate-fade-slide">
       {/* Compact Header Bar */}
-      <div className="relative z-30 px-6 py-3 border-b border-black/5 dark:border-white/10 bg-white/90 dark:bg-slate-900/90 backdrop-blur flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="relative z-30 px-4 sm:px-6 py-3 border-b border-black/5 dark:border-white/10 bg-white/90 dark:bg-slate-900/90 backdrop-blur flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
           <h1 className="text-base font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
             灵感便利贴墙
@@ -607,15 +607,15 @@ export const StickyNotesView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative flex items-center">
+        <div className="w-full sm:w-auto flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="relative flex items-center shrink-0">
             <Search className="size-3.5 text-slate-400 absolute left-2.5" />
             <input
               ref={searchInputRef}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="搜索便利贴 (Ctrl+F)..."
-              className="w-44 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-1.5 text-xs outline-none focus:border-slate-400"
+              className="w-36 sm:w-44 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-1.5 text-xs outline-none focus:border-slate-400"
             />
           </div>
 
@@ -623,7 +623,7 @@ export const StickyNotesView: React.FC = () => {
             type="button"
             onClick={handleAutoArrange}
             title="一键整齐排列所有便利贴 (Ctrl+L)"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300"
           >
             <LayoutGrid className="size-3.5" /> 整理排版
           </button>
@@ -644,7 +644,7 @@ export const StickyNotesView: React.FC = () => {
                 setShortcutsOpen(false);
               }}
               title="便利贴墙背景与显示设置"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition ${
                 wallSettingsOpen
                   ? 'border-slate-400 bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white'
                   : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
