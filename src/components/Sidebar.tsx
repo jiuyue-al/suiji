@@ -36,8 +36,10 @@ import { MORANDI_TAG_COLORS, resolveTagVisual } from '../utils/colors';
 import { AnchoredMenu } from './AnchoredMenu';
 import { CloverAIIcon } from './CloverAIIcon';
 import { createDocumentFromImport } from '../utils/importExport';
+import { useIsMobile } from '../utils/platform';
 
 export const Sidebar: React.FC = () => {
+  const isMobile = useIsMobile();
   const sidebarPanel = useResizablePanel({
     storageKey: 'suiji-sidebar-width',
     defaultWidth: 240,
@@ -336,7 +338,9 @@ export const Sidebar: React.FC = () => {
             : undefined
         }
         title={isDocDropInside ? '松手可将拖入文档合并到此文档末尾' : undefined}
-        className={`relative group flex items-center justify-between rounded-lg px-2 py-1 text-xs cursor-pointer transition ${
+        className={`relative group flex items-center justify-between ${
+          isMobile ? 'rounded-xl px-3 py-2 text-[14px]' : 'rounded-lg px-2 py-1 text-xs'
+        } cursor-pointer transition ${
           indented ? '' : 'mt-0.5'
         } ${
           isDocDropBefore
@@ -348,9 +352,9 @@ export const Sidebar: React.FC = () => {
             : ''
         } ${isActive ? activeRowClass : visual.hasColor ? 'font-medium' : inactiveHoverClass}`}
       >
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+        <div className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-1.5'} min-w-0 flex-1`}>
           <FileText
-            className="w-3.5 h-3.5 shrink-0"
+            className={`${isMobile ? 'w-4 h-4' : 'w-3.5 h-3.5'} shrink-0`}
             style={{
               color: isActive ? undefined : visual.hasColor ? visual.hex : undefined,
             }}
@@ -486,7 +490,9 @@ export const Sidebar: React.FC = () => {
                 ? { backgroundColor: visual.bg, color: visual.text }
                 : undefined
             }
-            className={`group flex items-center justify-between rounded-lg px-1.5 py-1.5 cursor-pointer transition ${
+            className={`group flex items-center justify-between ${
+              isMobile ? 'rounded-xl px-2.5 py-2.5 text-[15px]' : 'rounded-lg px-1.5 py-1.5'
+            } cursor-pointer transition ${
               isDropBefore
                 ? 'border-t-2 border-[var(--ui-accent)]'
                 : isDropAfter
@@ -502,7 +508,7 @@ export const Sidebar: React.FC = () => {
                 : inactiveHoverClass
             }`}
           >
-            <div className="flex items-center gap-1 min-w-0 flex-1">
+            <div className={`flex items-center ${isMobile ? 'gap-1.5' : 'gap-1'} min-w-0 flex-1`}>
               <button
                 type="button"
                 onClick={(e) => {
@@ -511,10 +517,14 @@ export const Sidebar: React.FC = () => {
                 }}
                 className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 opacity-70"
               >
-                {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                {isExpanded ? (
+                  <ChevronDown className={isMobile ? 'w-4 h-4' : 'w-3 h-3'} />
+                ) : (
+                  <ChevronRight className={isMobile ? 'w-4 h-4' : 'w-3 h-3'} />
+                )}
               </button>
               <Folder
-                className="w-3.5 h-3.5 shrink-0"
+                className={`${isMobile ? 'w-[18px] h-[18px]' : 'w-3.5 h-3.5'} shrink-0`}
                 style={{
                   color: isDirectSelected ? undefined : visual.hasColor ? visual.hex : '#949ca6',
                 }}
@@ -589,34 +599,42 @@ export const Sidebar: React.FC = () => {
     });
   };
 
+  const iconCls = isMobile ? 'w-[18px] h-[18px]' : 'w-3.5 h-3.5';
+  const rowPad = isMobile ? 'rounded-xl px-3 py-2.5' : 'rounded-lg px-2.5 py-1.5';
+  const countCls = isMobile ? 'text-[13px] opacity-65 tabular-nums' : 'text-[11px] opacity-60 tabular-nums';
+
   return (
     <aside
-      style={{ width: sidebarPanel.width }}
+      style={{ width: isMobile ? 284 : sidebarPanel.width }}
       className="relative shrink-0 h-full flex flex-col border-r border-slate-200/80 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] select-none"
     >
       {/* 右边缘拖拽调整侧边栏宽度（双击恢复默认） */}
-      <div
-        onPointerDown={sidebarPanel.onPointerDown}
-        onDoubleClick={sidebarPanel.reset}
-        title="拖动调整侧边栏宽度，双击恢复默认"
-        className={`group/resize absolute top-0 -right-[3px] z-30 h-full w-[6px] cursor-col-resize`}
-      >
+      {!isMobile && (
         <div
-          className={`mx-auto h-full w-[2px] rounded-full transition-colors ${
-            sidebarPanel.dragging ? 'bg-slate-400/70' : 'bg-transparent group-hover/resize:bg-slate-300/80'
-          }`}
-        />
-      </div>
+          onPointerDown={sidebarPanel.onPointerDown}
+          onDoubleClick={sidebarPanel.reset}
+          title="拖动调整侧边栏宽度，双击恢复默认"
+          className={`group/resize absolute top-0 -right-[3px] z-30 h-full w-[6px] cursor-col-resize`}
+        >
+          <div
+            className={`mx-auto h-full w-[2px] rounded-full transition-colors ${
+              sidebarPanel.dragging ? 'bg-slate-400/70' : 'bg-transparent group-hover/resize:bg-slate-300/80'
+            }`}
+          />
+        </div>
+      )}
       {sidebarPanel.dragging && <div className="fixed inset-0 z-[60] cursor-col-resize" />}
       {/* Search + Quick Add */}
-      <div className="p-3 flex items-center gap-2">
+      <div className={`${isMobile ? 'p-3.5' : 'p-3'} flex items-center gap-2`}>
         <button
           type="button"
           onClick={() => setCommandPaletteOpen(true)}
-          className="flex-1 flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-400 hover:border-slate-300 dark:hover:border-slate-700"
+          className={`flex-1 flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 ${
+            isMobile ? 'px-3.5 py-2.5 text-[14px]' : 'px-2.5 py-1.5 text-xs'
+          } text-slate-400 hover:border-slate-300 dark:hover:border-slate-700`}
         >
-          <Search className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">搜索 Ctrl+K</span>
+          <Search className={`${isMobile ? 'w-4 h-4' : 'w-3.5 h-3.5'} shrink-0`} />
+          <span className="truncate">{isMobile ? '搜索文档或笔记...' : '搜索 Ctrl+K'}</span>
         </button>
 
         <button
@@ -624,139 +642,153 @@ export const Sidebar: React.FC = () => {
           onClick={() => handleCreateDoc()}
           title="新建大纲文档"
           aria-label="新建大纲文档"
-          className="size-7 shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center shadow-xs"
+          className={`${
+            isMobile ? 'size-10 rounded-xl' : 'size-7 rounded-lg'
+          } shrink-0 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center shadow-xs`}
         >
-          <Plus className="size-4" />
+          <Plus className={isMobile ? 'size-5' : 'size-4'} />
         </button>
       </div>
 
       {/* Creative Suite Shortcuts */}
-      <div className="px-2 space-y-0.5 text-[13px] pb-2 border-b border-slate-200/70 dark:border-slate-800/80">
-        <div className="flex items-center gap-1">
+      <div
+        className={`${
+          isMobile ? 'px-2.5 space-y-1 text-[15px] pb-3' : 'px-2 space-y-0.5 text-[13px] pb-2'
+        } border-b border-slate-200/70 dark:border-slate-800/80`}
+      >
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setAiModalOpen(true, 'document')}
-            className={`flex-1 flex items-center justify-between rounded-lg px-2.5 py-1.5 font-medium transition ${
+            className={`flex-1 flex items-center justify-between ${rowPad} font-medium transition ${
               mainView === 'ai-create'
                 ? activeRowClass
                 : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/55 dark:hover:bg-slate-800/60'
             }`}
           >
-            <span className="flex items-center gap-2">
-              <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" /> 智能创建
+            <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
+              <CloverAIIcon className={`${iconCls} text-[var(--ui-accent)]`} /> 智能创建
             </span>
           </button>
           <button
             type="button"
             onClick={() => setAiAssistantOpen(!aiAssistantOpen)}
             title="AI 智能助手"
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
+            className={`inline-flex items-center gap-1 ${
+              isMobile ? 'rounded-xl px-3 py-2.5 text-[13px]' : 'rounded-lg px-2 py-1.5 text-[11px]'
+            } font-semibold transition ${
               aiAssistantOpen
                 ? activeRowClass
                 : 'bg-slate-200/60 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
-            <CloverAIIcon className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> 助手
+            <CloverAIIcon className={`${isMobile ? 'w-4 h-4' : 'w-3.5 h-3.5'} text-[var(--ui-accent)]`} /> 助手
           </button>
         </div>
 
         <button
           type="button"
           onClick={() => setMainView('notes')}
-          className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 font-medium ${
+          className={`w-full flex items-center justify-between ${rowPad} font-medium ${
             mainView === 'notes' ? activeRowClass : inactiveHoverClass
           }`}
         >
-          <span className="flex items-center gap-2">
-            <StickyNote className="w-3.5 h-3.5 opacity-80" /> 便利贴速记
+          <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
+            <StickyNote className={`${iconCls} opacity-80`} /> 便利贴速记
           </span>
-          <span className="text-[11px] opacity-60">{stickyNotes.length}</span>
+          <span className={countCls}>{stickyNotes.length}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setMainView('kanban')}
-          className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 font-medium ${
+          className={`w-full flex items-center justify-between ${rowPad} font-medium ${
             mainView === 'kanban' ? activeRowClass : inactiveHoverClass
           }`}
         >
-          <span className="flex items-center gap-2">
-            <Kanban className="w-3.5 h-3.5 opacity-80" /> 项目看板与排期
+          <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
+            <Kanban className={`${iconCls} opacity-80`} /> 项目看板与排期
           </span>
-          {projectCount > 0 && <span className="text-[11px] opacity-60">{projectCount}</span>}
+          {projectCount > 0 && <span className={countCls}>{projectCount}</span>}
         </button>
 
         <button
           type="button"
           onClick={() => setMainView('graph')}
-          className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 font-medium ${
+          className={`w-full flex items-center justify-between ${rowPad} font-medium ${
             mainView === 'graph' ? activeRowClass : inactiveHoverClass
           }`}
         >
-          <span className="flex items-center gap-2">
-            <Share2 className="w-3.5 h-3.5 opacity-80" /> 页面关系图
+          <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
+            <Share2 className={`${iconCls} opacity-80`} /> 页面关系图
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => setMainView('templates')}
-          className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 font-medium ${
+          className={`w-full flex items-center justify-between ${rowPad} font-medium ${
             mainView === 'templates' ? activeRowClass : inactiveHoverClass
           }`}
         >
-          <span className="flex items-center gap-2">
-            <LayoutTemplate className="w-3.5 h-3.5 opacity-80" /> 模板中心
+          <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
+            <LayoutTemplate className={`${iconCls} opacity-80`} /> 模板中心
           </span>
         </button>
       </div>
 
       {/* Document navigation */}
-      <div className="px-2 pt-2 space-y-0.5 text-[13px]">
+      <div className={isMobile ? 'px-2.5 pt-2.5 space-y-1 text-[15px]' : 'px-2 pt-2 space-y-0.5 text-[13px]'}>
         <button
           type="button"
           onClick={() => openCategory('recent')}
-          className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 font-medium ${
+          className={`w-full flex items-center justify-between ${rowPad} font-medium ${
             mainView === 'home' && sidebarFilter === 'recent' ? activeRowClass : inactiveHoverClass
           }`}
         >
-          <span className="flex items-center gap-2">
-            <Clock className="w-3.5 h-3.5 opacity-75" /> 最近编辑
+          <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
+            <Clock className={`${iconCls} opacity-75`} /> 最近编辑
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => openCategory('starred')}
-          className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 font-medium ${
+          className={`w-full flex items-center justify-between ${rowPad} font-medium ${
             mainView === 'home' && sidebarFilter === 'starred' ? activeRowClass : inactiveHoverClass
           }`}
         >
-          <span className="flex items-center gap-2">
-            <Star className="w-3.5 h-3.5 opacity-75" /> 星标收藏
+          <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
+            <Star className={`${iconCls} opacity-75`} /> 星标收藏
           </span>
-          <span className="text-[11px] opacity-60">{activeDocs.filter((d) => d.starred).length}</span>
+          <span className={countCls}>{activeDocs.filter((d) => d.starred).length}</span>
         </button>
 
-        <div className="pt-2 pb-1 px-2 flex items-center justify-between text-[11px] font-semibold text-slate-400">
+        <div
+          className={`${
+            isMobile ? 'pt-3 pb-1.5 px-2.5 text-[13px]' : 'pt-2 pb-1 px-2 text-[11px]'
+          } flex items-center justify-between font-semibold text-slate-400`}
+        >
           <span className="truncate">我的文档</span>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={cycleSortMode}
               title={`当前排序：${sortModeLabel[sortMode]}（点击切换：自由排序 / A-Z / Z-A / 最近更新 / 创建时间）`}
-              className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-normal text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition"
+              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
+                isMobile ? 'text-[12px]' : 'text-[10px]'
+              } font-normal text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition`}
             >
-              <ArrowUpDown className="w-2.5 h-2.5" />
+              <ArrowUpDown className={isMobile ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5'} />
               <span>{sortModeLabel[sortMode]}</span>
             </button>
             <button
               type="button"
               onClick={() => setAddingFolder(true)}
               title="新建文件夹"
-              className="p-0.5 rounded hover:bg-slate-200/60 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
+              className="p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
             >
-              <FolderPlus className="w-3.5 h-3.5" />
+              <FolderPlus className={isMobile ? 'w-4 h-4' : 'w-3.5 h-3.5'} />
             </button>
           </div>
         </div>
@@ -798,7 +830,7 @@ export const Sidebar: React.FC = () => {
             setBlankMenu({ x: e.clientX, y: e.clientY });
           }}
           onClick={() => openCategory('all')}
-          className={`group/all w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 font-semibold cursor-pointer transition ${
+          className={`group/all w-full flex items-center justify-between ${rowPad} font-semibold cursor-pointer transition ${
             dropTarget?.kind === 'root'
               ? 'ring-2 ring-[var(--ui-accent)] bg-[var(--ui-accent-soft)]'
               : mainView === 'home' && sidebarFilter === 'all'
@@ -806,10 +838,10 @@ export const Sidebar: React.FC = () => {
               : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/70 dark:hover:bg-neutral-800/70'
           }`}
         >
-          <span className="flex items-center gap-2">
-            <FolderOpen className="w-3.5 h-3.5" /> 全部文档
+          <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
+            <FolderOpen className={iconCls} /> 全部文档
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               title="新建文档 / 文件夹 / 导入 / 模板"
@@ -821,9 +853,9 @@ export const Sidebar: React.FC = () => {
               }}
               className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className={isMobile ? 'w-4 h-4' : 'w-3.5 h-3.5'} />
             </button>
-            <span className="text-[11px] opacity-60 tabular-nums">{activeDocs.length}</span>
+            <span className={countCls}>{activeDocs.length}</span>
           </div>
         </div>
       </div>
@@ -881,25 +913,36 @@ export const Sidebar: React.FC = () => {
       </div>
 
       {/* Bottom Bar */}
-      <div className="p-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-1 text-xs">
+      <div
+        className={`${
+          isMobile
+            ? 'p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[14px]'
+            : 'p-2 text-xs'
+        } border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-1`}
+      >
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}
-          className="flex-1 flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-slate-600 dark:text-slate-300 hover:bg-neutral-200/60 dark:hover:bg-neutral-800"
+          className={`flex-1 flex items-center justify-center gap-2 rounded-xl ${
+            isMobile ? 'py-2.5' : 'py-1.5'
+          } text-slate-600 dark:text-slate-300 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 font-medium`}
         >
-          <Settings className="w-3.5 h-3.5" /> 设置
+          <Settings className={isMobile ? 'w-[17px] h-[17px]' : 'w-3.5 h-3.5'} /> 设置
         </button>
-        <div className="w-px h-4 bg-slate-200 dark:bg-slate-800" />
+        <div className={`w-px ${isMobile ? 'h-5' : 'h-4'} bg-slate-200 dark:bg-slate-800`} />
         <button
           type="button"
           onClick={() => openCategory('trash')}
-          className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg py-1.5 ${
+          className={`flex-1 flex items-center justify-center gap-2 rounded-xl ${
+            isMobile ? 'py-2.5' : 'py-1.5'
+          } font-medium ${
             mainView === 'home' && sidebarFilter === 'trash'
               ? activeRowClass
               : 'text-slate-500 dark:text-slate-400 hover:bg-neutral-200/60 dark:hover:bg-neutral-800'
           }`}
         >
-          <Trash2 className="w-3.5 h-3.5" /> 回收站 {trashedDocs.length > 0 ? `(${trashedDocs.length})` : ''}
+          <Trash2 className={isMobile ? 'w-[17px] h-[17px]' : 'w-3.5 h-3.5'} /> 回收站{' '}
+          {trashedDocs.length > 0 ? `(${trashedDocs.length})` : ''}
         </button>
       </div>
 

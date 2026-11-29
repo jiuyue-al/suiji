@@ -54,7 +54,13 @@ import {
   clearAllFormatFromSelection,
   removeHighlightFromSelection,
 } from '../utils/inlineFormat';
-import { readSavedVoicePos, saveVoicePos } from './GlobalVoiceButton';
+import {
+  readSavedVoicePos,
+  resolveVoicePixelPos,
+  saveVoicePos,
+  toVoiceSavedPos,
+  type VoiceSavedPos,
+} from './GlobalVoiceButton';
 import {
   countStats,
   createNode,
@@ -284,23 +290,17 @@ export const OutlineEditor: React.FC = () => {
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceSec, setVoiceSec] = useState(0);
   const [voiceInterim, setVoiceInterim] = useState('');
-  const [voiceBtnPos, setVoiceBtnPos] = useState<{ x: number; y: number } | null>(readSavedVoicePos);
+  const [voiceBtnPos, setVoiceBtnPos] = useState<VoiceSavedPos | null>(readSavedVoicePos);
+  const [, setVoiceViewportTick] = useState(0);
   const voiceBtnWrapRef = useRef<HTMLDivElement>(null);
 
   // Sync position with GlobalVoiceButton & always keep inside visible viewport when window resizes
   useEffect(() => {
     const onSync = (e: Event) => {
-      const detail = (e as CustomEvent<{ x: number; y: number } | null>).detail ?? null;
+      const detail = (e as CustomEvent<VoiceSavedPos | null>).detail ?? null;
       setVoiceBtnPos(detail);
     };
-    const onResize = () => {
-      setVoiceBtnPos((prev) => {
-        if (!prev) return null;
-        const nx = Math.max(12, Math.min(window.innerWidth - 52, prev.x));
-        const ny = Math.max(52, Math.min(window.innerHeight - 52, prev.y));
-        return nx === prev.x && ny === prev.y ? prev : { x: nx, y: ny };
-      });
-    };
+    const onResize = () => setVoiceViewportTick((t) => t + 1);
     window.addEventListener('suiji:voice-pos-sync', onSync);
     window.addEventListener('resize', onResize);
     return () => {
@@ -370,7 +370,15 @@ export const OutlineEditor: React.FC = () => {
       if (!d) return;
       voiceBtnDragRef.current = null;
       if (d.moved) {
-        const next = { x: d.curX, y: d.curY };
+        const elevated = useWorkspaceStore.getState().viewMode === 'split';
+        const aiOpen = useWorkspaceStore.getState().aiAssistantOpen;
+        const next = toVoiceSavedPos(d.curX, d.curY, aiOpen, elevated);
+        if (!next && voiceBtnWrapRef.current) {
+          voiceBtnWrapRef.current.style.left = '';
+          voiceBtnWrapRef.current.style.top = '';
+          voiceBtnWrapRef.current.style.right = '';
+          voiceBtnWrapRef.current.style.bottom = '';
+        }
         setVoiceBtnPos(next);
         saveVoicePos(next);
       }
@@ -2372,14 +2380,16 @@ export const OutlineEditor: React.FC = () => {
       )}
 
       {/* Floating Circular Voice Input Button (Desktop & Tablet; mobile uses full-size button docked right of bottom bar) */}
-      {!isMobile && (
+      {!isMobile && (() => {
+        const voicePixelPos = resolveVoicePixelPos(voiceBtnPos);
+        return (
       <div
         ref={voiceBtnWrapRef}
         style={
-          voiceBtnPos
+          voicePixelPos
             ? {
-                left: Math.max(12, Math.min(window.innerWidth - 52, voiceBtnPos.x)),
-                top: Math.max(52, Math.min(window.innerHeight - 52, voiceBtnPos.y)),
+                left: voicePixelPos.x,
+                top: voicePixelPos.y,
                 right: 'auto',
                 bottom: 'auto',
               }
@@ -2388,8 +2398,8 @@ export const OutlineEditor: React.FC = () => {
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           const rect = e.currentTarget.getBoundingClientRect();
-          const ox = voiceBtnPos?.x ?? rect.left;
-          const oy = voiceBtnPos?.y ?? rect.top;
+          const ox = voicePixelPos?.x ?? rect.left;
+          const oy = voicePixelPos?.y ?? rect.top;
           voiceBtnDragRef.current = {
             startX: e.clientX,
             startY: e.clientY,
@@ -2401,15 +2411,21 @@ export const OutlineEditor: React.FC = () => {
           };
         }}
         onDoubleClick={() => {
+          if (voiceBtnWrapRef.current) {
+            voiceBtnWrapRef.current.style.left = '';
+            voiceBtnWrapRef.current.style.top = '';
+            voiceBtnWrapRef.current.style.right = '';
+            voiceBtnWrapRef.current.style.bottom = '';
+          }
           setVoiceBtnPos(null);
           saveVoicePos(null);
-          flash('已恢复语音按钮到 AI 助手旁边');
+          flash('已恢复语音按钮到 AI 助手左侧');
         }}
         className={`fixed z-30 ${isTablet ? 'size-11' : 'size-[34px]'} select-none ${
-          voiceBtnPos
+          voicePixelPos
             ? ''
             : `${useWorkspaceStore.getState().viewMode === 'split' ? 'bottom-16' : isTablet ? 'bottom-4' : 'bottom-5'} transition-all ${
-                aiAssistantOpen ? 'right-[400px]' : isTablet ? 'right-4' : 'right-[120px]'
+                aiAssistantOpen ? 'right-[400px]' : isTablet ? 'right-4' : 'right-[132px]'
               }`
         }`}
       >
@@ -2417,7 +2433,7 @@ export const OutlineEditor: React.FC = () => {
           <div
             onPointerDown={(e) => e.stopPropagation()}
             className={`absolute top-1/2 -translate-y-1/2 ${
-              voiceBtnPos && voiceBtnPos.x < 350 ? 'left-[calc(100%+10px)]' : 'right-[calc(100%+10px)]'
+              voicePixelPos && voicePixelPos.x < 350 ? 'left-[calc(100%+10px)]' : 'right-[calc(100%+10px)]'
             } rounded-full border border-rose-200 dark:border-rose-800 bg-[var(--app-bg)] dark:bg-[#252933] px-3 py-1.5 text-[11px] font-medium text-rose-600 dark:text-rose-300 shadow-lg flex items-center gap-1.5 w-max max-w-[360px] whitespace-nowrap animate-pop pointer-events-none`}
           >
             <span className="size-2 rounded-full bg-rose-500 animate-pulse shrink-0" />
@@ -2467,7 +2483,8 @@ export const OutlineEditor: React.FC = () => {
           )}
         </button>
       </div>
-      )}
+        );
+      })()}
 
       {/* 语音输入设置（右键麦克风打开） */}
       {voiceMenu && (
@@ -2615,10 +2632,16 @@ export const OutlineEditor: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  if (voiceBtnWrapRef.current) {
+                    voiceBtnWrapRef.current.style.left = '';
+                    voiceBtnWrapRef.current.style.top = '';
+                    voiceBtnWrapRef.current.style.right = '';
+                    voiceBtnWrapRef.current.style.bottom = '';
+                  }
                   setVoiceBtnPos(null);
                   saveVoicePos(null);
                   setVoiceMenu(null);
-                  flash('已恢复语音按钮到 AI 助手旁边');
+                  flash('已恢复语音按钮到 AI 助手左侧');
                 }}
                 className="w-full rounded-lg border border-slate-200 dark:border-slate-700 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
               >

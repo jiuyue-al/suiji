@@ -38,6 +38,7 @@ import { InteractiveNodeImage } from './InteractiveNodeImage';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { nodeMatchesFilter, stripHtml } from '../utils/tree';
 import { parseMediaEmbed } from '../utils/mediaEmbed';
+import { isElectronEnv } from '../utils/platform';
 import { computePopupPosition } from '../utils/colors';
 import { InlineMindMapBlock } from './InlineMindMapBlock';
 import { MediaEmbedCard } from './MediaEmbedCard';
@@ -504,10 +505,18 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
           <div className="pointer-events-none absolute left-10 right-2 bottom-0 h-0.5 rounded-full bg-blue-500" />
         )}
 
-        {/* ALL NODE CONTROLS ON THE LEFT (Stacked vertically on mobile/tablet to maximize text width!) */}
-        <div className="relative flex items-start lg:items-center shrink-0 mt-[2px] gap-0.5">
+        {/* ALL NODE CONTROLS ON THE LEFT (Stacked vertically on mobile/tablet; always horizontal on Electron desktop) */}
+        <div
+          className={`relative flex ${
+            isElectronEnv() ? 'items-center' : 'items-start lg:items-center'
+          } shrink-0 mt-[2px] gap-0.5`}
+        >
           {/* Vertical stack of + and drag handle on mobile/tablet; horizontal on desktop */}
-          <div className="flex flex-col lg:flex-row items-center gap-0.5">
+          <div
+            className={`flex ${
+              isElectronEnv() ? 'flex-row' : 'flex-col lg:flex-row'
+            } items-center gap-0.5`}
+          >
             {/* Quick '+' Insert Media/Embed Menu */}
             <button
               type="button"

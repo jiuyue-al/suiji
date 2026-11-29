@@ -29,7 +29,9 @@ export type DeviceMode = 'mobile' | 'tablet' | 'desktop';
  */
 export function useDeviceMode(): DeviceMode {
   const getMode = (): DeviceMode => {
-    if (typeof window === 'undefined') return 'desktop';
+    // Electron desktop builds (Windows / macOS / Linux) must ALWAYS stay in desktop layout,
+    // even when the user resizes the window to a narrow split-screen width.
+    if (typeof window === 'undefined' || isElectronEnv()) return 'desktop';
     const w = window.innerWidth;
     if (w < 768) return 'mobile';
     const coarse =
@@ -41,6 +43,10 @@ export function useDeviceMode(): DeviceMode {
   const [mode, setMode] = useState<DeviceMode>(getMode);
 
   useEffect(() => {
+    if (isElectronEnv()) {
+      setMode('desktop');
+      return;
+    }
     const update = () => setMode(getMode());
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
@@ -56,14 +62,19 @@ export function useIsTablet(): boolean {
 /**
  * Reactive mobile breakpoint hook (< 768px) for switching between
  * desktop multi-pane layout and mobile drawer + bottom-tab layout.
+ * Always returns false inside Electron desktop builds.
  */
 export function useIsMobile(breakpoint = 768): boolean {
   const [isMobile, setIsMobile] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined' || isElectronEnv()) return false;
     return window.innerWidth < breakpoint;
   });
 
   useEffect(() => {
+    if (isElectronEnv()) {
+      setIsMobile(false);
+      return;
+    }
     const mq = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
     const update = () => setIsMobile(mq.matches);
     update();

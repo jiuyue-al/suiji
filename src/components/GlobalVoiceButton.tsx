@@ -7,15 +7,23 @@ import {
 } from '../utils/useVoiceInput';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 
-export const VOICE_POS_KEY = 'suiji-voice-pos-v2';
+export const VOICE_POS_KEY = 'suiji-voice-pos-v3';
 
-export function readSavedVoicePos(): { x: number; y: number } | null {
+export type VoiceSavedPos = { rx: number; ry: number };
+
+export function readSavedVoicePos(): VoiceSavedPos | null {
   try {
     const saved = JSON.parse(localStorage.getItem(VOICE_POS_KEY) || 'null');
-    if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') {
+    if (
+      saved &&
+      typeof saved.rx === 'number' &&
+      typeof saved.ry === 'number' &&
+      Number.isFinite(saved.rx) &&
+      Number.isFinite(saved.ry)
+    ) {
       return {
-        x: Math.max(12, Math.min(window.innerWidth - 52, saved.x)),
-        y: Math.max(52, Math.min(window.innerHeight - 52, saved.y)),
+        rx: Math.max(0, Math.min(1, saved.rx)),
+        ry: Math.max(0, Math.min(1, saved.ry)),
       };
     }
   } catch {
@@ -24,12 +32,48 @@ export function readSavedVoicePos(): { x: number; y: number } | null {
   return null;
 }
 
-export function saveVoicePos(pos: { x: number; y: number } | null): void {
+export function resolveVoicePixelPos(pos: VoiceSavedPos | null): { x: number; y: number } | null {
+  if (!pos || typeof window === 'undefined') return null;
+  const maxW = Math.max(12, window.innerWidth - 46);
+  const maxH = Math.max(52, window.innerHeight - 46);
+  return {
+    x: Math.max(12, Math.min(maxW, Math.round(pos.rx * window.innerWidth))),
+    y: Math.max(52, Math.min(maxH, Math.round(pos.ry * window.innerHeight))),
+  };
+}
+
+/**
+ * Converts dragged pixel coordinates into a viewport-relative saved position.
+ * If dropped near the default docked spot beside 「AI 助手」, magnetically snaps back to `null`
+ * so it automatically follows 「AI 助手」 on window resize.
+ */
+export function toVoiceSavedPos(
+  x: number,
+  y: number,
+  aiAssistantOpen: boolean,
+  elevatedBottom: boolean
+): VoiceSavedPos | null {
+  if (typeof window === 'undefined') return null;
+  const dockRight = aiAssistantOpen ? 400 : 132;
+  const dockBottom = elevatedBottom ? 64 : 20;
+  const defaultX = window.innerWidth - dockRight - 34;
+  const defaultY = window.innerHeight - dockBottom - 34;
+  if (Math.hypot(x - defaultX, y - defaultY) <= 56) {
+    return null;
+  }
+  return {
+    rx: Math.max(0, Math.min(1, x / Math.max(1, window.innerWidth))),
+    ry: Math.max(0, Math.min(1, y / Math.max(1, window.innerHeight))),
+  };
+}
+
+export function saveVoicePos(pos: VoiceSavedPos | null): void {
   try {
     if (pos) {
       localStorage.setItem(VOICE_POS_KEY, JSON.stringify(pos));
     } else {
       localStorage.removeItem(VOICE_POS_KEY);
+      localStorage.removeItem('suiji-voice-pos-v2');
       localStorage.removeItem('suiji-voice-btn-pos');
     }
     window.dispatchEvent(new CustomEvent('suiji:voice-pos-sync', { detail: pos }));
@@ -46,7 +90,8 @@ export const GlobalVoiceButton: React.FC<{
   elevatedBottom?: boolean;
 }> = ({ elevatedBottom = false }) => {
   const { aiAssistantOpen, addStickyNote } = useWorkspaceStore();
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(readSavedVoicePos);
+  const [pos, setPos] = useState<VoiceSavedPos | null>(readSavedVoicePos);
+  const [, setViewportTick] = useState(0);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -82,20 +127,13 @@ export const GlobalVoiceButton: React.FC<{
     return () => window.removeEventListener('focusin', onFocusIn, true);
   }, []);
 
-  // Sync position across views & clamp on window resize
+  // Sync position across views & re-clamp smoothly on window resize
   useEffect(() => {
     const onSync = (e: Event) => {
-      const detail = (e as CustomEvent<{ x: number; y: number } | null>).detail ?? null;
+      const detail = (e as CustomEvent<VoiceSavedPos | null>).detail ?? null;
       setPos(detail);
     };
-    const onResize = () => {
-      setPos((prev) => {
-        if (!prev) return null;
-        const nx = Math.max(12, Math.min(window.innerWidth - 52, prev.x));
-        const ny = Math.max(52, Math.min(window.innerHeight - 52, prev.y));
-        return nx === prev.x && ny === prev.y ? prev : { x: nx, y: ny };
-      });
-    };
+    const onResize = () => setViewportTick((t) => t + 1);
     window.addEventListener('suiji:voice-pos-sync', onSync);
     window.addEventListener('resize', onResize);
     return () => {
@@ -151,7 +189,13 @@ export const GlobalVoiceButton: React.FC<{
       if (!d) return;
       dragRef.current = null;
       if (d.moved) {
-        const next = { x: d.curX, y: d.curY };
+        const next = toVoiceSavedPos(d.curX, d.curY, aiAssistantOpen, elevatedBottom);
+        if (!next && wrapRef.current) {
+          wrapRef.current.style.left = '';
+          wrapRef.current.style.top = '';
+          wrapRef.current.style.right = '';
+          wrapRef.current.style.bottom = '';
+        }
         setPos(next);
         saveVoicePos(next);
       }
@@ -166,13 +210,21 @@ export const GlobalVoiceButton: React.FC<{
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
     };
-  }, []);
+  }, [aiAssistantOpen, elevatedBottom]);
+
+  const pixelPos = resolveVoicePixelPos(pos);
 
   const resetToDefault = () => {
+    if (wrapRef.current) {
+      wrapRef.current.style.left = '';
+      wrapRef.current.style.top = '';
+      wrapRef.current.style.right = '';
+      wrapRef.current.style.bottom = '';
+    }
     setPos(null);
     saveVoicePos(null);
     setMenu(null);
-    flashMsg('已恢复到 AI 助手旁边');
+    flashMsg('已恢复到 AI 助手左侧');
   };
 
   return (
@@ -180,10 +232,10 @@ export const GlobalVoiceButton: React.FC<{
       <div
         ref={wrapRef}
         style={
-          pos
+          pixelPos
             ? {
-                left: Math.max(12, Math.min(window.innerWidth - 52, pos.x)),
-                top: Math.max(52, Math.min(window.innerHeight - 52, pos.y)),
+                left: pixelPos.x,
+                top: pixelPos.y,
                 right: 'auto',
                 bottom: 'auto',
               }
@@ -192,8 +244,8 @@ export const GlobalVoiceButton: React.FC<{
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           const rect = e.currentTarget.getBoundingClientRect();
-          const ox = pos?.x ?? rect.left;
-          const oy = pos?.y ?? rect.top;
+          const ox = pixelPos?.x ?? rect.left;
+          const oy = pixelPos?.y ?? rect.top;
           dragRef.current = {
             startX: e.clientX,
             startY: e.clientY,
@@ -206,10 +258,10 @@ export const GlobalVoiceButton: React.FC<{
         }}
         onDoubleClick={resetToDefault}
         className={`fixed z-30 size-[34px] select-none ${
-          pos
+          pixelPos
             ? ''
-            : `${elevatedBottom ? 'bottom-16' : 'bottom-5'} ${
-                aiAssistantOpen ? 'right-[400px]' : 'right-[120px]'
+            : `${elevatedBottom ? 'bottom-16' : 'bottom-5'} transition-all ${
+                aiAssistantOpen ? 'right-[400px]' : 'right-[132px]'
               }`
         }`}
       >
@@ -217,7 +269,7 @@ export const GlobalVoiceButton: React.FC<{
           <div
             onPointerDown={(e) => e.stopPropagation()}
             className={`absolute top-1/2 -translate-y-1/2 ${
-              pos && pos.x < 310 ? 'left-[calc(100%+10px)]' : 'right-[calc(100%+10px)]'
+              pixelPos && pixelPos.x < 310 ? 'left-[calc(100%+10px)]' : 'right-[calc(100%+10px)]'
             } rounded-full border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] dark:bg-[#252933] px-3 py-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-200 shadow-lg flex items-center gap-1.5 w-max max-w-[300px] whitespace-nowrap animate-pop pointer-events-none`}
           >
             {voice.active && <span className="size-2 rounded-full bg-rose-500 animate-pulse shrink-0" />}

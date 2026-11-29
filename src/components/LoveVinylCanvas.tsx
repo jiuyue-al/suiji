@@ -1,6 +1,14 @@
 import React, { useEffect, useRef } from 'react';
 
-export type LoveVinylPalette = 'rose' | 'sunset' | 'lilac';
+export type LoveVinylPalette =
+  | 'rose'
+  | 'sunset'
+  | 'lilac'
+  | 'mistblue'
+  | 'sage'
+  | 'amber'
+  | 'moonlight'
+  | 'midnight';
 
 const PALETTES: Record<
   LoveVinylPalette,
@@ -52,6 +60,66 @@ const PALETTES: Record<
     labelBg: '#FAF4E6',
     labelRing: '#6C5B87',
     labelText: '#584972',
+  },
+  mistblue: {
+    bg: '#F5F7FA',
+    bgDark: '#1B2028',
+    halo: 'rgba(116, 145, 171, 0.26)',
+    outerRim: '#9AB4CC',
+    midBody: '#7593B0',
+    innerDeep: '#597794',
+    ripple: 'rgba(238, 246, 255, 0.46)',
+    labelBg: '#F9F6EE',
+    labelRing: '#496682',
+    labelText: '#3A536B',
+  },
+  sage: {
+    bg: '#F6F8F5',
+    bgDark: '#1B211E',
+    halo: 'rgba(128, 158, 137, 0.26)',
+    outerRim: '#A5BFA9',
+    midBody: '#82A088',
+    innerDeep: '#65846C',
+    ripple: 'rgba(242, 250, 244, 0.45)',
+    labelBg: '#FAF6EA',
+    labelRing: '#506E57',
+    labelText: '#3E5945',
+  },
+  amber: {
+    bg: '#FAF8F3',
+    bgDark: '#211F1B',
+    halo: 'rgba(198, 161, 102, 0.26)',
+    outerRim: '#DFBF86',
+    midBody: '#C49E5D',
+    innerDeep: '#A68042',
+    ripple: 'rgba(255, 249, 236, 0.45)',
+    labelBg: '#FCF7E8',
+    labelRing: '#8A672F',
+    labelText: '#6F5122',
+  },
+  moonlight: {
+    bg: '#F7F8FA',
+    bgDark: '#1C1E24',
+    halo: 'rgba(164, 172, 184, 0.28)',
+    outerRim: '#D8DDE4',
+    midBody: '#BEC5D0',
+    innerDeep: '#A2ABB8',
+    ripple: 'rgba(255, 255, 255, 0.65)',
+    labelBg: '#FFFFFF',
+    labelRing: '#7B8494',
+    labelText: '#535C6B',
+  },
+  midnight: {
+    bg: '#F4F4F6',
+    bgDark: '#16181F',
+    halo: 'rgba(72, 80, 96, 0.26)',
+    outerRim: '#4A505E',
+    midBody: '#323743',
+    innerDeep: '#20242D',
+    ripple: 'rgba(220, 212, 192, 0.26)',
+    labelBg: '#F6EEDF',
+    labelRing: '#9E8558',
+    labelText: '#6E5A38',
   },
 };
 

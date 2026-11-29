@@ -1,41 +1,42 @@
 {
-  "version": "1.5.8",
-  "tag": "v1.5.8",
-  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.5.8",
+  "version": "1.5.9",
+  "tag": "v1.5.9",
+  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.5.9",
   "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
-  "publishedAt": "2026-11-29T13:44:58.461Z",
+  "feedbackEndpoint": "",
+  "publishedAt": "2026-11-29T14:52:08.721Z",
   "assets": [
     {
-      "name": "suiji-1.5.8-windows-setup.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.8/suiji-1.5.8-windows-setup.exe"
+      "name": "suiji-1.5.9-windows-setup.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.9/suiji-1.5.9-windows-setup.exe"
     },
     {
-      "name": "suiji-1.5.8-windows-portable.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.8/suiji-1.5.8-windows-portable.exe"
+      "name": "suiji-1.5.9-windows-portable.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.9/suiji-1.5.9-windows-portable.exe"
     },
     {
-      "name": "suiji-1.5.8-macos-arm64.dmg",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.8/suiji-1.5.8-macos-arm64.dmg"
+      "name": "suiji-1.5.9-macos-arm64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.9/suiji-1.5.9-macos-arm64.dmg"
     },
     {
-      "name": "suiji-1.5.8-macos-x64.dmg",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.8/suiji-1.5.8-macos-x64.dmg"
+      "name": "suiji-1.5.9-macos-x64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.9/suiji-1.5.9-macos-x64.dmg"
     },
     {
-      "name": "suiji-1.5.8-linux-x86_64.AppImage",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.8/suiji-1.5.8-linux-x86_64.AppImage"
+      "name": "suiji-1.5.9-linux-x86_64.AppImage",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.9/suiji-1.5.9-linux-x86_64.AppImage"
     },
     {
-      "name": "suiji-1.5.8-linux-amd64.deb",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.8/suiji-1.5.8-linux-amd64.deb"
+      "name": "suiji-1.5.9-linux-amd64.deb",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.9/suiji-1.5.9-linux-amd64.deb"
     },
     {
       "name": "app-debug.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.8/app-debug.apk"
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.9/app-debug.apk"
     },
     {
       "name": "Suiji-unsigned.ipa",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.8/Suiji-unsigned.ipa"
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.9/Suiji-unsigned.ipa"
     }
   ]
 }

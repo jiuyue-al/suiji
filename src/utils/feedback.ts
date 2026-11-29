@@ -11,6 +11,44 @@ export const FEEDBACK_ENDPOINT: string =
     (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_FEEDBACK_ENDPOINT) ||
   '';
 
+const REMOTE_CONFIG_URL = `https://raw.githubusercontent.com/${FEEDBACK_REPO}/main/latest.json`;
+const REMOTE_ENDPOINT_CACHE_KEY = 'suiji_feedback_endpoint_cache_v1';
+
+async function resolveFeedbackEndpoint(): Promise<string> {
+  if (FEEDBACK_ENDPOINT) return FEEDBACK_ENDPOINT;
+  if (typeof window === 'undefined') return '';
+  try {
+    const raw = localStorage.getItem(REMOTE_ENDPOINT_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { url?: string; ts?: number };
+      if (parsed.ts && Date.now() - parsed.ts < 6 * 3600 * 1000) {
+        return typeof parsed.url === 'string' ? parsed.url.trim() : '';
+      }
+    }
+  } catch {
+    // ignore cache error
+  }
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(REMOTE_CONFIG_URL, { cache: 'no-store', signal: controller.signal });
+    window.clearTimeout(timer);
+    if (res.ok) {
+      const json = (await res.json()) as { feedbackEndpoint?: string };
+      const url = typeof json?.feedbackEndpoint === 'string' ? json.feedbackEndpoint.trim() : '';
+      try {
+        localStorage.setItem(REMOTE_ENDPOINT_CACHE_KEY, JSON.stringify({ url, ts: Date.now() }));
+      } catch {
+        // ignore
+      }
+      return url;
+    }
+  } catch {
+    // ignore network failure
+  }
+  return '';
+}
+
 export type FeedbackKind = 'bug' | 'feature' | 'ui' | 'question';
 
 export type FeedbackInput = {
@@ -95,14 +133,15 @@ export interface DirectFeedbackResult {
  * 尝试通过内置无跳转中转接口直接发送反馈（Win / Mac / iOS / Android / PWA 通用）
  */
 export async function submitFeedbackDirect(input: FeedbackInput): Promise<DirectFeedbackResult> {
-  if (!FEEDBACK_ENDPOINT) {
+  const endpoint = await resolveFeedbackEndpoint();
+  if (!endpoint) {
     return { ok: false, mode: 'fallback', error: 'NO_ENDPOINT' };
   }
   const payload = buildFormattedPayload(input);
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 12000);
-    const res = await fetch(FEEDBACK_ENDPOINT, {
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

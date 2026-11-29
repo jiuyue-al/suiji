@@ -107,7 +107,13 @@ export const SettingsModal: React.FC = () => {
 
   const deviceMode = useDeviceMode();
   const isMobile = deviceMode === 'mobile';
-  const [tab, setTab] = useState<TabKey>(() => (deviceMode === 'mobile' ? 'mobile' : 'editor'));
+  const [tab, setTab] = useState<TabKey>(() => (deviceMode === 'desktop' ? 'editor' : 'mobile'));
+
+  useEffect(() => {
+    if (deviceMode === 'desktop' && tab === 'mobile') {
+      setTab('editor');
+    }
+  }, [deviceMode, tab]);
   const [notice, setNotice] = useState<string | null>(null);
   const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
   const [secretInput, setSecretInput] = useState('');
@@ -235,7 +241,9 @@ export const SettingsModal: React.FC = () => {
 
   const navItems = (
     [
-      { id: 'mobile', label: '手机与触控', icon: Smartphone },
+      ...(deviceMode !== 'desktop'
+        ? [{ id: 'mobile', label: deviceMode === 'tablet' ? '平板与触控' : '手机与触控', icon: Smartphone }]
+        : []),
       { id: 'editor', label: '编辑器与排版', icon: Type },
       { id: 'mindmap', label: '思维导图', icon: Network },
       { id: 'appearance', label: '外观与主题', icon: Palette },
@@ -2480,7 +2488,7 @@ export const SettingsModal: React.FC = () => {
                       默认保留 7 天（一周），超过期限的回收站文档会在启动时自动清理释放空间。
                     </p>
                   </div>
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
                     {(
                       [
                         { days: 3, label: '3 天' },
@@ -2497,7 +2505,7 @@ export const SettingsModal: React.FC = () => {
                           updateSettings({ trashRetentionDays: opt.days });
                           flash(`已设置回收站自动清理：${opt.label}`);
                         }}
-                        className={`rounded-xl border py-1.5 px-1 text-center font-medium transition ${
+                        className={`flex-1 min-w-[68px] whitespace-nowrap rounded-xl border py-1.5 px-2.5 text-center font-medium transition ${
                           (settings.trashRetentionDays ?? 7) === opt.days
                             ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
                             : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -2727,7 +2735,7 @@ export const SettingsModal: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <KeyRound className="size-4 text-[var(--ui-accent-text)]" />
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                          神秘代码兑换 · 典藏黑胶唱片机
+                          {secretCodeUnlocked ? '神秘代码兑换 · 典藏黑胶唱片机' : '神秘代码兑换'}
                         </span>
                       </div>
                       {secretCodeUnlocked && (
@@ -2771,7 +2779,7 @@ export const SettingsModal: React.FC = () => {
                           }}
                           className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] text-[var(--ui-accent-text)] px-3.5 py-1.5 text-xs font-semibold transition"
                         >
-                          <Disc3 className="size-3.5" /> 随机弹出黑胶并播放《最单纯的爱情》
+                          <Disc3 className="size-3.5" /> 随机弹出黑胶并播放《白色毛衣》
                         </button>
                         {(
                           [
