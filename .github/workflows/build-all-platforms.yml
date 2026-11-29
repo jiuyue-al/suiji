@@ -90,10 +90,28 @@ jobs:
         run: npm run build
 
       - name: Package DMG
-        run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
         env:
           # 未配置签名证书时 electron-builder 会自动跳过签名（产物可运行，首次打开需右键→打开）
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -o pipefail
+          # hdiutil 偶发 "couldn't eject … Resource busy"（已知 CI flake）→ 卸载残留卷并重试
+          for attempt in 1 2 3; do
+            echo "::group::electron-builder attempt $attempt"
+            if npx electron-builder --mac dmg --${{ matrix.arch }} --publish never; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "attempt $attempt failed, cleaning stale mounts…"
+            for vol in /Volumes/随记* ; do
+              [ -e "$vol" ] && hdiutil detach "$vol" -force || true
+            done
+            rm -f release/*.dmg || true
+            sleep 15
+          done
+          echo "DMG packaging failed after 3 attempts"
+          exit 1
 
       - name: Collect artifacts
         run: |
