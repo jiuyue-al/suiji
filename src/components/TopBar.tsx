@@ -440,7 +440,7 @@ export const TopBar: React.FC = () => {
                 if (typeof next === 'boolean') setAlwaysOnTop(next);
               }}
               title={alwaysOnTop ? '取消窗口置顶' : '窗口置顶'}
-              className={`p-1.5 rounded-lg transition ${
+              className={`hidden sm:inline-flex p-1.5 rounded-lg transition ${
                 alwaysOnTop
                   ? 'bg-[#e6edf4] dark:bg-slate-700 text-[#456280] dark:text-slate-100'
                   : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100'

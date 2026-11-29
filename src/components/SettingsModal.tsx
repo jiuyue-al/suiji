@@ -168,14 +168,14 @@ export const SettingsModal: React.FC = () => {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl h-[540px] flex rounded-2xl border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] shadow-2xl overflow-hidden"
+        className="w-full max-w-2xl h-[88dvh] sm:h-[540px] flex flex-col sm:flex-row rounded-2xl border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] shadow-2xl overflow-hidden"
       >
         {/* Left Navigation */}
-        <div className="w-44 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-3 flex flex-col">
-          <div className="px-2.5 py-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+        <div className="w-full sm:w-44 shrink-0 border-b sm:border-b-0 sm:border-r border-slate-200 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-2 sm:p-3 flex flex-col">
+          <div className="hidden sm:block px-2.5 py-2 text-sm font-bold text-slate-900 dark:text-slate-100">
             偏好设置
           </div>
-          <nav className="space-y-1 text-xs mt-1">
+          <nav className="flex sm:block gap-1 sm:gap-0 sm:space-y-1 text-xs sm:mt-1 overflow-x-auto no-scrollbar">
             {(
               [
                 { id: 'editor', label: '编辑器与排版', icon: Type },
@@ -193,20 +193,20 @@ export const SettingsModal: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 font-medium transition ${
+                  className={`shrink-0 whitespace-nowrap w-auto sm:w-full flex items-center gap-2 rounded-xl px-2.5 py-2 font-medium transition ${
                     tab === item.id
                       ? 'bg-white dark:bg-slate-800 text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)] shadow-xs'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/50 border border-transparent'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-4 h-4 shrink-0" />
                   {item.label}
                 </button>
               );
             })}
           </nav>
 
-          <div className="mt-auto space-y-1.5">
+          <div className="mt-auto space-y-1.5 hidden sm:block">
             <button
               type="button"
               onClick={() => {

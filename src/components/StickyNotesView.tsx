@@ -602,7 +602,7 @@ export const StickyNotesView: React.FC = () => {
             灵感便利贴墙
             <span className="text-[11px] font-normal text-slate-400">({stickyNotes.length})</span>
           </h1>
-          <p className="text-[11px] text-slate-400">
+          <p className="hidden sm:block text-[11px] text-slate-400">
             无限画布 · 拖空白处平移 · 滚轮缩放 · 右键贴便签 · 按住顶部丝滑拖动
           </p>
         </div>

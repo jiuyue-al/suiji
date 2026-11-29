@@ -89,7 +89,21 @@ export const ProjectBoardView: React.FC = () => {
   const timelineScrollRef = useRef<HTMLDivElement>(null);
   const [anchorDate, setAnchorDate] = useState(() => addDays(formatDate(new Date()), -4));
   const totalDays = 36;
-  const dayWidth = 48;
+  // 时间轴可调：列宽（每天像素）与行高（每条板块/文档行高度），可在工具条里增减
+  const [dayWidth, setDayWidth] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('suiji-timeline-day-width'));
+    return Number.isFinite(saved) && saved >= 32 && saved <= 96 ? saved : 48;
+  });
+  const [rowHeight, setRowHeight] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('suiji-timeline-row-height'));
+    return Number.isFinite(saved) && saved >= 40 && saved <= 120 ? saved : 56;
+  });
+  useEffect(() => {
+    localStorage.setItem('suiji-timeline-day-width', String(dayWidth));
+  }, [dayWidth]);
+  useEffect(() => {
+    localStorage.setItem('suiji-timeline-row-height', String(rowHeight));
+  }, [rowHeight]);
   const [headerDrag, setHeaderDrag] = useState<{ startX: number; origAnchor: string } | null>(null);
   const [panState, setPanState] = useState<{
     startX: number;
@@ -579,8 +593,8 @@ export const ProjectBoardView: React.FC = () => {
       {/* Header */}
       <div className="px-4 sm:px-8 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">内容项目看板与排期</h1>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50">内容项目看板与排期</h1>
+          <p className="hidden sm:block text-xs text-slate-400 mt-0.5">
             看板自适应窗口上下滚动 · 右键空白处快速新建板块 · 时间轴可左键拖动日期与左侧加选题 · 日历上下滚动浏览
           </p>
         </div>
@@ -1014,7 +1028,7 @@ export const ProjectBoardView: React.FC = () => {
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
-              <span className="px-2.5 py-1 rounded-lg bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] text-[var(--ui-accent-text)] font-semibold tabular-nums">
+              <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] text-[var(--ui-accent-text)] font-semibold tabular-nums">
                 {timelineDays[0]?.year}年 {timelineDays[0]?.month}月
                 {timelineDays[timelineDays.length - 1]?.month !== timelineDays[0]?.month
                   ? ` — ${timelineDays[timelineDays.length - 1]?.year !== timelineDays[0]?.year ? `${timelineDays[timelineDays.length - 1]?.year}年 ` : ''}${timelineDays[timelineDays.length - 1]?.month}月`
@@ -1043,6 +1057,47 @@ export const ProjectBoardView: React.FC = () => {
               >
                 下月 »
               </button>
+
+              {/* 时间轴尺寸调节：列宽 / 行高 */}
+              <div className="order-first shrink-0 flex items-center gap-0.5 pl-1.5 ml-0.5 border-l border-slate-200 dark:border-slate-700">
+                <span className="text-[10px] text-slate-400 mr-0.5">列</span>
+                <button
+                  type="button"
+                  onClick={() => setDayWidth((w) => Math.max(32, w - 8))}
+                  title="时间轴列宽减小"
+                  className="shrink-0 w-6 h-6 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDayWidth((w) => Math.min(96, w + 8))}
+                  title="时间轴列宽增大"
+                  className="shrink-0 w-6 h-6 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+                >
+                  +
+                </button>
+              </div>
+
+              <div className="order-first shrink-0 flex items-center gap-0.5 pl-1.5">
+                <span className="text-[10px] text-slate-400 mr-0.5">行</span>
+                <button
+                  type="button"
+                  onClick={() => setRowHeight((h) => Math.max(40, h - 8))}
+                  title="板块行高减小"
+                  className="shrink-0 w-6 h-6 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRowHeight((h) => Math.min(120, h + 8))}
+                  title="板块行高增大"
+                  className="shrink-0 w-6 h-6 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+                >
+                  +
+                </button>
+              </div>
             </div>
             <span className="hidden lg:inline text-[11px] text-slate-400">
               右键任意日期格子可写入每日日程块并自定义颜色 · 左键按住日期栏可左右拖动
@@ -1162,7 +1217,8 @@ export const ProjectBoardView: React.FC = () => {
                   <div
                     key={doc.id}
                     data-timeline-row-doc-id={doc.id}
-                    className={`flex items-center border-b border-slate-100 dark:border-slate-800/80 h-14 transition-colors ${
+                    style={{ height: rowHeight }}
+                    className={`flex items-center border-b border-slate-100 dark:border-slate-800/80 transition-colors ${
                       isCrossRowTarget
                         ? 'bg-[var(--ui-accent-soft)] ring-1 ring-inset ring-[var(--ui-accent)]'
                         : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
@@ -1590,16 +1646,16 @@ export const ProjectBoardView: React.FC = () => {
       {/* 3. CONTINUOUS VERTICAL SCROLL CALENDAR VIEW */}
       {subView === 'calendar' && (
         <div className="flex-1 flex flex-col overflow-hidden select-none">
-          <div className="px-6 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs shrink-0">
-            <span className="text-[11px] text-slate-400">
+          <div className="px-3 sm:px-6 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs shrink-0">
+            <span className="hidden lg:inline text-[11px] text-slate-400">
               上下滚动页面浏览全年日期 · 拖动日程卡片到其他日期改排期 · 右键日期新建或删除 · 含农历与二十四节气
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full lg:w-auto pb-0.5">
               <button
                 type="button"
                 disabled={monthRange.start <= minMonthOffset}
                 onClick={() => setMonthRange((r) => ({ ...r, start: Math.max(minMonthOffset, r.start - 6) }))}
-                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
               >
                 {monthRange.start <= minMonthOffset ? '已到 2018 年 1 月' : '+ 加载更早月份'}
               </button>
@@ -1610,7 +1666,7 @@ export const ProjectBoardView: React.FC = () => {
                   const [y, m] = e.target.value.split('-').map(Number);
                   jumpToMonth(y, m);
                 }}
-                className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                className="shrink-0 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               >
                 <option value="">跳转到…</option>
                 {Array.from({ length: new Date().getFullYear() + 3 - CAL_MIN_YEAR + 1 }, (_, i) => new Date().getFullYear() + 3 - i).map((y) => (
@@ -1628,14 +1684,14 @@ export const ProjectBoardView: React.FC = () => {
                 onClick={() =>
                   currentMonthRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
                 }
-                className="px-2.5 py-1 rounded-lg bg-slate-200/90 dark:bg-slate-700 text-slate-900 dark:text-white font-semibold"
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-slate-200/90 dark:bg-slate-700 text-slate-900 dark:text-white font-semibold"
               >
                 回到本月
               </button>
               <button
                 type="button"
                 onClick={() => setMonthRange((r) => ({ ...r, end: r.end + 3 }))}
-                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 + 加载更多月份
               </button>
