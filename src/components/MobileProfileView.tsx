@@ -571,7 +571,7 @@ export const MobileProfileView: React.FC = () => {
               <span className="font-medium">关于随记 · GitHub</span>
             </span>
             <span className="flex items-center gap-1.5 text-xs text-slate-400">
-              <span>v1.5.5</span>
+              <span>v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''}</span>
               <ChevronRight className="size-4" />
             </span>
           </button>

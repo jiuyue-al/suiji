@@ -34,6 +34,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { useDeviceMode } from '../utils/platform';
+import { checkForUpdate, type UpdateCheckResult } from '../utils/updater';
 import { ACHIEVEMENTS, TOTAL_ACHIEVEMENTS } from '../data/achievements';
 import { AchievementIcon } from './AchievementIcon';
 import { resolveFontFamilyStack } from '../utils/fonts';
@@ -97,6 +98,12 @@ export const SettingsModal: React.FC = () => {
   const [secretInput, setSecretInput] = useState('');
   const [achFilter, setAchFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
   const [copiedAchId, setCopiedAchId] = useState<string | null>(null);
+  const [updateState, setUpdateState] = useState<
+    | { phase: 'idle' }
+    | { phase: 'checking' }
+    | { phase: 'done'; result: UpdateCheckResult }
+    | { phase: 'error'; message: string }
+  >({ phase: 'idle' });
   const [newTagText, setNewTagText] = useState('');
   const [editingTag, setEditingTag] = useState<{ orig: string; text: string } | null>(null);
   const longPressTimerRef = React.useRef<number | null>(null);
@@ -644,7 +651,7 @@ export const SettingsModal: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-base font-bold text-slate-900 dark:text-slate-100">随记 (SuiJi)</span>
                       <span className="rounded-full border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-accent-text)]">
-                        v1.5.5
+                        v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''}
                       </span>
                       <button
                         type="button"
@@ -1840,6 +1847,84 @@ export const SettingsModal: React.FC = () => {
 
             {tab === 'data' && (
               <div className="space-y-4">
+                {/* Software Update Check */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                        <Package className="size-3.5 text-[var(--ui-accent)]" /> 软件更新
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        当前版本 v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '—'} · 从 GitHub 检查最新发布
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={updateState.phase === 'checking'}
+                      onClick={async () => {
+                        setUpdateState({ phase: 'checking' });
+                        try {
+                          const result = await checkForUpdate();
+                          setUpdateState({ phase: 'done', result });
+                        } catch (err) {
+                          setUpdateState({
+                            phase: 'error',
+                            message: err instanceof Error ? err.message : '检查失败',
+                          });
+                        }
+                      }}
+                      className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--ui-accent-text)] disabled:opacity-60"
+                    >
+                      <Compass className="size-3.5" />
+                      {updateState.phase === 'checking' ? '检查中…' : '检查更新'}
+                    </button>
+                  </div>
+
+                  {updateState.phase === 'done' && updateState.result.status === 'latest' && (
+                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <Check className="size-3.5" /> 已是最新版本（v{updateState.result.latest}）
+                    </p>
+                  )}
+
+                  {updateState.phase === 'done' && updateState.result.status === 'available' && (
+                    <div className="rounded-lg bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] p-2.5 space-y-2">
+                      <div className="text-[11px] font-semibold text-[var(--ui-accent-text)]">
+                        发现新版本 v{updateState.result.latest}（当前 v{updateState.result.current}）
+                      </div>
+                      {updateState.result.notes && (
+                        <div className="max-h-32 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                          {updateState.result.notes.slice(0, 800)}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <a
+                          href={updateState.result.asset?.url ?? updateState.result.pageUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--ui-accent)] text-white px-2.5 py-1.5 text-[11px] font-medium hover:opacity-90"
+                        >
+                          <Download className="size-3.5" />
+                          {updateState.result.asset ? '下载本平台安装包' : '前往 Releases'}
+                        </a>
+                        <a
+                          href={updateState.result.pageUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          <ExternalLink className="size-3.5" /> 查看全部版本
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
+                  {updateState.phase === 'error' && (
+                    <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                      检查失败：{updateState.message}（可稍后重试，或直接访问 GitHub Releases）
+                    </p>
+                  )}
+                </div>
+
                 {/* Close Window / System Tray Behavior */}
                 <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-2.5">
                   <div>

@@ -1,0 +1,41 @@
+{
+  "version": "1.5.7",
+  "tag": "v1.5.7",
+  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.5.7",
+  "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
+  "publishedAt": "2026-11-29T13:02:30.561Z",
+  "assets": [
+    {
+      "name": "suiji-1.5.7-windows-setup.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.7/suiji-1.5.7-windows-setup.exe"
+    },
+    {
+      "name": "suiji-1.5.7-windows-portable.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.7/suiji-1.5.7-windows-portable.exe"
+    },
+    {
+      "name": "suiji-1.5.7-macos-arm64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.7/suiji-1.5.7-macos-arm64.dmg"
+    },
+    {
+      "name": "suiji-1.5.7-macos-x64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.7/suiji-1.5.7-macos-x64.dmg"
+    },
+    {
+      "name": "suiji-1.5.7-linux-x86_64.AppImage",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.7/suiji-1.5.7-linux-x86_64.AppImage"
+    },
+    {
+      "name": "suiji-1.5.7-linux-amd64.deb",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.7/suiji-1.5.7-linux-amd64.deb"
+    },
+    {
+      "name": "app-debug.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.7/app-debug.apk"
+    },
+    {
+      "name": "Suiji-unsigned.ipa",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.5.7/Suiji-unsigned.ipa"
+    }
+  ]
+}
