@@ -154,11 +154,12 @@ const MainApp: React.FC = () => {
     return () => window.removeEventListener('suiji:open-mobile-create', onOpenCreate);
   }, []);
 
-  // Auto-collapse sidebar on mobile screens & after switching views/docs on mobile
+  // Auto-collapse sidebar on mobile screens & after switching views/docs or opening modals on mobile
   const activeDocIdForMobile = useWorkspaceStore((s) => s.activeDocumentId);
+  const settingsOpenForMobile = useWorkspaceStore((s) => s.settingsOpen);
   useEffect(() => {
     if (isMobile) setSidebarOpen(false);
-  }, [isMobile, mainView, activeDocIdForMobile, setSidebarOpen]);
+  }, [isMobile, mainView, activeDocIdForMobile, settingsOpenForMobile, aiAssistantOpen, setSidebarOpen]);
 
   useEffect(() => {
     const onPreview = (ev: Event) => {

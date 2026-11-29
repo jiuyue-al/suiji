@@ -33,15 +33,28 @@ import {
   Pencil,
   Plus,
   MessageSquareHeart,
+  Bug,
+  Lightbulb,
+  HelpCircle,
+  Send,
+  ChevronRight,
 } from 'lucide-react';
 import { useDeviceMode } from '../utils/platform';
 import { checkForUpdate, type UpdateCheckResult } from '../utils/updater';
-import { buildIssueMarkdown, buildIssueUrl, collectEnvInfo, type FeedbackKind } from '../utils/feedback';
+import {
+  buildIssueMarkdown,
+  buildIssueUrl,
+  collectEnvInfo,
+  FEEDBACK_ENDPOINT,
+  submitFeedbackDirect,
+  type FeedbackKind,
+} from '../utils/feedback';
 import { ACHIEVEMENTS, TOTAL_ACHIEVEMENTS } from '../data/achievements';
 import { AchievementIcon } from './AchievementIcon';
 import { resolveFontFamilyStack } from '../utils/fonts';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { AIProviderManager } from './AIProviderManager';
+import { CloverAIIcon } from './CloverAIIcon';
 import {
   EditorFontFamily,
   EditorWidthMode,
@@ -107,9 +120,15 @@ export const SettingsModal: React.FC = () => {
     | { phase: 'error'; message: string }
   >({ phase: 'idle' });
   const [feedbackKind, setFeedbackKind] = useState<FeedbackKind>('bug');
+  const [feedbackModule, setFeedbackModule] = useState<string>('');
   const [feedbackTitle, setFeedbackTitle] = useState('');
   const [feedbackDetail, setFeedbackDetail] = useState('');
   const [feedbackSteps, setFeedbackSteps] = useState('');
+  const [feedbackContact, setFeedbackContact] = useState('');
+  const [feedbackSending, setFeedbackSending] = useState(false);
+  const [feedbackSentInfo, setFeedbackSentInfo] = useState<{ issueNumber?: number; issueUrl?: string } | null>(null);
+  const [mobileNavMenuOpen, setMobileNavMenuOpen] = useState(false);
+  const mobileNavRef = React.useRef<HTMLElement>(null);
   const [newTagText, setNewTagText] = useState('');
   const [editingTag, setEditingTag] = useState<{ orig: string; text: string } | null>(null);
   const longPressTimerRef = React.useRef<number | null>(null);
@@ -119,15 +138,18 @@ export const SettingsModal: React.FC = () => {
     const onOpenData = () => setTab('data');
     const onOpenAbout = () => setTab('about');
     const onOpenTags = () => setTab('mobile');
+    const onOpenFeedback = () => setTab('feedback');
     window.addEventListener('suiji:open-achievements-tab', onOpenAch);
     window.addEventListener('suiji:open-data-tab', onOpenData);
     window.addEventListener('suiji:open-about-tab', onOpenAbout);
     window.addEventListener('suiji:open-tags-settings', onOpenTags);
+    window.addEventListener('suiji:open-feedback-tab', onOpenFeedback);
     return () => {
       window.removeEventListener('suiji:open-achievements-tab', onOpenAch);
       window.removeEventListener('suiji:open-data-tab', onOpenData);
       window.removeEventListener('suiji:open-about-tab', onOpenAbout);
       window.removeEventListener('suiji:open-tags-settings', onOpenTags);
+      window.removeEventListener('suiji:open-feedback-tab', onOpenFeedback);
     };
   }, []);
 
@@ -185,6 +207,12 @@ export const SettingsModal: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordingId, settings.shortcuts]);
 
+  useEffect(() => {
+    if (!isMobile || !settingsOpen) return;
+    const activeBtn = mobileNavRef.current?.querySelector<HTMLElement>('[data-settings-tab-active="true"]');
+    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [tab, isMobile, settingsOpen]);
+
   if (!settingsOpen) return null;
 
   const handleBackupAll = async () => {
@@ -212,7 +240,7 @@ export const SettingsModal: React.FC = () => {
       { id: 'mindmap', label: '思维导图', icon: Network },
       { id: 'appearance', label: '外观与主题', icon: Palette },
       ...(!isMobile ? [{ id: 'shortcuts', label: '快捷键设置', icon: Keyboard }] : []),
-      { id: 'ai', label: 'AI 模型与 API', icon: Sparkles },
+      { id: 'ai', label: 'AI 模型与 API', icon: CloverAIIcon },
       { id: 'achievements', label: '成就与典藏', icon: Trophy },
       { id: 'data', label: '数据与系统', icon: Database },
       { id: 'feedback', label: '反馈与支持', icon: MessageSquareHeart },
@@ -222,7 +250,7 @@ export const SettingsModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-0 sm:p-4"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-0 sm:p-4"
       onClick={() => setSettingsOpen(false)}
     >
       <div
@@ -240,9 +268,22 @@ export const SettingsModal: React.FC = () => {
         {/* Left Navigation */}
         <div className="w-full sm:w-44 shrink-0 border-b sm:border-b-0 sm:border-r border-slate-200 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-2 sm:p-3 flex flex-col">
           <div className="flex sm:block items-center justify-between px-2 py-1.5 sm:px-2.5 sm:py-2">
-            <span className="text-base sm:text-sm font-bold text-slate-900 dark:text-slate-100">
-              偏好设置
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-base sm:text-sm font-bold text-slate-900 dark:text-slate-100">
+                偏好设置
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileNavMenuOpen((v) => !v)}
+                className={`sm:hidden inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium border transition ${
+                  mobileNavMenuOpen
+                    ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                    : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <span>{mobileNavMenuOpen ? '收起目录' : '全部设置项'}</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => setSettingsOpen(false)}
@@ -251,39 +292,71 @@ export const SettingsModal: React.FC = () => {
               <X className="w-4 h-4" />
             </button>
           </div>
-          <nav className="flex sm:block gap-1 sm:gap-0 sm:space-y-1 text-xs mt-1 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id as TabKey)}
-                  className={`shrink-0 whitespace-nowrap w-auto sm:w-full flex items-center gap-2 rounded-xl px-2.5 py-2 font-medium transition ${
-                    tab === item.id
-                      ? 'bg-white dark:bg-slate-800 text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)] shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/50 border border-transparent'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
 
-          <div className="mt-auto space-y-1.5 hidden sm:block">
-            <button
-              type="button"
-              onClick={() => setTab('about')}
-              className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-medium transition ${
-                tab === 'about'
-                  ? 'border-[var(--ui-accent)] bg-[var(--ui-accent)] text-white'
-                  : 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] text-[var(--ui-accent-text)]'
-              }`}
-            >
-              <Info className="w-3.5 h-3.5" /> 关于随记
-            </button>
+          {/* Mobile Expandable 2-Column All-Settings Grid (zero hunting / zero clipped tabs!) */}
+          {isMobile && mobileNavMenuOpen ? (
+            <div className="grid grid-cols-2 gap-1.5 pt-1.5 pb-1 px-1 animate-pop">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setTab(item.id as TabKey);
+                      setMobileNavMenuOpen(false);
+                    }}
+                    className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium border transition ${
+                      active
+                        ? 'bg-white dark:bg-slate-800 text-[var(--ui-accent-text)] border-[var(--ui-accent)] shadow-xs'
+                        : 'bg-white/60 dark:bg-slate-800/40 text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-slate-700/70'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="relative sm:flex-1 sm:flex sm:flex-col sm:min-h-0">
+              <nav
+                ref={mobileNavRef}
+                onWheel={(e) => {
+                  if (isMobile && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.currentTarget.scrollLeft += e.deltaY;
+                  }
+                }}
+                className="flex sm:flex-1 sm:flex-col gap-1 sm:gap-0 sm:space-y-1 text-xs mt-1 overflow-x-auto sm:overflow-y-auto no-scrollbar pb-0.5 sm:pb-2 pr-6 sm:pr-0 touch-pan-x"
+              >
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-settings-tab-active={active ? 'true' : undefined}
+                      onClick={() => setTab(item.id as TabKey)}
+                      className={`shrink-0 whitespace-nowrap w-auto sm:w-full flex items-center gap-2 rounded-xl px-2.5 py-2 font-medium transition ${
+                        active
+                          ? 'bg-white dark:bg-slate-800 text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)] shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/50 border border-transparent'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </nav>
+              {/* Subtle right-edge fade hint on mobile indicating horizontal swipe */}
+              <div className="sm:hidden pointer-events-none absolute top-0 right-0 bottom-0 w-7 bg-gradient-to-l from-[var(--ui-sidebar-bg)] to-transparent" />
+            </div>
+          )}
+
+          <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 hidden sm:block">
             <button
               type="button"
               onClick={() => {
@@ -1007,15 +1080,155 @@ export const SettingsModal: React.FC = () => {
               </>
             )}
 
-            {tab === 'mindmap' && (
+            {tab === 'mindmap' && (() => {
+              const PREVIEW_PALETTES: Record<
+                MindMapTheme,
+                { label: string; bg: string; root: string; rootText: string; branches: string[]; nodeBg: string; nodeText: string; stroke: string }
+              > = {
+                ocean: { label: '清雅雾蓝', bg: '#f7f9fb', root: '#5a7896', rootText: '#ffffff', branches: ['#6d8eab', '#6c9992', '#828eb5'], nodeBg: '#ffffff', nodeText: '#262d36', stroke: '#d8e0e8' },
+                emerald: { label: '松林青瓷', bg: '#f4f8f5', root: '#56806c', rootText: '#ffffff', branches: ['#68947e', '#6c9c92', '#829c74'], nodeBg: '#ffffff', nodeText: '#24382f', stroke: '#d1e1d7' },
+                morandi: { label: '莫兰迪纸', bg: '#faf8f5', root: '#6e7c85', rootText: '#ffffff', branches: ['#8d99ae', '#b58891', '#759987'], nodeBg: '#ffffff', nodeText: '#2f323b', stroke: '#e0dcd4' },
+                amber: { label: '暖杏手账', bg: '#fbf8f2', root: '#9c7356', rootText: '#ffffff', branches: ['#c28d6b', '#bda062', '#789485'], nodeBg: '#ffffff', nodeText: '#3d2f26', stroke: '#e8dfd0' },
+                lavender: { label: '烟熏香芋', bg: '#f8f6fb', root: '#7c6e96', rootText: '#ffffff', branches: ['#9587ad', '#b58891', '#6d8eab'], nodeBg: '#ffffff', nodeText: '#2f2b38', stroke: '#e2dce8' },
+                rose: { label: '干枯玫瑰', bg: '#fbf6f7', root: '#9e6b73', rootText: '#ffffff', branches: ['#b58891', '#c49b82', '#8d99ae'], nodeBg: '#ffffff', nodeText: '#3a292d', stroke: '#ebd8dc' },
+                oat: { label: '燕麦拿铁', bg: '#f9f6f0', root: '#8c7a66', rootText: '#ffffff', branches: ['#a6927c', '#789485', '#b89a6a'], nodeBg: '#ffffff', nodeText: '#352e26', stroke: '#e5ddd0' },
+                slate: { label: '深邃炭黑', bg: '#181c24', root: '#3b4a62', rootText: '#f8fafc', branches: ['#6d8eab', '#6c9992', '#9587ad'], nodeBg: '#232936', nodeText: '#e2e8f0', stroke: '#334155' },
+              };
+              const pal = PREVIEW_PALETTES[mindMapTheme] ?? PREVIEW_PALETTES.ocean;
+              const edgeStyle = settings.mindMapEdgeStyle ?? 'curve';
+              const rx = Math.min(13, Math.max(2, Math.round((settings.mindMapNodeRadius ?? 10) * 0.65)));
+
+              const makeEdge = (x1: number, y1: number, x2: number, y2: number, vertical = false) => {
+                if (edgeStyle === 'straight') return `M ${x1} ${y1} L ${x2} ${y2}`;
+                if (edgeStyle === 'polyline') {
+                  if (vertical) {
+                    const my = (y1 + y2) / 2;
+                    return `M ${x1} ${y1} L ${x1} ${my} L ${x2} ${my} L ${x2} ${y2}`;
+                  }
+                  const mx = (x1 + x2) / 2;
+                  return `M ${x1} ${y1} L ${mx} ${y1} L ${mx} ${y2} L ${x2} ${y2}`;
+                }
+                if (vertical) {
+                  const my = (y1 + y2) / 2;
+                  return `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`;
+                }
+                const mx = (x1 + x2) / 2;
+                return `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+              };
+
+              return (
               <>
+                {/* Live Interactive MindMap Preview Card */}
+                <div className="rounded-2xl border border-slate-200/85 dark:border-slate-700/80 overflow-hidden shadow-xs">
+                  <div className="flex items-center justify-between px-3.5 py-2 border-b border-slate-200/70 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] text-[11px]">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">实时样式预览</span>
+                    <span className="text-slate-400">
+                      {mindMapLayout === 'logic-right' ? '逻辑结构图' : mindMapLayout === 'mindmap-both' ? '双向思维导图' : '组织架构图'} · {pal.label} · 圆角 {settings.mindMapNodeRadius}px
+                    </span>
+                  </div>
+                  <div style={{ backgroundColor: pal.bg }} className="w-full h-[156px] flex items-center justify-center transition-colors duration-300">
+                    <svg viewBox="0 0 360 148" className="w-full h-full max-w-[380px]" fill="none">
+                      {mindMapLayout === 'logic-right' && (
+                        <>
+                          {/* Edges */}
+                          <path d={makeEdge(98, 74, 152, 34)} stroke={pal.branches[0]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(98, 74, 152, 74)} stroke={pal.branches[1]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(98, 74, 152, 114)} stroke={pal.branches[2]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(226, 34, 266, 22)} stroke={pal.branches[0]} strokeWidth="1.5" strokeLinecap="round" />
+                          <path d={makeEdge(226, 34, 266, 46)} stroke={pal.branches[0]} strokeWidth="1.5" strokeLinecap="round" />
+                          {/* Root */}
+                          <rect x="22" y="58" width="76" height="32" rx={rx} fill={pal.root} />
+                          <text x="60" y="78" textAnchor="middle" fill={pal.rootText} fontSize="11" fontWeight="600">核心主题</text>
+                          {/* Level 1 */}
+                          {[
+                            { y: 21, label: '灵感收集', c: pal.branches[0] },
+                            { y: 61, label: '结构拆解', c: pal.branches[1] },
+                            { y: 101, label: '视觉呈现', c: pal.branches[2] },
+                          ].map((n) => (
+                            <g key={n.label}>
+                              <rect x="152" y={n.y} width="74" height="26" rx={rx} fill={pal.nodeBg} stroke={n.c} strokeWidth="1.4" />
+                              <text x="189" y={n.y + 17} textAnchor="middle" fill={pal.nodeText} fontSize="10">{n.label}</text>
+                            </g>
+                          ))}
+                          {/* Level 2 */}
+                          {[
+                            { y: 12, label: '大纲笔记' },
+                            { y: 36, label: '随手速记' },
+                          ].map((n) => (
+                            <g key={n.label}>
+                              <rect x="266" y={n.y} width="66" height="20" rx={Math.max(2, rx - 2)} fill={pal.nodeBg} stroke={pal.stroke} strokeWidth="1.2" />
+                              <text x="299" y={n.y + 13.5} textAnchor="middle" fill={pal.nodeText} fontSize="9">{n.label}</text>
+                            </g>
+                          ))}
+                        </>
+                      )}
+
+                      {mindMapLayout === 'mindmap-both' && (
+                        <>
+                          {/* Left & Right Edges */}
+                          <path d={makeEdge(142, 74, 96, 42)} stroke={pal.branches[0]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(142, 74, 96, 106)} stroke={pal.branches[2]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(218, 74, 264, 42)} stroke={pal.branches[1]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(218, 74, 264, 106)} stroke={pal.branches[0]} strokeWidth="2" strokeLinecap="round" />
+                          {/* Center Root */}
+                          <rect x="142" y="58" width="76" height="32" rx={rx} fill={pal.root} />
+                          <text x="180" y="78" textAnchor="middle" fill={pal.rootText} fontSize="11" fontWeight="600">核心主题</text>
+                          {/* Left Nodes */}
+                          {[
+                            { y: 29, label: '背景思考', c: pal.branches[0] },
+                            { y: 93, label: '参考资料', c: pal.branches[2] },
+                          ].map((n) => (
+                            <g key={n.label}>
+                              <rect x="24" y={n.y} width="72" height="26" rx={rx} fill={pal.nodeBg} stroke={n.c} strokeWidth="1.4" />
+                              <text x="60" y={n.y + 17} textAnchor="middle" fill={pal.nodeText} fontSize="10">{n.label}</text>
+                            </g>
+                          ))}
+                          {/* Right Nodes */}
+                          {[
+                            { y: 29, label: '核心方案', c: pal.branches[1] },
+                            { y: 93, label: '落地排期', c: pal.branches[0] },
+                          ].map((n) => (
+                            <g key={n.label}>
+                              <rect x="264" y={n.y} width="72" height="26" rx={rx} fill={pal.nodeBg} stroke={n.c} strokeWidth="1.4" />
+                              <text x="300" y={n.y + 17} textAnchor="middle" fill={pal.nodeText} fontSize="10">{n.label}</text>
+                            </g>
+                          ))}
+                        </>
+                      )}
+
+                      {mindMapLayout === 'org-down' && (
+                        <>
+                          {/* Top-down Edges */}
+                          <path d={makeEdge(180, 48, 72, 92, true)} stroke={pal.branches[0]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(180, 48, 180, 92, true)} stroke={pal.branches[1]} strokeWidth="2" strokeLinecap="round" />
+                          <path d={makeEdge(180, 48, 288, 92, true)} stroke={pal.branches[2]} strokeWidth="2" strokeLinecap="round" />
+                          {/* Top Root */}
+                          <rect x="136" y="16" width="88" height="32" rx={rx} fill={pal.root} />
+                          <text x="180" y="36" textAnchor="middle" fill={pal.rootText} fontSize="11" fontWeight="600">项目总览</text>
+                          {/* Bottom Row */}
+                          {[
+                            { x: 34, label: '策划阶段', c: pal.branches[0] },
+                            { x: 142, label: '制作执行', c: pal.branches[1] },
+                            { x: 250, label: '复盘发布', c: pal.branches[2] },
+                          ].map((n) => (
+                            <g key={n.label}>
+                              <rect x={n.x} y="92" width="76" height="28" rx={rx} fill={pal.nodeBg} stroke={n.c} strokeWidth="1.4" />
+                              <text x={n.x + 38} y="110" textAnchor="middle" fill={pal.nodeText} fontSize="10">{n.label}</text>
+                            </g>
+                          ))}
+                        </>
+                      )}
+                    </svg>
+                  </div>
+                </div>
+
                 <div>
                   <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">默认导图结构</div>
                   <div className="grid grid-cols-3 gap-2">
                     {(
                       [
                         { id: 'logic-right', label: '逻辑结构图' },
-                        { id: 'mindmap-both', label: '思维导图' },
+                        { id: 'mindmap-both', label: '双向思维导图' },
                         { id: 'org-down', label: '组织架构图' },
                       ] as { id: MindMapLayout; label: string }[]
                     ).map((l) => (
@@ -1023,9 +1236,9 @@ export const SettingsModal: React.FC = () => {
                         key={l.id}
                         type="button"
                         onClick={() => setMindMapLayout(l.id)}
-                        className={`rounded-xl border py-2 px-3 font-medium transition ${
+                        className={`rounded-xl border py-2 px-2.5 font-medium transition ${
                           mindMapLayout === l.id
-                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] shadow-xs'
                             : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                         }`}
                       >
@@ -1049,9 +1262,9 @@ export const SettingsModal: React.FC = () => {
                         key={e.id}
                         type="button"
                         onClick={() => updateSettings({ mindMapEdgeStyle: e.id })}
-                        className={`rounded-xl border py-2 px-3 font-medium transition ${
+                        className={`rounded-xl border py-2 px-2.5 font-medium transition ${
                           settings.mindMapEdgeStyle === e.id
-                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] shadow-xs'
                             : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                         }`}
                       >
@@ -1079,33 +1292,34 @@ export const SettingsModal: React.FC = () => {
 
                 <div>
                   <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">默认配色方案</div>
-                  <div className="grid grid-cols-5 gap-2">
-                    {(
-                      [
-                        { id: 'ocean', label: '极简蓝' },
-                        { id: 'emerald', label: '鼠尾草' },
-                        { id: 'morandi', label: '莫兰迪' },
-                        { id: 'amber', label: '暖杏陶' },
-                        { id: 'slate', label: '商务暗黑' },
-                      ] as { id: MindMapTheme; label: string }[]
-                    ).map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setMindMapTheme(t.id)}
-                        className={`rounded-xl border py-2 text-center font-medium transition ${
-                          mindMapTheme === t.id
-                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {(Object.keys(PREVIEW_PALETTES) as MindMapTheme[]).map((id) => {
+                      const item = PREVIEW_PALETTES[id];
+                      const active = mindMapTheme === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setMindMapTheme(id)}
+                          className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 font-medium transition ${
+                            active
+                              ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] shadow-xs'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <span
+                            className="size-4 rounded-full shrink-0 border border-black/10"
+                            style={{ backgroundColor: item.root }}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </>
-            )}
+              );
+            })()}
 
             {tab === 'appearance' && (
               <>
@@ -1855,129 +2069,286 @@ export const SettingsModal: React.FC = () => {
 
             {tab === 'feedback' && (
               <div className="space-y-4">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-2.5">
-                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                    <MessageSquareHeart className="size-3.5 text-[var(--ui-accent)]" /> 一键反馈到 GitHub
+                {/* Warm Hero Header */}
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="size-10 shrink-0 rounded-2xl bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] flex items-center justify-center text-[var(--ui-accent)]">
+                      <MessageSquareHeart className="size-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                        帮助随记变得更好
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                        填好后一键跳转到 GitHub 预填页面点提交即可，也可以直接复制内容发给我。
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    填写后点「提交到 GitHub」，会自动打开一个已填好标题、描述和环境信息的 Issue 页面，你只需点一下 Submit。
-                    提交后作者会收到通知并跟进修复。
-                  </p>
+                  <a
+                    href="https://github.com/jiuyue-al/suiji/issues"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)] transition"
+                  >
+                    <Github className="size-3.5" />
+                    <span>全部反馈</span>
+                    <ChevronRight className="size-3" />
+                  </a>
+                </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    {(
-                      [
-                        { id: 'bug' as FeedbackKind, label: 'Bug / 崩溃', icon: '🐞' },
-                        { id: 'feature' as FeedbackKind, label: '功能建议', icon: '💡' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setFeedbackKind(opt.id)}
-                        className={`rounded-xl border py-2 px-2 text-center text-[11px] font-medium transition ${
-                          feedbackKind === opt.id
-                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {opt.icon} {opt.label}
-                      </button>
-                    ))}
+                {/* Main Structured Feedback Card */}
+                <div className="rounded-2xl border border-slate-200/85 dark:border-slate-700/80 bg-[var(--app-bg)] p-4 space-y-4">
+                  {/* Step 1: Feedback Type */}
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-2">
+                      1. 选择反馈类型
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(
+                        [
+                          { id: 'bug' as FeedbackKind, label: 'Bug 报错', icon: Bug },
+                          { id: 'feature' as FeedbackKind, label: '功能建议', icon: Lightbulb },
+                          { id: 'ui' as FeedbackKind, label: '界面体验', icon: Palette },
+                          { id: 'question' as FeedbackKind, label: '使用咨询', icon: HelpCircle },
+                        ] as const
+                      ).map((opt) => {
+                        const Icon = opt.icon;
+                        const active = feedbackKind === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setFeedbackKind(opt.id)}
+                            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 px-2 text-xs font-medium transition ${
+                              active
+                                ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] shadow-xs'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                            }`}
+                          >
+                            <Icon className="size-3.5 shrink-0" />
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <input
-                    value={feedbackTitle}
-                    onChange={(e) => setFeedbackTitle(e.target.value)}
-                    placeholder="一句话描述（例如：手机端导图双指缩放后卡住）"
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs outline-none focus:border-slate-400"
-                  />
+                  {/* Step 2: Module Quick Chips */}
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-2">
+                      2. 涉及模块（可选）
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {['大纲编辑', '思维导图', '自由画板', '看板/日历', '手机/平板适配', 'AI 助手', '导出与备份'].map(
+                        (mod) => {
+                          const active = feedbackModule === mod;
+                          return (
+                            <button
+                              key={mod}
+                              type="button"
+                              onClick={() => setFeedbackModule(active ? '' : mod)}
+                              className={`rounded-full px-2.5 py-1 text-[11px] font-medium border transition ${
+                                active
+                                  ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                                  : 'border-slate-200/80 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                              }`}
+                            >
+                              {mod}
+                            </button>
+                          );
+                        }
+                      )}
+                    </div>
+                  </div>
 
-                  <textarea
-                    value={feedbackDetail}
-                    onChange={(e) => setFeedbackDetail(e.target.value)}
-                    rows={4}
-                    placeholder="详细描述：发生了什么、你期望怎样、有没有报错信息…"
-                    className="w-full resize-y rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs outline-none focus:border-slate-400"
-                  />
+                  {/* Step 3: Title & Details */}
+                  <div className="space-y-2.5">
+                    <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      3. 描述你的问题或想法
+                    </div>
+                    <input
+                      value={feedbackTitle}
+                      onChange={(e) => setFeedbackTitle(e.target.value)}
+                      placeholder="一句话概括（例如：手机端切换思维导图后无法缩放）"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 px-3 py-2.5 text-xs text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] transition"
+                    />
 
-                  <textarea
-                    value={feedbackSteps}
-                    onChange={(e) => setFeedbackSteps(e.target.value)}
-                    rows={2}
-                    placeholder="复现步骤（可选）：1. 打开… 2. 点击… 3. 出现…"
-                    className="w-full resize-y rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs outline-none focus:border-slate-400"
-                  />
+                    <textarea
+                      value={feedbackDetail}
+                      onChange={(e) => setFeedbackDetail(e.target.value)}
+                      rows={4}
+                      placeholder="补充细节：实际发生了什么、你希望怎样表现、或者你的功能设想…"
+                      className="w-full resize-y rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 px-3 py-2.5 text-xs text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] transition leading-relaxed"
+                    />
 
-                  <details className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-2">
-                    <summary className="cursor-pointer text-[11px] text-slate-500 dark:text-slate-400">
-                      自动附带的环境信息（点击展开）
+                    {feedbackKind === 'bug' && (
+                      <textarea
+                        value={feedbackSteps}
+                        onChange={(e) => setFeedbackSteps(e.target.value)}
+                        rows={2}
+                        placeholder="复现步骤（可选）：1. 打开…  2. 点击…  3. 出现…"
+                        className="w-full resize-y rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] transition"
+                      />
+                    )}
+
+                    <input
+                      value={feedbackContact}
+                      onChange={(e) => setFeedbackContact(e.target.value)}
+                      placeholder="联系方式（选填：邮箱 / 微信 / 小红书，方便修复后通知你）"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] transition"
+                    />
+                  </div>
+
+                  {/* Environment Info Collapsible */}
+                  <details className="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 px-3 py-2">
+                    <summary className="cursor-pointer text-[11px] font-medium text-slate-500 dark:text-slate-400 select-none">
+                      自动附带的设备与版本信息（点击预览）
                     </summary>
-                    <pre className="mt-1.5 whitespace-pre-wrap break-all text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    <pre className="mt-2 whitespace-pre-wrap break-all text-[10px] leading-relaxed text-slate-500 dark:text-slate-400 font-mono">
 {collectEnvInfo()}
                     </pre>
                   </details>
 
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!feedbackTitle.trim() && !feedbackDetail.trim()) {
-                          flash('请至少填一句话描述');
-                          return;
-                        }
-                        const url = buildIssueUrl({
-                          kind: feedbackKind,
-                          title: feedbackTitle,
-                          detail: feedbackDetail,
-                          steps: feedbackSteps,
-                        });
-                        window.open(url, '_blank', 'noopener');
-                        flash('已打开 GitHub，点一下 Submit 就提交成功');
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--ui-accent)] text-white px-2.5 py-1.5 text-[11px] font-medium hover:opacity-90"
-                    >
-                      <ExternalLink className="size-3.5" /> 提交到 GitHub
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const md = buildIssueMarkdown({
-                          kind: feedbackKind,
-                          title: feedbackTitle,
-                          detail: feedbackDetail,
-                          steps: feedbackSteps,
-                        });
-                        try {
-                          await navigator.clipboard.writeText(md);
-                          flash('已复制反馈内容，可粘贴到任意地方');
-                        } catch {
-                          flash('复制失败，请手动选择文本');
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                    >
-                      <Copy className="size-3.5" /> 复制内容
-                    </button>
-                    <a
-                      href="https://github.com/jiuyue-al/suiji/issues"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                    >
-                      <Github className="size-3.5" /> 查看已反馈的问题
-                    </a>
-                  </div>
-                </div>
+                  {/* Inline Direct-Send Success Banner */}
+                  {feedbackSentInfo && (
+                    <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/80 dark:bg-emerald-950/40 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-emerald-700 dark:text-emerald-300 animate-pop">
+                      <span className="font-medium">
+                        已成功发送反馈{feedbackSentInfo.issueNumber ? `（#${feedbackSentInfo.issueNumber}）` : ''}，感谢你的支持！
+                      </span>
+                      {feedbackSentInfo.issueUrl && (
+                        <a
+                          href={feedbackSentInfo.issueUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline shrink-0 font-semibold"
+                        >
+                          查看记录
+                        </a>
+                      )}
+                    </div>
+                  )}
 
-                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-1.5">
-                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">反馈小贴士</div>
-                  <ul className="text-[11px] text-slate-500 dark:text-slate-400 space-y-1 list-disc pl-4">
-                    <li>能复现的操作步骤最有用：点哪里、看到什么、期望什么</li>
-                    <li>有截图更快：GitHub 的 Issue 输入框支持直接拖拽图片粘贴</li>
-                    <li>崩溃/白屏请附上错误弹窗或控制台报错文字</li>
-                    <li>只是一句话也行，我看到后会来确认细节</li>
-                  </ul>
+                  {/* Action Buttons (Direct No-Jump Send + Mobile Share / Copy / GitHub Fallback) */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={feedbackSending}
+                        onClick={async () => {
+                          if (!feedbackTitle.trim() && !feedbackDetail.trim()) {
+                            flash('请至少填写一句话描述后再发送');
+                            return;
+                          }
+                          const payload = {
+                            kind: feedbackKind,
+                            moduleTag: feedbackModule,
+                            title: feedbackTitle,
+                            detail: feedbackDetail,
+                            steps: feedbackSteps,
+                            contact: feedbackContact,
+                          };
+                          setFeedbackSentInfo(null);
+                          if (FEEDBACK_ENDPOINT) {
+                            setFeedbackSending(true);
+                            const res = await submitFeedbackDirect(payload);
+                            setFeedbackSending(false);
+                            if (res.ok) {
+                              setFeedbackSentInfo({ issueNumber: res.issueNumber, issueUrl: res.issueUrl });
+                              setFeedbackTitle('');
+                              setFeedbackDetail('');
+                              setFeedbackSteps('');
+                              flash('反馈已直接发送，无需跳转！');
+                              return;
+                            }
+                            flash(`直连发送失败（${res.error || '网络异常'}），已为你打开 GitHub 兜底`);
+                          }
+                          const url = buildIssueUrl(payload);
+                          window.open(url, '_blank', 'noopener');
+                          flash('已打开 GitHub 预填页面，点一下 Submit 即可提交');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ui-accent)] text-white px-4 py-2 text-xs font-semibold shadow-xs hover:opacity-90 active:scale-[0.98] disabled:opacity-50 transition"
+                      >
+                        <Send className="size-3.5" />
+                        <span>
+                          {feedbackSending
+                            ? '正在发送…'
+                            : FEEDBACK_ENDPOINT
+                            ? '一键直接发送'
+                            : '一键提交到 GitHub'}
+                        </span>
+                      </button>
+
+                      {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!feedbackTitle.trim() && !feedbackDetail.trim()) {
+                              flash('请先填写反馈内容');
+                              return;
+                            }
+                            const md = buildIssueMarkdown({
+                              kind: feedbackKind,
+                              moduleTag: feedbackModule,
+                              title: feedbackTitle,
+                              detail: feedbackDetail,
+                              steps: feedbackSteps,
+                              contact: feedbackContact,
+                            });
+                            try {
+                              await navigator.share({ title: `随记反馈：${feedbackTitle || '用户反馈'}`, text: md });
+                            } catch {
+                              // user cancelled share sheet
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                        >
+                          <ExternalLink className="size-3.5" />
+                          <span>系统分享发送</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const md = buildIssueMarkdown({
+                            kind: feedbackKind,
+                            moduleTag: feedbackModule,
+                            title: feedbackTitle,
+                            detail: feedbackDetail,
+                            steps: feedbackSteps,
+                            contact: feedbackContact,
+                          });
+                          try {
+                            await navigator.clipboard.writeText(md);
+                            flash('已复制完整反馈内容，可直接粘贴发送');
+                          } catch {
+                            flash('复制失败，请手动选中复制');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                      >
+                        <Copy className="size-3.5" />
+                        <span>复制反馈</span>
+                      </button>
+                    </div>
+
+                    {(feedbackTitle || feedbackDetail || feedbackSteps || feedbackContact || feedbackModule) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeedbackModule('');
+                          setFeedbackTitle('');
+                          setFeedbackDetail('');
+                          setFeedbackSteps('');
+                          setFeedbackContact('');
+                          flash('已清空表单');
+                        }}
+                        className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-2 py-1"
+                      >
+                        清空
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}

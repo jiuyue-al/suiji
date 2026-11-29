@@ -79,6 +79,7 @@ import { FloatingFormatBar } from './FloatingFormatBar';
 import { AnchoredMenu } from './AnchoredMenu';
 import { DocSettingsPopover, pageBgStyle } from './DocSettingsPopover';
 import { OutlineNavigator } from './OutlineNavigator';
+import { CloverAIIcon } from './CloverAIIcon';
 
 const BATCH_COLORS: { id: BlockBgColor; dot: string }[] = [
   { id: 'none', dot: '#ffffff' },
@@ -3453,7 +3454,7 @@ export const OutlineEditor: React.FC = () => {
             }}
             className="mobile-spring-btn size-9 rounded-full flex items-center justify-center text-[var(--ui-accent)] active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
           >
-            <Sparkles className="size-[18px]" />
+            <CloverAIIcon className="size-5" />
           </button>
           </div>
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   MoreHorizontal,
@@ -88,8 +88,15 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
   const [sheetSubMode, setSheetSubMode] = useState<'menu' | 'rename' | 'move' | 'category'>('menu');
   const [renameText, setRenameText] = useState('');
   const [catManagerOpen, setCatManagerOpen] = useState(false);
+  const [catExpandAll, setCatExpandAll] = useState(false);
   const [newCatInput, setNewCatInput] = useState('');
   const [editingCat, setEditingCat] = useState<{ orig: string; text: string } | null>(null);
+  const catNavRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const activeBtn = catNavRef.current?.querySelector<HTMLElement>('[data-cat-active="true"]');
+    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [activeCategory, catExpandAll]);
   const [confirmState, setConfirmState] = useState<{
     title: string;
     description?: string;
@@ -97,10 +104,15 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
     onConfirm: () => void;
   } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const flash = (msg: string) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     setToast(msg);
-    setTimeout(() => setToast(null), 2200);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2200);
   };
 
   useEffect(() => {
@@ -159,7 +171,7 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
   return (
     <div className="relative flex-1 min-w-0 h-full overflow-y-auto bg-[var(--app-bg)]">
       {toast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[150] rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-1.5 text-xs font-medium shadow-lg animate-pop">
+        <div className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-[150] whitespace-nowrap rounded-full bg-slate-900/95 dark:bg-slate-100/95 text-white dark:text-slate-900 px-4 py-1.5 text-xs font-medium shadow-lg animate-pop">
           {toast}
         </div>
       )}
@@ -267,62 +279,146 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
       {/* Collapsible Horizontal Category Pills + Create / Manage */}
       {!isTrash && (
         settings.mobileCategoriesCollapsed ? (
-          activeCategory !== '全部' ? (
-            <div className="flex items-center justify-between px-4 pt-2.5 pb-1 text-xs">
+          <div className="flex items-center justify-between px-4 pt-2 pb-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => updateSettings({ mobileCategoriesCollapsed: false })}
+              className={`mobile-spring-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition ${
+                activeCategory !== '全部'
+                  ? 'bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] text-[var(--ui-accent-text)]'
+                  : 'bg-slate-100/80 dark:bg-slate-800/70 border border-transparent text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Tag className="size-3" />
+              <span>{activeCategory !== '全部' ? `分类：${activeCategory}` : '分类标签 · 全部'}</span>
+              <ChevronDown className="size-3.5" />
+            </button>
+            {activeCategory !== '全部' ? (
               <button
                 type="button"
-                onClick={() => updateSettings({ mobileCategoriesCollapsed: false })}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] text-[var(--ui-accent-text)] px-3 py-1 font-medium"
-              >
-                <Tag className="size-3" />
-                <span>分类：{activeCategory}</span>
-                <ChevronDown className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveCategory('全部')}
-                className="text-slate-400 hover:text-slate-600 px-2 py-1"
+                onClick={() => {
+                  setActiveCategory('全部');
+                  flash('已清除分类筛选，显示全部文档');
+                }}
+                className="mobile-spring-btn rounded-full px-2.5 py-1 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
               >
                 清除筛选
               </button>
-            </div>
-          ) : null
+            ) : (
+              <button
+                type="button"
+                onClick={() => updateSettings({ mobileCategoriesCollapsed: false })}
+                className="mobile-spring-btn px-2 py-1 text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+              >
+                展开标签
+              </button>
+            )}
+          </div>
         ) : (
-          <div className="flex items-center gap-1.5 px-4 pt-3 pb-1 overflow-x-auto no-scrollbar">
-            {['全部', ...categories].map((cat) => {
-              const active = activeCategory === cat;
-              return (
+          <div className="px-4 pt-2.5 pb-1 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="relative flex-1 min-w-0">
+                {catExpandAll ? (
+                  <div className="flex flex-wrap items-center gap-1.5 animate-pop">
+                    {['全部', ...categories].map((cat) => {
+                      const active = activeCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => {
+                            setActiveCategory(cat);
+                            setCatExpandAll(false);
+                          }}
+                          className={`mobile-spring-btn rounded-full px-3 py-1 text-xs font-medium transition ${
+                            active
+                              ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent)] shadow-xs'
+                              : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-transparent'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => setCatManagerOpen(true)}
+                      className="mobile-spring-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium border border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400"
+                    >
+                      <SlidersHorizontal className="size-3" />
+                      <span>管理</span>
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      ref={catNavRef}
+                      onWheel={(e) => {
+                        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                          e.currentTarget.scrollLeft += e.deltaY;
+                        }
+                      }}
+                      className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x pr-6 py-0.5"
+                    >
+                      {['全部', ...categories].map((cat) => {
+                        const active = activeCategory === cat;
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            data-cat-active={active ? 'true' : undefined}
+                            onClick={() => setActiveCategory(cat)}
+                            className={`mobile-spring-btn shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
+                              active
+                                ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent)] shadow-xs'
+                                : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-transparent'
+                            }`}
+                          >
+                            {cat}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        aria-label="新建或管理分类标签"
+                        onClick={() => setCatManagerOpen(true)}
+                        className="mobile-spring-btn shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium border border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400"
+                      >
+                        <SlidersHorizontal className="size-3" />
+                        <span>管理</span>
+                      </button>
+                    </div>
+                    <div className="pointer-events-none absolute top-0 right-0 bottom-0 w-7 bg-gradient-to-l from-[var(--app-bg)] to-transparent" />
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0 self-start pt-0.5">
                 <button
-                  key={cat}
                   type="button"
-                  onClick={() => setActiveCategory(cat)}
-                  className={`mobile-spring-btn shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-                    active
-                      ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)]'
-                      : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-transparent'
+                  onClick={() => setCatExpandAll((v) => !v)}
+                  className={`mobile-spring-btn rounded-full px-2 py-1 text-[11px] font-medium border transition ${
+                    catExpandAll
+                      ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  {cat}
+                  {catExpandAll ? '收起' : '全部'}
                 </button>
-              );
-            })}
-            <button
-              type="button"
-              aria-label="新建或管理分类标签"
-              onClick={() => setCatManagerOpen(true)}
-              className="mobile-spring-btn shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium border border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400"
-            >
-              <SlidersHorizontal className="size-3" />
-              <span>管理</span>
-            </button>
-            <button
-              type="button"
-              aria-label="收起分类标签栏"
-              onClick={() => updateSettings({ mobileCategoriesCollapsed: true })}
-              className="mobile-spring-btn shrink-0 size-7 rounded-full flex items-center justify-center bg-slate-100/80 dark:bg-slate-800 text-slate-400"
-            >
-              <ChevronUp className="size-3.5" />
-            </button>
+                <button
+                  type="button"
+                  aria-label="折叠分类标签栏"
+                  onClick={() => {
+                    setCatExpandAll(false);
+                    updateSettings({ mobileCategoriesCollapsed: true });
+                    flash('已收起分类标签栏，点击标签胶囊可重新展开');
+                  }}
+                  className="mobile-spring-btn size-6 rounded-full flex items-center justify-center bg-slate-100/80 dark:bg-slate-800 text-slate-400"
+                >
+                  <ChevronUp className="size-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
         )
       )}
@@ -348,7 +444,10 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
                 {activeCategory !== '全部' && (
                   <button
                     type="button"
-                    onClick={() => setActiveCategory('全部')}
+                    onClick={() => {
+                      setActiveCategory('全部');
+                      flash('已清除分类筛选，显示全部文档');
+                    }}
                     className="mobile-spring-btn inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] text-slate-700 dark:text-slate-200 px-4 py-2.5 text-xs font-medium"
                   >
                     查看全部文档

@@ -504,51 +504,54 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
           <div className="pointer-events-none absolute left-10 right-2 bottom-0 h-0.5 rounded-full bg-blue-500" />
         )}
 
-        {/* ALL NODE CONTROLS ON THE LEFT (Enlarged hit areas for effortless clicking!) */}
-        <div className="relative flex items-center shrink-0 mt-[2px] gap-0.5">
-          {/* Quick '+' Insert Media/Embed Menu */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              closeLeftMenu();
-              setInsertMenuOpen((v) => !v);
-            }}
-            title="插入多媒体 / 嵌入视频·音乐·导图 (或输入 /)"
-            className="w-8 h-8 sm:w-6 sm:h-6 flex items-center justify-center rounded-lg sm:rounded-md opacity-65 sm:opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
-          >
-            <Plus className="w-[18px] h-[18px] sm:w-4 sm:h-4" />
-          </button>
-
-          {/* Drag handle + Click to open Heading / Color / Node Settings Menu ON THE LEFT */}
-          <button
-            type="button"
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData('text/plain', node.id);
-              e.dataTransfer.effectAllowed = 'move';
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (e.ctrlKey || e.metaKey || e.shiftKey) {
-                toggleSelectNodeId(node.id);
-                return;
-              }
-              setInsertMenuOpen(false);
-              if (leftMenuPos) {
+        {/* ALL NODE CONTROLS ON THE LEFT (Stacked vertically on mobile/tablet to maximize text width!) */}
+        <div className="relative flex items-start lg:items-center shrink-0 mt-[2px] gap-0.5">
+          {/* Vertical stack of + and drag handle on mobile/tablet; horizontal on desktop */}
+          <div className="flex flex-col lg:flex-row items-center gap-0.5">
+            {/* Quick '+' Insert Media/Embed Menu */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
                 closeLeftMenu();
-              } else {
-                const r = e.currentTarget.getBoundingClientRect();
-                const pos = computePopupPosition(r.left, r.bottom + 4, 224, 460);
-                setLeftMenuPos(pos);
-                setLeftSubPanel('none');
-              }
-            }}
-            title="点击设置标题/样式/待办/颜色/操作 · 拖拽排序 · Ctrl+点击多选"
-            className="w-8 h-8 sm:w-6 sm:h-6 flex items-center justify-center rounded-lg sm:rounded-md cursor-grab active:cursor-grabbing opacity-65 sm:opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
-          >
-            <GripVertical className="w-[18px] h-[18px] sm:w-4 sm:h-4" />
-          </button>
+                setInsertMenuOpen((v) => !v);
+              }}
+              title="插入多媒体 / 嵌入视频·音乐·导图 (或输入 /)"
+              className="w-7 h-6 lg:w-6 lg:h-6 flex items-center justify-center rounded-md opacity-65 lg:opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+
+            {/* Drag handle + Click to open Heading / Color / Node Settings Menu ON THE LEFT */}
+            <button
+              type="button"
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData('text/plain', node.id);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                  toggleSelectNodeId(node.id);
+                  return;
+                }
+                setInsertMenuOpen(false);
+                if (leftMenuPos) {
+                  closeLeftMenu();
+                } else {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const pos = computePopupPosition(r.left, r.bottom + 4, 224, 460);
+                  setLeftMenuPos(pos);
+                  setLeftSubPanel('none');
+                }
+              }}
+              title="点击设置标题/样式/待办/颜色/操作 · 拖拽排序 · Ctrl+点击多选"
+              className="w-7 h-6 lg:w-6 lg:h-6 flex items-center justify-center rounded-md cursor-grab active:cursor-grabbing opacity-65 lg:opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
+            >
+              <GripVertical className="w-4 h-4" />
+            </button>
+          </div>
 
           {/* Collapse toggle */}
           <button

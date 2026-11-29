@@ -227,7 +227,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
             }}
             className="mobile-spring-btn h-9 px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
           >
-            <Sparkles className="size-3.5 text-[var(--ui-accent)]" />
+            <CloverAIIcon className="size-4 text-[var(--ui-accent)]" />
             <span>AI</span>
           </button>
 

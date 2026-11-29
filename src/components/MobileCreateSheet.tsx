@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { createDocumentFromImport, parseMarkdown } from '../utils/importExport';
+import { CloverAIIcon } from './CloverAIIcon';
 
 interface MobileCreateSheetProps {
   open: boolean;
@@ -210,7 +211,7 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
     {
       id: 'ai',
       label: 'AI 创作',
-      icon: Sparkles,
+      icon: CloverAIIcon,
       tone: 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)]/70',
       onClick: handleAICreate,
     },

@@ -1,18 +1,32 @@
 /**
- * 一键反馈：把问题拼成 GitHub Issue 预填链接（无需后端、无需用户 token）。
- * 用户点「提交到 GitHub」→ 浏览器打开已填好的 issue 表单 → 点一次 Submit 即可。
+ * 随记 (SuiJi) 全平台一键反馈引擎：
+ * - 若构建时配置了 VITE_FEEDBACK_ENDPOINT（如免费 Cloudflare Worker 中转），点击「一键发送」直接静默提交到 GitHub Issues，完全不跳转！
+ * - 未配置中转或离线时，自动平滑降级为：手机系统分享 / 一键复制反馈文本 / GitHub 预填页面兜底。
  */
 
 export const FEEDBACK_REPO = 'jiuyue-al/suiji';
 
-export type FeedbackKind = 'bug' | 'feature';
+export const FEEDBACK_ENDPOINT: string =
+  (typeof import.meta !== 'undefined' &&
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_FEEDBACK_ENDPOINT) ||
+  '';
+
+export type FeedbackKind = 'bug' | 'feature' | 'ui' | 'question';
 
 export type FeedbackInput = {
   kind: FeedbackKind;
+  moduleTag?: string;
   title: string;
   detail: string;
   steps?: string;
   contact?: string;
+};
+
+const KIND_META: Record<FeedbackKind, { prefix: string; label: string }> = {
+  bug: { prefix: '[Bug]', label: 'bug' },
+  feature: { prefix: '[建议]', label: 'enhancement' },
+  ui: { prefix: '[界面体验]', label: 'enhancement' },
+  question: { prefix: '[咨询]', label: 'question' },
 };
 
 export function collectEnvInfo(): string {
@@ -25,7 +39,7 @@ export function collectEnvInfo(): string {
     if (/Linux/i.test(ua)) return 'Linux';
     return 'Web';
   })();
-  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'unknown';
+  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.5.7';
   const screenSize =
     typeof window !== 'undefined' ? `${window.innerWidth}×${window.innerHeight}` : 'unknown';
   const lang = typeof navigator !== 'undefined' ? navigator.language : 'unknown';
@@ -38,17 +52,15 @@ export function collectEnvInfo(): string {
   ].join('\n');
 }
 
-export function buildIssueUrl(input: FeedbackInput): string {
-  const kindLabel = input.kind === 'bug' ? '[Bug]' : '[建议]';
-  const title = `${kindLabel} ${(input.title || '').trim() || '请填写一句话描述'}`;
-
+function buildFormattedPayload(input: FeedbackInput) {
+  const meta = KIND_META[input.kind] ?? KIND_META.bug;
+  const mod = input.moduleTag?.trim() ? `[${input.moduleTag.trim()}] ` : '';
+  const title = `${meta.prefix} ${mod}${(input.title || '').trim() || '请填写一句话描述'}`;
   const body = [
     '### 问题 / 建议',
     input.detail.trim() || '_（在这里补充详细描述）_',
     '',
-    ...(input.steps?.trim()
-      ? ['### 复现步骤', input.steps.trim(), '']
-      : []),
+    ...(input.steps?.trim() ? ['### 复现步骤', input.steps.trim(), ''] : []),
     '### 环境信息（自动生成）',
     collectEnvInfo(),
     '',
@@ -56,27 +68,62 @@ export function buildIssueUrl(input: FeedbackInput): string {
     '---',
     '_由「随记」App 内一键反馈生成_',
   ].join('\n');
+  return { title, body, label: meta.label };
+}
 
-  const params = new URLSearchParams({
-    title,
-    body,
-    labels: input.kind === 'bug' ? 'bug' : 'enhancement',
-  });
+export function buildIssueUrl(input: FeedbackInput): string {
+  const { title, body, label } = buildFormattedPayload(input);
+  const params = new URLSearchParams({ title, body, labels: label });
   return `https://github.com/${FEEDBACK_REPO}/issues/new?${params.toString()}`;
 }
 
 /** 兜底：把内容拼成可粘贴的纯文本（打不开浏览器 / 未登录 GitHub 时用） */
 export function buildIssueMarkdown(input: FeedbackInput): string {
-  const kindLabel = input.kind === 'bug' ? '[Bug]' : '[建议]';
-  return [
-    `# ${kindLabel} ${input.title.trim() || '（未填写标题）'}`,
-    '',
-    input.detail.trim(),
-    '',
-    input.steps?.trim() ? `## 复现步骤\n${input.steps.trim()}\n` : '',
-    '## 环境信息',
-    collectEnvInfo(),
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const { title, body } = buildFormattedPayload(input);
+  return `# ${title}\n\n${body}`;
+}
+
+export interface DirectFeedbackResult {
+  ok: boolean;
+  mode: 'direct' | 'fallback';
+  issueNumber?: number;
+  issueUrl?: string;
+  error?: string;
+}
+
+/**
+ * 尝试通过内置无跳转中转接口直接发送反馈（Win / Mac / iOS / Android / PWA 通用）
+ */
+export async function submitFeedbackDirect(input: FeedbackInput): Promise<DirectFeedbackResult> {
+  if (!FEEDBACK_ENDPOINT) {
+    return { ok: false, mode: 'fallback', error: 'NO_ENDPOINT' };
+  }
+  const payload = buildFormattedPayload(input);
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 12000);
+    const res = await fetch(FEEDBACK_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    window.clearTimeout(timer);
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.ok) {
+      return {
+        ok: true,
+        mode: 'direct',
+        issueNumber: typeof data.issueNumber === 'number' ? data.issueNumber : undefined,
+        issueUrl: typeof data.issueUrl === 'string' ? data.issueUrl : undefined,
+      };
+    }
+    return { ok: false, mode: 'direct', error: data?.error || `HTTP ${res.status}` };
+  } catch (err) {
+    return {
+      ok: false,
+      mode: 'direct',
+      error: err instanceof Error ? err.message : '网络连接失败',
+    };
+  }
 }
