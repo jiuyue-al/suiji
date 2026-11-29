@@ -74,6 +74,8 @@
 | Windows 10/11 x64 | `suiji-1.5.4-windows-portable.exe` | 便携版，双击即用 |
 | macOS（Apple 芯片 M1–M4） | `suiji-1.5.4-macos-arm64.dmg` | 未签名，见下方提示 |
 | macOS（Intel） | `suiji-1.5.4-macos-x64.dmg` | 未签名，见下方提示 |
+| Linux x64 | `suiji-1.5.4-linux-x64.AppImage` | 免安装：`chmod +x` 后双击运行（需 FUSE） |
+| Linux x64 | `suiji-1.5.4-linux-x64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
 | Android 8.0+ | `app-debug.apk` | debug 签名，可直装，不可上架 |
 | iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
 
@@ -81,7 +83,7 @@
 
 | 版本 | 发布 | 主要内容 |
 |---|---|---|
-| **v1.5.4** | 2026-11-29 | 移动端顶部栏自适应、底部 Tab 选中态统一 + 点击动效 |
+| **v1.5.4** | 2026-11-29 | 新增 Linux（AppImage / deb）、移动端顶部栏自适应、底部 Tab 选中态统一 + 点击动效 |
 | v1.5.3 | 2026-11-29 | 成就系统（37 枚）、黑胶唱片机、便利贴无限画布、全局字体、多色高亮 |
 | v1.3.0 | 2026-11-28 | 首个四端打包版本（语音转写三引擎 / 多 API 渠道 / 五视图） |
 

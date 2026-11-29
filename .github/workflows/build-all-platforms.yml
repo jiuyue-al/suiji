@@ -1,6 +1,6 @@
 name: Build All Platforms
 
-# 四端一键打包：Windows .exe / macOS .dmg(x64+arm64) / Android .apk / iOS .ipa
+# 五端一键打包：Windows .exe / macOS .dmg(x64+arm64) / Linux .AppImage+.deb / Android .apk / iOS .ipa
 # 用法：GitHub 仓库 → Actions → Build All Platforms → Run workflow
 # 产物：本次运行页面底部的 Artifacts，可分别下载四个平台安装包
 
@@ -222,10 +222,45 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # ───────────────────────── Linux (AppImage + deb) ─────────────────────────
+  linux:
+    name: Linux (.AppImage / .deb)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web + electron bundles
+        run: npm run build
+
+      - name: Package Linux targets
+        run: npx electron-builder --linux AppImage deb --x64 --publish never
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          find release -maxdepth 1 \( -name '*.AppImage' -o -name '*.deb' \) -exec cp {} out/ \;
+          chmod +x out/*.AppImage 2>/dev/null || true
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suiji-linux
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
+
   # ───────────────────── Release（可选） ─────────────────────
   release:
     name: Publish Release
-    needs: [windows, macos, android, ios]
+    needs: [windows, macos, android, ios, linux]
     if: ${{ inputs.publish_release }}
     runs-on: ubuntu-latest
     permissions:

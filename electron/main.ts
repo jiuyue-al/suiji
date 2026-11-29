@@ -51,6 +51,13 @@ if (process.platform === 'win32' && !USE_ACRYLIC_BACKDROP) {
   app.commandLine.appendSwitch('disable-direct-composition');
 }
 
+// Linux：Ubuntu 23.10+ / 部分发行版限制了非特权 user namespace，未签名的 chrome-sandbox
+// 会让 AppImage / deb 一启动就报 "SUID sandbox helper" 并退出。默认关闭 Chromium 沙箱保证能启动，
+// 需要严格沙箱的可设 SUIJI_ENABLE_SANDBOX=1 手动开启（届时需自行修复 chrome-sandbox 权限）。
+if (process.platform === 'linux' && process.env.SUIJI_ENABLE_SANDBOX !== '1') {
+  app.commandLine.appendSwitch('no-sandbox');
+}
+
 // Ensure single instance: launching again restores the window cleanly from system tray!
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
