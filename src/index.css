@@ -761,43 +761,6 @@ body,
   color: #60a5fa;
 }
 
-/* ── 移动端底部 Tab 点击动效 ───────────────────────────── */
-@keyframes suijiTabPop {
-  0% { transform: scale(1); }
-  40% { transform: scale(0.82); }
-  70% { transform: scale(1.08); }
-  100% { transform: scale(1); }
-}
-
-.suiji-tab {
-  transition:
-    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
-    color 0.18s ease,
-    background-color 0.18s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.suiji-tab:active {
-  transform: scale(0.9);
-  background-color: var(--ui-accent-soft);
-}
-
-.suiji-tab > svg,
-.suiji-tab > span {
-  pointer-events: none;
-}
-
-.suiji-tab-active > svg {
-  animation: suijiTabPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .suiji-tab,
-  .suiji-tab-active > svg {
-    animation: none;
-    transition: none;
-  }
-}
 @layer utilities {
   /* 隐藏滚动条但保留滚动能力（移动端工具条横向滚动用） */
   .no-scrollbar {
