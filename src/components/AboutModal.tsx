@@ -1,11 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, FolderOpen, ShieldCheck, Sparkles, Layers, Cpu, User, Trophy } from 'lucide-react';
+import { X, FolderOpen, ShieldCheck, Sparkles, Layers, Cpu, User, Trophy, Github, Copy, Check, ExternalLink } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { TOTAL_ACHIEVEMENTS } from '../data/achievements';
 
 declare const __APP_VERSION__: string | undefined;
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.5.3';
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.5.5';
+const GITHUB_REPO_URL = 'https://github.com/jiuyue-al/suiji.git';
+const GITHUB_WEB_URL = 'https://github.com/jiuyue-al/suiji';
 
 export const AboutModal: React.FC = () => {
   const {
@@ -18,6 +20,7 @@ export const AboutModal: React.FC = () => {
   } = useWorkspaceStore();
   const logoClicksRef = useRef<number[]>([]);
   const cooldownRef = useRef<number>(0);
+  const [copiedRepo, setCopiedRepo] = useState(false);
 
   useEffect(() => {
     if (!aboutOpen) return;
@@ -148,6 +151,51 @@ export const AboutModal: React.FC = () => {
                   纯本地优先存储
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* GitHub Repository Link */}
+          <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="size-8 shrink-0 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200">
+                <Github className="size-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                  GitHub 开源仓库
+                </div>
+                <a
+                  href={GITHUB_WEB_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs font-medium text-[var(--ui-accent-text)] hover:underline truncate block select-text"
+                >
+                  {GITHUB_REPO_URL}
+                </a>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                title="复制仓库链接"
+                onClick={() => {
+                  void navigator.clipboard?.writeText?.(GITHUB_REPO_URL);
+                  setCopiedRepo(true);
+                  setTimeout(() => setCopiedRepo(false), 1800);
+                }}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-100"
+              >
+                {copiedRepo ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
+              </button>
+              <a
+                href={GITHUB_WEB_URL}
+                target="_blank"
+                rel="noreferrer"
+                title="在浏览器打开 GitHub"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-100"
+              >
+                <ExternalLink className="size-3.5" />
+              </a>
             </div>
           </div>
 

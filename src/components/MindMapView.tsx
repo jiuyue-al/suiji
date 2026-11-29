@@ -22,7 +22,10 @@ import {
   ChevronsDownUp,
   Film,
   X,
+  Lock,
+  Unlock,
 } from 'lucide-react';
+import { useIsMobile } from '../utils/platform';
 import {
   MediaEmbed,
   MindMapCustomTheme,
@@ -605,6 +608,20 @@ export const MindMapView: React.FC = () => {
   const [isPanning, setIsPanning] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const panStartRef = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
+  const isMobile = useIsMobile();
+  const [mobileStyleOpen, setMobileStyleOpen] = useState(false);
+  const mindMapLocked = Boolean(settings.mobileMindMapLocked);
+  const touchGestureRef = useRef<{
+    mode: 'pan' | 'pinch';
+    startX: number;
+    startY: number;
+    panX: number;
+    panY: number;
+    startDist: number;
+    startScale: number;
+    midX: number;
+    midY: number;
+  } | null>(null);
 
   // Multi-selection & marquee box selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -1133,7 +1150,65 @@ export const MindMapView: React.FC = () => {
     <div
       ref={containerRef}
       style={{ backgroundColor: palette.bg }}
-      className="relative flex-1 h-full overflow-hidden select-none"
+      className="relative flex-1 h-full overflow-hidden select-none touch-none"
+      onTouchStart={(e) => {
+        if (e.touches.length === 1) {
+          const t = e.touches[0];
+          touchGestureRef.current = {
+            mode: 'pan',
+            startX: t.clientX,
+            startY: t.clientY,
+            panX: pan.x,
+            panY: pan.y,
+            startDist: 0,
+            startScale: scale,
+            midX: 0,
+            midY: 0,
+          };
+        } else if (e.touches.length === 2) {
+          const t1 = e.touches[0];
+          const t2 = e.touches[1];
+          const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+          const rect = containerRef.current?.getBoundingClientRect();
+          const midX = (t1.clientX + t2.clientX) / 2 - (rect?.left ?? 0);
+          const midY = (t1.clientY + t2.clientY) / 2 - (rect?.top ?? 0);
+          touchGestureRef.current = {
+            mode: 'pinch',
+            startX: midX,
+            startY: midY,
+            panX: pan.x,
+            panY: pan.y,
+            startDist: Math.max(10, dist),
+            startScale: scale,
+            midX,
+            midY,
+          };
+        }
+      }}
+      onTouchMove={(e) => {
+        const g = touchGestureRef.current;
+        if (!g) return;
+        if (e.touches.length === 1 && g.mode === 'pan') {
+          const t = e.touches[0];
+          setPan({
+            x: g.panX + (t.clientX - g.startX),
+            y: g.panY + (t.clientY - g.startY),
+          });
+        } else if (e.touches.length === 2 && g.mode === 'pinch') {
+          const t1 = e.touches[0];
+          const t2 = e.touches[1];
+          const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+          const nextScale = Math.min(2.5, Math.max(0.25, g.startScale * (dist / g.startDist)));
+          setPan({
+            x: g.midX - (g.midX - g.panX) * (nextScale / g.startScale),
+            y: g.midY - (g.midY - g.panY) * (nextScale / g.startScale),
+          });
+          setScale(nextScale);
+        }
+      }}
+      onTouchEnd={() => {
+        touchGestureRef.current = null;
+      }}
       onWheel={(e) => {
         e.preventDefault();
         const rect = containerRef.current?.getBoundingClientRect();
@@ -1183,8 +1258,8 @@ export const MindMapView: React.FC = () => {
       onMouseUp={handleCanvasMouseUp}
       onMouseLeave={handleCanvasMouseUp}
     >
-      {/* Top Floating Mind Map Control Panel */}
-      <div className="absolute top-3.5 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+      {/* Top Floating Mind Map Control Panel (Desktop & Tablet) */}
+      <div className="hidden md:flex absolute top-3.5 left-4 right-4 z-20 flex-wrap items-center justify-between gap-2 pointer-events-none">
         {/* Left: Layout & Visual Style Capsule */}
         <div
           onMouseDown={(e) => e.stopPropagation()}
@@ -1606,10 +1681,10 @@ export const MindMapView: React.FC = () => {
           document.body
         )}
 
-      {/* Bottom-Right Dedicated Zoom & Fit Capsule */}
+      {/* Bottom-Right Dedicated Zoom & Fit Capsule (Desktop & Tablet) */}
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="absolute bottom-3.5 right-4 z-20 flex items-center gap-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 px-1.5 py-1 shadow-sm text-xs"
+        className="hidden md:flex absolute bottom-3.5 right-4 z-20 items-center gap-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 px-1.5 py-1 shadow-sm text-xs"
       >
         <button
           type="button"
@@ -1663,9 +1738,184 @@ export const MindMapView: React.FC = () => {
           {mindToast}
         </div>
       )}
-      <div className="absolute bottom-3 left-3 z-10 rounded-lg bg-white/85 dark:bg-slate-800/85 backdrop-blur px-2.5 py-1 text-[11px] text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700 pointer-events-none">
+      <div className="hidden md:block absolute bottom-3 left-3 z-10 rounded-lg bg-white/85 dark:bg-slate-800/85 backdrop-blur px-2.5 py-1 text-[11px] text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700 pointer-events-none">
         左键拖拽框选 · 中键 / 空格+拖拽平移画布 · 右键菜单 · Shift+拖节点重组父子 · 双击编辑
       </div>
+
+      {/* Mobile Floating Bottom Pill Toolbar for MindMap */}
+      {isMobile && (
+        <div
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)' }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          className="fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 h-12 px-2.5 rounded-full border border-slate-200/85 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_8px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.5)]"
+        >
+          <button
+            type="button"
+            aria-label="导图主题与布局"
+            onClick={() => setMobileStyleOpen(true)}
+            className="size-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+          >
+            <Palette className="size-5" />
+          </button>
+          <button
+            type="button"
+            aria-label="居中适应画布"
+            onClick={fitView}
+            className="size-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+          >
+            <Maximize2 className="size-[18px]" />
+          </button>
+          <button
+            type="button"
+            aria-label={mindMapLocked ? '解锁编辑' : '锁定防误触'}
+            onClick={() => {
+              const next = !mindMapLocked;
+              updateSettings({ mobileMindMapLocked: next });
+              flashMind(next ? '已锁定防误触（单指平移 / 双指缩放）' : '已解锁导图编辑');
+            }}
+            className={`size-10 rounded-full flex items-center justify-center transition ${
+              mindMapLocked
+                ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                : 'text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800'
+            }`}
+          >
+            {mindMapLocked ? <Lock className="size-[18px]" /> : <Unlock className="size-[18px]" />}
+          </button>
+          {!mindMapLocked && primarySelectedId && primarySelectedId !== '__root__' && (
+            <button
+              type="button"
+              aria-label="添加子节点"
+              onClick={() => {
+                const created = insertChildNode(primarySelectedId, '新节点');
+                if (created) setSelectedIds([created]);
+              }}
+              className="h-9 px-3 rounded-full bg-[var(--ui-accent)] text-white text-xs font-semibold inline-flex items-center gap-1 ml-0.5 active:scale-95 transition"
+            >
+              <Plus className="size-3.5" /> 子节点
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Mobile MindMap Style & Layout Bottom Sheet */}
+      {isMobile &&
+        mobileStyleOpen &&
+        createPortal(
+          <div
+            data-floating-panel="true"
+            onClick={() => setMobileStyleOpen(false)}
+            className="fixed inset-0 z-[130] flex flex-col justify-end bg-slate-900/40 backdrop-blur-[2px]"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)' }}
+              className="w-full rounded-t-3xl bg-[var(--app-bg)] border-t border-slate-200/80 dark:border-slate-700/80 shadow-2xl px-5 pt-3 space-y-4 animate-sheet-up text-xs"
+            >
+              <div className="mx-auto w-10 h-1 rounded-full bg-slate-300/80 dark:bg-slate-600/80" />
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">导图风格与布局</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileStyleOpen(false)}
+                  className="size-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-medium text-slate-400 mb-2">结构布局</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'mindmap-both', label: '双向导图' },
+                      { id: 'logic-right', label: '逻辑结构' },
+                      { id: 'org-down', label: '向下组织' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setMindMapLayout(opt.id);
+                        setTimeout(fitView, 60);
+                      }}
+                      className={`py-2.5 rounded-xl font-medium border transition ${
+                        mindMapLayout === opt.id
+                          ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-medium text-slate-400 mb-2">配色主题</div>
+                <div className="grid grid-cols-4 gap-2">
+                  {(Object.keys(THEMES) as MindMapTheme[]).map((k) => {
+                    const active = !customTheme?.enabled && mindMapTheme === k;
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => {
+                          setMindMapTheme(k);
+                          updateSettings({
+                            mindMapCustomTheme: { ...(settings.mindMapCustomTheme ?? {}), enabled: false },
+                          });
+                        }}
+                        className={`flex flex-col items-center gap-1.5 py-2 rounded-xl border transition ${
+                          active
+                            ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]'
+                            : 'border-slate-200/80 dark:border-slate-700'
+                        }`}
+                      >
+                        <span
+                          className="size-5 rounded-full shadow-xs"
+                          style={{ backgroundColor: THEMES[k].rootFill }}
+                        />
+                        <span className="text-[11px] text-slate-700 dark:text-slate-200">
+                          {THEMES[k].name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-medium text-slate-400 mb-2">连线样式</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'curve', label: '贝塞尔曲线' },
+                      { id: 'polyline', label: '折线' },
+                      { id: 'straight', label: '直线' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateSettings({ mindMapEdgeStyle: opt.id })}
+                      className={`py-2 rounded-xl font-medium border transition ${
+                        (settings.mindMapEdgeStyle ?? 'curve') === opt.id
+                          ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Marquee Box Selection Overlay */}
       {marquee && (Math.abs(marquee.x2 - marquee.x1) > 4 || Math.abs(marquee.y2 - marquee.y1) > 4) && (

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   PanelLeft,
   ListTree,
@@ -11,7 +12,6 @@ import {
   Sun,
   Search,
   Presentation,
-  Check,
   PenTool,
   Settings,
   ChevronLeft,
@@ -19,13 +19,27 @@ import {
   Square,
   Copy,
   X,
-  Sparkles,
   Pin,
+  Menu,
+  ArrowLeft,
+  MoreHorizontal,
+  RefreshCw,
+  CheckCircle2,
+  List,
+  LayoutGrid,
+  Kanban,
+  StickyNote,
+  Trash2,
+  Share2,
+  Tag,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { CloverAIIcon } from './CloverAIIcon';
 import { exportToHtml, exportToMarkdown, exportToOpml, exportToWord } from '../utils/importExport';
-import { isMacDesktop, useIsMobile } from '../utils/platform';
+import { findNodePath, stripHtml } from '../utils/tree';
+import { isMacDesktop, useDeviceMode } from '../utils/platform';
 
 const BrandIcon: React.FC = () => (
   <svg viewBox="0 0 32 32" className="size-6 shrink-0" fill="none">
@@ -43,17 +57,27 @@ const BrandIcon: React.FC = () => (
 
 export const TopBar: React.FC = () => {
   const {
+    folders,
     documents,
     activeDocumentId,
+    zoomNodeId,
+    setZoomNodeId,
     sidebarOpen,
     setSidebarOpen,
+    sidebarFilter,
+    setSidebarFilter,
     mainView,
     setMainView,
     viewMode,
     setViewMode,
+    viewMemory,
+    updateViewMemory,
+    settings,
+    updateSettings,
     theme,
     toggleTheme,
     saveStatus,
+    persist,
     undo,
     redo,
     undoStack,
@@ -61,6 +85,7 @@ export const TopBar: React.FC = () => {
     setCommandPaletteOpen,
     setSettingsOpen,
     setAboutOpen,
+    setShareDocId,
     easterEggOpen,
     triggerEasterEgg,
     unlockAchievement,
@@ -71,6 +96,7 @@ export const TopBar: React.FC = () => {
   } = useWorkspaceStore();
 
   const [exportOpen, setExportOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showSlowSaving, setShowSlowSaving] = useState(false);
 
   // Only show "保存中..." if a save genuinely takes > 2.5s; prevents distracting flicker during autosave
@@ -181,7 +207,533 @@ export const TopBar: React.FC = () => {
   };
 
   const macDesktop = isMacDesktop();
-  const isMobile = useIsMobile();
+  const deviceMode = useDeviceMode();
+  const isMobile = deviceMode === 'mobile';
+  const currentFolder = folders.find((f) => f.id === sidebarFilter) ?? null;
+  const mobileOverviewMode = settings.mobileOverviewMode ?? 'list';
+
+  // Close mobile popover when switching view
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [mainView, sidebarFilter, viewMode]);
+
+  if (isMobile) {
+    const viewTitles: Record<string, string> = {
+      kanban: '项目看板',
+      notes: '便利贴',
+      graph: '关系图谱',
+      templates: '模板中心',
+      'ai-create': 'AI 创作',
+      profile: '我的空间',
+    };
+
+    const zoomedPath = (doc && zoomNodeId ? findNodePath(doc.nodes, zoomNodeId) : null) ?? [];
+    const zoomedLabel =
+      zoomedPath.length > 0 ? stripHtml(zoomedPath[zoomedPath.length - 1].content).trim() || '当前节点' : '';
+
+    const handleMobileEditorBack = () => {
+      if (doc && zoomNodeId) {
+        const path = findNodePath(doc.nodes, zoomNodeId) ?? [];
+        if (path.length >= 2) {
+          setZoomNodeId(path[path.length - 2].id);
+        } else {
+          setZoomNodeId(null);
+        }
+        return;
+      }
+      setMainView('home');
+    };
+
+    return (
+      <>
+        <header
+          style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+          className="shrink-0 bg-[var(--app-bg)] border-b border-slate-100 dark:border-slate-800/80 select-none z-30"
+        >
+          <div className="h-13 px-3 flex items-center justify-between gap-2">
+            {/* Left region */}
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              {mainView === 'home' && currentFolder ? (
+                <>
+                  <button
+                    type="button"
+                    aria-label="返回上一级"
+                    onClick={() => setSidebarFilter(currentFolder.parentId || 'all')}
+                    className="size-9 -ml-1 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <ArrowLeft className="size-5" />
+                  </button>
+                  <span className="text-[17px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                    {currentFolder.name}
+                  </span>
+                </>
+              ) : mainView === 'home' ? (
+                <>
+                  <button
+                    type="button"
+                    aria-label="打开侧边栏"
+                    onClick={() => setSidebarOpen(!sidebarOpen)}
+                    className="size-9 -ml-1 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
+                  >
+                    <Menu className="size-5" />
+                  </button>
+                  {sidebarFilter === 'trash' ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[17px] font-bold text-slate-900 dark:text-slate-100">回收站</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-4 pl-1 overflow-x-auto no-scrollbar">
+                      {(
+                        [
+                          { id: 'all', label: '全部' },
+                          { id: 'recent', label: '最近' },
+                          { id: 'starred', label: '收藏' },
+                        ] as const
+                      ).map((tab) => {
+                        const active = sidebarFilter === tab.id || (tab.id === 'all' && sidebarFilter === 'root');
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => {
+                              setSidebarFilter(tab.id);
+                              if (tab.id === 'all') {
+                                updateViewMemory({ overviewCategory: '全部' });
+                              }
+                            }}
+                            className={`relative py-1 text-[16px] transition whitespace-nowrap ${
+                              active
+                                ? 'font-bold text-slate-900 dark:text-slate-50'
+                                : 'font-medium text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {tab.label}
+                            {active && (
+                              <span className="absolute left-1/2 -translate-x-1/2 -bottom-0.5 w-4 h-[2.5px] rounded-full bg-[var(--ui-accent)]" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              ) : mainView === 'editor' ? (
+                <>
+                  <button
+                    type="button"
+                    aria-label="打开目录抽屉"
+                    onClick={() => setSidebarOpen(!sidebarOpen)}
+                    className="size-9 -ml-1 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
+                  >
+                    <Menu className="size-5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={zoomNodeId ? '返回上一级节点' : '返回文档列表'}
+                    onClick={handleMobileEditorBack}
+                    className="size-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
+                  >
+                    <ArrowLeft className="size-5" />
+                  </button>
+                  {doc && (
+                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">
+                      {zoomNodeId ? zoomedLabel : doc.title || '无标题文档'}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    aria-label="打开侧边栏"
+                    onClick={() => setSidebarOpen(!sidebarOpen)}
+                    className="size-9 -ml-1 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
+                  >
+                    <Menu className="size-5" />
+                  </button>
+                  <span className="text-[17px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                    {viewTitles[mainView] || '随记'}
+                  </span>
+                </>
+              )}
+            </div>
+
+            {/* Right region */}
+            <div className="flex items-center gap-0.5 shrink-0">
+              {mainView === 'editor' ? (
+                <>
+                  <button
+                    type="button"
+                    aria-label="撤销"
+                    onClick={undo}
+                    disabled={undoStack.length === 0}
+                    className="size-9 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-25 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <Undo2 className="size-[18px]" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="重做"
+                    onClick={redo}
+                    disabled={redoStack.length === 0}
+                    className="size-9 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-25 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <Redo2 className="size-[18px]" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={viewMode === 'mindmap' ? '切换到大纲视图' : '切换到思维导图'}
+                    onClick={() => setViewMode(viewMode === 'mindmap' ? 'outline' : 'mindmap')}
+                    className="size-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    {viewMode === 'mindmap' ? (
+                      <ListTree className="size-5" />
+                    ) : (
+                      <Network className="size-5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="更多文档操作"
+                    onClick={() => setMobileMenuOpen((v) => !v)}
+                    className="size-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <MoreHorizontal className="size-5" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    aria-label="搜索文档"
+                    onClick={() => setCommandPaletteOpen(true)}
+                    className="size-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                  >
+                    <Search className="size-[19px]" />
+                  </button>
+                  {mainView === 'home' ? (
+                    <button
+                      type="button"
+                      aria-label="排序与视图菜单"
+                      onClick={() => setMobileMenuOpen((v) => !v)}
+                      className="size-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                    >
+                      <MoreHorizontal className="size-5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label="AI 助手"
+                      onClick={() => setAiAssistantOpen(!aiAssistantOpen)}
+                      className="size-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                    >
+                      <CloverAIIcon className="size-[18px] text-[var(--ui-accent)]" />
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Mobile Top-Right Popover Menu (Home Sort/View/Tools OR Editor More Actions) */}
+        {mobileMenuOpen &&
+          createPortal(
+            <div
+              data-floating-panel="true"
+              onClick={() => setMobileMenuOpen(false)}
+              className="fixed inset-0 z-[130] bg-slate-900/20"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{ top: 'calc(env(safe-area-inset-top, 0px) + 52px)' }}
+                className="fixed right-3 w-64 rounded-2xl border border-slate-200/85 dark:border-slate-700 bg-[var(--app-bg)] shadow-2xl p-3 space-y-3 text-xs animate-pop"
+              >
+                {mainView === 'home' ? (
+                  <>
+                    <div>
+                      <div className="px-1.5 pb-1.5 text-[11px] font-medium text-slate-400">操作</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void persist();
+                          setMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <span>立即保存数据</span>
+                        <RefreshCw className="size-4 text-slate-400" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.dispatchEvent(new CustomEvent('suiji:toggle-mobile-multiselect'));
+                          setMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <span>多选管理</span>
+                        <CheckCircle2 className="size-4 text-slate-400" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          toggleTheme();
+                          setMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <span>{theme === 'dark' ? '切换浅色模式' : '切换深色模式'}</span>
+                        {theme === 'dark' ? (
+                          <Sun className="size-4 text-amber-400" />
+                        ) : (
+                          <Moon className="size-4 text-slate-400" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateSettings({
+                            mobileCategoriesCollapsed: !settings.mobileCategoriesCollapsed,
+                          });
+                          setMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <span>{settings.mobileCategoriesCollapsed ? '展开分类标签栏' : '折叠分类标签栏'}</span>
+                        {settings.mobileCategoriesCollapsed ? (
+                          <ChevronDown className="size-4 text-slate-400" />
+                        ) : (
+                          <ChevronUp className="size-4 text-slate-400" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          window.dispatchEvent(new CustomEvent('suiji:open-tags-settings'));
+                          setSettingsOpen(true);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <span>管理分类标签</span>
+                        <Tag className="size-4 text-slate-400" />
+                      </button>
+                    </div>
+
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                      <div className="px-1.5 pb-2 text-[11px] font-medium text-slate-400">排序方式</div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(
+                          [
+                            { id: 'updated', label: '按编辑时间' },
+                            { id: 'created', label: '按创建时间' },
+                            { id: 'title', label: '按标题' },
+                            { id: 'manual', label: '自定义排序' },
+                          ] as const
+                        ).map((opt) => {
+                          const active = viewMemory.overviewSortBy === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                updateViewMemory({ overviewSortBy: opt.id });
+                                setMobileMenuOpen(false);
+                              }}
+                              className={`py-2 px-2 rounded-xl text-xs font-medium border transition ${
+                                active
+                                  ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                                  : 'border-transparent bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                      <div className="px-1.5 pb-2 text-[11px] font-medium text-slate-400">视图</div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateSettings({ mobileOverviewMode: 'list' });
+                            setMobileMenuOpen(false);
+                          }}
+                          className={`py-2 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition ${
+                            mobileOverviewMode === 'list'
+                              ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                              : 'border-transparent bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <List className="size-3.5" /> 列表
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateSettings({ mobileOverviewMode: 'grid' });
+                            setMobileMenuOpen(false);
+                          }}
+                          className={`py-2 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition ${
+                            mobileOverviewMode === 'grid'
+                              ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                              : 'border-transparent bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <LayoutGrid className="size-3.5" /> 网格
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                      <div className="px-1.5 pb-1.5 text-[11px] font-medium text-slate-400">快捷空间</div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMainView('kanban');
+                            setMobileMenuOpen(false);
+                          }}
+                          className="py-2 rounded-xl bg-slate-100/70 dark:bg-slate-800 flex flex-col items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300"
+                        >
+                          <Kanban className="size-3.5" /> 看板
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMainView('notes');
+                            setMobileMenuOpen(false);
+                          }}
+                          className="py-2 rounded-xl bg-slate-100/70 dark:bg-slate-800 flex flex-col items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300"
+                        >
+                          <StickyNote className="size-3.5" /> 便利贴
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSidebarFilter('trash');
+                            setMainView('home');
+                            setMobileMenuOpen(false);
+                          }}
+                          className="py-2 rounded-xl bg-slate-100/70 dark:bg-slate-800 flex flex-col items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300"
+                        >
+                          <Trash2 className="size-3.5" /> 回收站
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  /* Editor More Menu */
+                  <>
+                    <div>
+                      <div className="px-1.5 pb-2 text-[11px] font-medium text-slate-400">文档视图</div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(
+                          [
+                            { id: 'outline', label: '大纲', icon: ListTree },
+                            { id: 'mindmap', label: '导图', icon: Network },
+                            { id: 'whiteboard', label: '画板', icon: PenTool },
+                          ] as const
+                        ).map((m) => {
+                          const Icon = m.icon;
+                          const active = viewMode === m.id;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => {
+                                setViewMode(m.id);
+                                setMobileMenuOpen(false);
+                              }}
+                              className={`py-2 rounded-xl flex flex-col items-center gap-1 text-[11px] font-medium border transition ${
+                                active
+                                  ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                                  : 'border-transparent bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              <Icon className="size-3.5" />
+                              {m.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-2 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAiAssistantOpen(true);
+                          setMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <span>AI 智能助手</span>
+                        <CloverAIIcon className="size-4 text-[var(--ui-accent)]" />
+                      </button>
+                      {doc && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShareDocId(doc.id);
+                            setMobileMenuOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                        >
+                          <span>分享文档</span>
+                          <Share2 className="size-4 text-slate-400" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void triggerExport('md');
+                          setMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <span>导出 Markdown</span>
+                        <Download className="size-4 text-slate-400" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          toggleTheme();
+                          setMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <span>{theme === 'dark' ? '切换浅色模式' : '切换深色模式'}</span>
+                        {theme === 'dark' ? (
+                          <Sun className="size-4 text-amber-400" />
+                        ) : (
+                          <Moon className="size-4 text-slate-400" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsOpen(true);
+                          setMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <span>偏好设置</span>
+                        <Settings className="size-4 text-slate-400" />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>,
+            document.body
+          )}
+      </>
+    );
+  }
 
   return (
     <header
@@ -209,10 +761,10 @@ export const TopBar: React.FC = () => {
             setAboutOpen(true);
           }}
           title="返回文档总览（右键查看关于随记 · 连点 5 次有彩蛋）"
-          className="flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+          className="shrink-0 whitespace-nowrap flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 hover:bg-slate-200/60 dark:hover:bg-slate-800"
         >
           <BrandIcon />
-          <span className="hidden sm:inline font-semibold text-sm text-slate-800 dark:text-slate-100">
+          <span className="hidden lg:inline font-semibold text-sm text-slate-800 dark:text-slate-100 whitespace-nowrap">
             随记
           </span>
         </button>
@@ -221,20 +773,29 @@ export const TopBar: React.FC = () => {
           <>
             <button
               type="button"
-              onClick={() => setMainView('home')}
-              className="ml-1 hidden sm:inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100"
+              onClick={() => {
+                if (doc && zoomNodeId) {
+                  const path = findNodePath(doc.nodes, zoomNodeId) ?? [];
+                  setZoomNodeId(path.length >= 2 ? path[path.length - 2].id : null);
+                  return;
+                }
+                setMainView('home');
+              }}
+              title={zoomNodeId ? '返回上一级节点' : '返回全部文档'}
+              className="ml-0.5 shrink-0 whitespace-nowrap hidden sm:inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100"
             >
-              <ChevronLeft className="w-3.5 h-3.5" /> 全部文档
+              <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xl:inline">{zoomNodeId ? '上一级' : '全部文档'}</span>
             </button>
 
-            <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5 hidden sm:block" />
+            <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5 hidden sm:block shrink-0" />
 
             <button
               type="button"
               onClick={undo}
               disabled={undoStack.length === 0}
               title="撤销 (Ctrl+Z)"
-              className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30"
+              className="shrink-0 hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30"
             >
               <Undo2 className="w-3.5 h-3.5" />
             </button>
@@ -243,14 +804,14 @@ export const TopBar: React.FC = () => {
               onClick={redo}
               disabled={redoStack.length === 0}
               title="重做 (Ctrl+Shift+Z)"
-              className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30"
+              className="shrink-0 hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30"
             >
               <Redo2 className="w-3.5 h-3.5" />
             </button>
 
             <span
               title="所有改动都会实时自动保存到本地"
-              className="ml-1 hidden lg:inline-flex items-center gap-1 text-[11px] text-slate-400"
+              className="ml-1 hidden lg:inline-flex items-center gap-1 text-[11px] text-slate-400 whitespace-nowrap"
             >
               {saveStatus === 'error' ? (
                 <span className="text-rose-500">保存失败</span>
@@ -262,50 +823,57 @@ export const TopBar: React.FC = () => {
 
       {/* Center view switcher */}
       {mainView === 'editor' ? (
-        <div className="app-no-drag hidden sm:flex items-center rounded-xl bg-slate-200/75 dark:bg-slate-800 p-0.5 text-xs font-medium gap-0.5">
+        <div className="app-no-drag shrink-0 hidden sm:flex items-center rounded-xl bg-slate-200/75 dark:bg-slate-800 p-0.5 text-xs font-medium gap-0.5 whitespace-nowrap">
           <button
             type="button"
             onClick={() => setViewMode('outline')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition ${
+            className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition ${
               viewMode === 'outline'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-white/75 dark:hover:bg-slate-700/70 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <ListTree className="w-3.5 h-3.5" /> 大纲
+            <ListTree className="w-3.5 h-3.5 shrink-0" />
+            <span>大纲</span>
           </button>
           <button
             type="button"
             onClick={() => setViewMode('split')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition ${
+            className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition ${
               viewMode === 'split'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-white/75 dark:hover:bg-slate-700/70 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Columns2 className="w-3.5 h-3.5" /> 实时分屏
+            <Columns2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="xl:hidden">分屏</span>
+            <span className="hidden xl:inline">实时分屏</span>
           </button>
           <button
             type="button"
             onClick={() => setViewMode('mindmap')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition ${
+            className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition ${
               viewMode === 'mindmap'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-white/75 dark:hover:bg-slate-700/70 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Network className="w-3.5 h-3.5" /> 思维导图
+            <Network className="w-3.5 h-3.5 shrink-0" />
+            <span className="xl:hidden">导图</span>
+            <span className="hidden xl:inline">思维导图</span>
           </button>
           <button
             type="button"
             onClick={() => setViewMode('whiteboard')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition ${
+            className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition ${
               viewMode === 'whiteboard'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-white/75 dark:hover:bg-slate-700/70 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <PenTool className="w-3.5 h-3.5" /> 自由画板
+            <PenTool className="w-3.5 h-3.5 shrink-0" />
+            <span className="xl:hidden">画板</span>
+            <span className="hidden xl:inline">自由画板</span>
           </button>
         </div>
       ) : (
@@ -313,27 +881,27 @@ export const TopBar: React.FC = () => {
       )}
 
       {/* Right actions + crisp custom frameless window controls (zero DWM smear or modal white box!) */}
-      <div className="app-no-drag flex items-center h-full">
-        <div className="flex items-center gap-1 pr-2">
+      <div className="app-no-drag shrink-0 flex items-center h-full">
+        <div className="flex items-center gap-0.5 lg:gap-1 pr-2">
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
             title="全局搜索 (Ctrl+K)"
-            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+            className="shrink-0 p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800"
           >
             <Search className="w-3.5 h-3.5" />
           </button>
 
           {mainView === 'editor' && (
             <>
-              <div className="relative">
+              <div className="relative shrink-0">
                 <button
                   type="button"
                   onClick={() => setExportOpen((v) => !v)}
                   title="导出文档"
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                  className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
                 >
-                  <Download className="w-3.5 h-3.5" /> <span className="hidden sm:inline">导出</span>
+                  <Download className="w-3.5 h-3.5 shrink-0" /> <span className="hidden lg:inline">导出</span>
                 </button>
                 {exportOpen && (
                   <>
@@ -405,13 +973,13 @@ export const TopBar: React.FC = () => {
             type="button"
             onClick={() => setAiAssistantOpen(!aiAssistantOpen)}
             title="打开/收起 AI 智能助手"
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+            className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
               aiAssistantOpen
                 ? 'bg-slate-200/90 dark:bg-slate-700 text-slate-900 dark:text-slate-50 shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
             }`}
           >
-            <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" /> <span className="hidden sm:inline">AI 助手</span>
+            <CloverAIIcon className="size-3.5 shrink-0 text-[var(--ui-accent)]" /> <span className="hidden lg:inline">AI 助手</span>
           </button>
 
           <button

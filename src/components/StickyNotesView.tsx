@@ -299,14 +299,12 @@ export const StickyNotesView: React.FC = () => {
     const style = forcedStyle ?? pickRandom(NOTE_STYLE_META).id;
     const palette = pickRandom(PAPER_PALETTES);
     const defaultContent =
-      style === 'checklist' || style === 'todo'
-        ? '[ ] 记录今天最重要的灵感\n[ ] 整理素材与参考\n[ ] 安排本周执行节奏'
-        : style === 'weekly'
+      style === 'weekly'
         ? 'MON: \nTUE: \nWED: \nTHU: \nFRI: \nSAT: \nSUN: '
         : '';
     addStickyNote(defaultContent, palette.id, {
       style,
-      title: style === 'titlebox' ? '今日摘记' : style === 'player' ? 'Now Playing · 灵感电台' : '',
+      title: '',
       x: Math.round(x),
       y: Math.round(y),
       width: style === 'player' ? 258 : 246,
@@ -812,20 +810,22 @@ export const StickyNotesView: React.FC = () => {
               )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => void window.electronAPI?.toggleQuickNote?.()}
-            title="呼出全局浮动速记小窗（默认快捷键 Ctrl+·）"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300"
-          >
-            <Pin className="size-3.5" /> 浮动速记窗
-          </button>
+          {window.electronAPI?.toggleQuickNote && (
+            <button
+              type="button"
+              onClick={() => void window.electronAPI?.toggleQuickNote?.()}
+              title="呼出全局浮动速记小窗（默认快捷键 Ctrl+·）"
+              className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300"
+            >
+              <Pin className="size-3.5" /> 浮动速记窗
+            </button>
+          )}
 
           <button
             type="button"
             onClick={handleQuickRandomAdd}
             title="新建便利贴 (Ctrl+N)"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900 px-3 py-1.5 text-xs font-medium hover:bg-slate-600 dark:hover:bg-slate-100 shadow-xs"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg bg-[var(--ui-accent)] text-white px-3 py-1.5 text-xs font-medium hover:opacity-90 shadow-xs"
           >
             <Plus className="size-3.5" /> 贴一张便利贴
           </button>
@@ -1275,10 +1275,10 @@ export const StickyNotesView: React.FC = () => {
           })}
         </div>
 
-        {/* Bottom-left Infinite Canvas Zoom & Fit Controls */}
+        {/* Bottom-left Infinite Canvas Zoom & Fit Controls (elevated on mobile/tablet so zero overlap with bottom pill!) */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-5 left-5 z-20 flex items-center gap-0.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#252933] px-1.5 py-1 shadow-lg text-xs text-slate-600 dark:text-slate-300"
+          className="absolute bottom-24 left-3 lg:bottom-5 lg:left-5 z-20 flex items-center gap-0.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#252933]/95 backdrop-blur px-1.5 py-1 shadow-lg text-xs text-slate-600 dark:text-slate-300"
         >
           <button
             type="button"

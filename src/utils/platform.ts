@@ -19,6 +19,40 @@ export function isTouchMobileDevice(): boolean {
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 }
 
+export type DeviceMode = 'mobile' | 'tablet' | 'desktop';
+
+/**
+ * Reactive 3-tier device layout hook:
+ * - mobile: < 768px (phones)
+ * - tablet: 768px..1179px OR touch tablets (iPad / Android Pad)
+ * - desktop: >= 1180px non-touch
+ */
+export function useDeviceMode(): DeviceMode {
+  const getMode = (): DeviceMode => {
+    if (typeof window === 'undefined') return 'desktop';
+    const w = window.innerWidth;
+    if (w < 768) return 'mobile';
+    const coarse =
+      typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    if (w < 1180 || (coarse && w < 1400)) return 'tablet';
+    return 'desktop';
+  };
+
+  const [mode, setMode] = useState<DeviceMode>(getMode);
+
+  useEffect(() => {
+    const update = () => setMode(getMode());
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  return mode;
+}
+
+export function useIsTablet(): boolean {
+  return useDeviceMode() === 'tablet';
+}
+
 /**
  * Reactive mobile breakpoint hook (< 768px) for switching between
  * desktop multi-pane layout and mobile drawer + bottom-tab layout.

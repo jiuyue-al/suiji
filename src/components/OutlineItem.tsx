@@ -515,9 +515,9 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
               setInsertMenuOpen((v) => !v);
             }}
             title="插入多媒体 / 嵌入视频·音乐·导图 (或输入 /)"
-            className="w-6 h-6 flex items-center justify-center rounded-md opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
+            className="w-8 h-8 sm:w-6 sm:h-6 flex items-center justify-center rounded-lg sm:rounded-md opacity-65 sm:opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-[18px] h-[18px] sm:w-4 sm:h-4" />
           </button>
 
           {/* Drag handle + Click to open Heading / Color / Node Settings Menu ON THE LEFT */}
@@ -545,9 +545,9 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
               }
             }}
             title="点击设置标题/样式/待办/颜色/操作 · 拖拽排序 · Ctrl+点击多选"
-            className="w-6 h-6 flex items-center justify-center rounded-md cursor-grab active:cursor-grabbing opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
+            className="w-8 h-8 sm:w-6 sm:h-6 flex items-center justify-center rounded-lg sm:rounded-md cursor-grab active:cursor-grabbing opacity-65 sm:opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
           >
-            <GripVertical className="w-4 h-4" />
+            <GripVertical className="w-[18px] h-[18px] sm:w-4 sm:h-4" />
           </button>
 
           {/* Collapse toggle */}

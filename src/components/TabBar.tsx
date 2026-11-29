@@ -33,7 +33,7 @@ export const TabBar: React.FC = () => {
   if (openTabs.length === 0) return null;
 
   return (
-    <div className="h-9 shrink-0 flex items-center gap-1 px-2.5 bg-[var(--ui-sidebar-bg)] border-b border-slate-200/80 dark:border-slate-800 overflow-x-auto select-none">
+    <div className="h-9 shrink-0 flex items-center gap-1 px-2.5 bg-[var(--ui-sidebar-bg)] border-b border-slate-200/80 dark:border-slate-800 overflow-x-auto no-scrollbar select-none">
       {openTabs.map((tab) => {
         const isActive = tab.id === activeTabId;
         return (

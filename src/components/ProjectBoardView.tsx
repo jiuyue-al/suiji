@@ -211,6 +211,29 @@ export const ProjectBoardView: React.FC = () => {
     dateStr: string;
     blockId?: string;
   } | null>(null);
+  const [timelineLeftW, setTimelineLeftW] = useState<number>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 132 : 188
+  );
+  const [resizingLeftCol, setResizingLeftCol] = useState(false);
+
+  const startResizeTimelineLeft = (e: React.PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startW = timelineLeftW;
+    setResizingLeftCol(true);
+    const onMove = (ev: PointerEvent) => {
+      const next = Math.min(340, Math.max(96, Math.round(startW + (ev.clientX - startX))));
+      setTimelineLeftW(next);
+    };
+    const onUp = () => {
+      setResizingLeftCol(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   const saveTimelineBlock = () => {
     if (!blockModal || !blockModal.title.trim()) {
@@ -599,12 +622,12 @@ export const ProjectBoardView: React.FC = () => {
           </p>
         </div>
 
-        <div className="w-full sm:w-auto flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
           <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-medium shrink-0">
             <button
               type="button"
               onClick={() => setSubView('kanban')}
-              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 ${
                 subView === 'kanban'
                   ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-500'
@@ -615,18 +638,18 @@ export const ProjectBoardView: React.FC = () => {
             <button
               type="button"
               onClick={() => setSubView('timeline')}
-              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 ${
                 subView === 'timeline'
                   ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-500'
               }`}
             >
-              <GanttChart className="w-3.5 h-3.5" /> 自由时间轴
+              <GanttChart className="w-3.5 h-3.5" /> 时间轴
             </button>
             <button
               type="button"
               onClick={() => setSubView('calendar')}
-              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 ${
                 subView === 'calendar'
                   ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-500'
@@ -639,15 +662,15 @@ export const ProjectBoardView: React.FC = () => {
           <button
             type="button"
             onClick={() => setLinkModalOpen(true)}
-            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
           >
-            <Link2 className="w-3.5 h-3.5" /> 导入已有文档
+            <Link2 className="w-3.5 h-3.5" /> 导入文档
           </button>
 
           <button
             type="button"
             onClick={() => setCreatingCol(kanbanColumns[0]?.id ?? null)}
-            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl bg-slate-200/90 dark:bg-slate-700 text-slate-900 dark:text-white px-3.5 py-2 text-xs font-semibold hover:bg-slate-300/80 dark:hover:bg-slate-600"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl bg-[var(--ui-accent)] text-white px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs font-semibold hover:opacity-90 shadow-xs"
           >
             <Plus className="w-3.5 h-3.5" /> 新建选题
           </button>
@@ -1121,19 +1144,34 @@ export const ProjectBoardView: React.FC = () => {
             }}
             className={`flex-1 overflow-auto ${panState || headerDrag ? 'cursor-grabbing' : ''}`}
           >
-            <div style={{ width: 240 + totalDays * dayWidth }} className="min-h-full relative">
+            <div style={{ width: timelineLeftW + totalDays * dayWidth }} className="min-h-full relative pb-28">
               {/* Sticky Date Header — Left-click & drag horizontally to move dates! */}
               <div className="sticky top-0 z-10 flex border-b border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur">
-                <div className="w-[240px] shrink-0 px-4 py-2 text-xs font-semibold text-slate-500 border-r border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                  <span>项目 / 选题 ({projectDocs.length})</span>
+                <div
+                  style={{ width: timelineLeftW }}
+                  className="relative shrink-0 px-3 py-2 text-xs font-semibold text-slate-500 border-r border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1"
+                >
+                  <span className="truncate">项目 / 选题 ({projectDocs.length})</span>
                   <button
                     type="button"
                     onClick={() => setTimelineAddOpen(true)}
-                    className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                    className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
                     title="在左侧新增选题（自动同步到看板）"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
+                  {/* Draggable Column Resize Handle */}
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    title="左右拖动调整左侧项目栏宽度"
+                    onPointerDown={startResizeTimelineLeft}
+                    className={`absolute top-0 right-0 bottom-0 w-2.5 -mr-1 cursor-col-resize z-20 flex items-center justify-center touch-none ${
+                      resizingLeftCol ? 'bg-[var(--ui-accent)]/30' : 'hover:bg-[var(--ui-accent)]/20'
+                    }`}
+                  >
+                    <div className="w-0.5 h-5 rounded-full bg-slate-300 dark:bg-slate-600" />
+                  </div>
                 </div>
                 <div
                   onMouseDown={(e) => {
@@ -1224,7 +1262,10 @@ export const ProjectBoardView: React.FC = () => {
                         : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
                     }`}
                   >
-                    <div className="w-[240px] shrink-0 px-3 h-full flex items-center justify-between gap-2 border-r border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80">
+                    <div
+                      style={{ width: timelineLeftW }}
+                      className="shrink-0 px-2.5 sm:px-3 h-full flex items-center justify-between gap-1.5 border-r border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80"
+                    >
                       <button
                         type="button"
                         onClick={() => selectDocument(doc.id)}
@@ -1521,7 +1562,10 @@ export const ProjectBoardView: React.FC = () => {
 
               {/* Left-side Inline Add Topic Row (Auto-syncs to chosen Kanban Column!) */}
               <div className="flex min-h-[76px] border-b border-slate-100 dark:border-slate-800/60">
-                <div className="w-[240px] shrink-0 border-r border-slate-200 dark:border-slate-800 px-3 py-2.5">
+                <div
+                  style={{ width: timelineLeftW }}
+                  className="shrink-0 border-r border-slate-200 dark:border-slate-800 px-2.5 sm:px-3 py-2.5"
+                >
                   {timelineAddOpen ? (
                     <div className="space-y-1.5 animate-pop">
                       <input
@@ -1699,16 +1743,25 @@ export const ProjectBoardView: React.FC = () => {
           </div>
 
           {/* Continuous Vertically Scrollable Months */}
-          <div ref={calendarScrollRef} className="flex-1 overflow-y-auto px-6 py-4 space-y-8">
+          <div ref={calendarScrollRef} className="flex-1 overflow-y-auto px-2.5 sm:px-6 py-4 pb-28 space-y-6 sm:space-y-8">
             {verticalMonths.map((m) => (
               <div id={`cal-month-${m.year}-${m.month}`} key={`${m.year}-${m.month}`} ref={m.isCurrent ? currentMonthRef : undefined}>
-                <div className="flex items-center gap-2 mb-2.5">
+                <div className="flex items-center gap-2 mb-2">
                   <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">{m.label}</h2>
                   {m.isCurrent && (
-                    <span className="rounded-full bg-slate-200 dark:bg-slate-700 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200">
+                    <span className="rounded-full bg-[var(--ui-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-accent-text)]">
                       本月
                     </span>
                   )}
+                </div>
+
+                {/* Mobile Compact Weekday Header (prevents per-cell vertical wrapping!) */}
+                <div className="grid grid-cols-7 sm:hidden text-center text-[11px] font-medium text-slate-400 pb-1.5">
+                  {['日', '一', '二', '三', '四', '五', '六'].map((w, idx) => (
+                    <span key={w} className={idx === 0 || idx === 6 ? 'text-rose-400' : ''}>
+                      {w}
+                    </span>
+                  ))}
                 </div>
 
                 <div className="grid grid-cols-7 border-t border-l border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
@@ -1751,7 +1804,7 @@ export const ProjectBoardView: React.FC = () => {
                           }
                         }}
                         onContextMenu={(e) => openScheduleMenu(e, { dateStr: cell.dateStr })}
-                        className={`group/cell min-h-[104px] p-1.5 border-r border-b border-slate-200 dark:border-slate-800 transition-colors duration-150 flex flex-col ${
+                        className={`group/cell min-h-[78px] sm:min-h-[104px] p-1 sm:p-1.5 border-r border-b border-slate-200 dark:border-slate-800 transition-colors duration-150 flex flex-col ${
                           isDragTarget
                             ? 'bg-sky-50 dark:bg-sky-950/40 ring-2 ring-inset ring-sky-400'
                             : hasHoveredEvent
@@ -1765,20 +1818,20 @@ export const ProjectBoardView: React.FC = () => {
                             : 'bg-slate-50/70 dark:bg-slate-950/40 opacity-45'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1 mb-1">
+                        <div className="flex flex-col sm:flex-row items-center sm:justify-between gap-0.5 sm:gap-1 mb-1">
                           <div
-                            className={`text-xs w-6 h-6 flex items-center justify-center rounded-full transition-transform ${
+                            className={`text-xs w-6 h-6 flex items-center justify-center rounded-full transition-transform shrink-0 ${
                               isToday
-                                ? 'bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900 font-bold shadow-xs'
+                                ? 'bg-[var(--ui-accent)] text-white font-bold shadow-xs'
                                 : isHoveredCell
                                 ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white font-semibold'
-                                : 'text-slate-600 dark:text-slate-300'
+                                : 'text-slate-700 dark:text-slate-300'
                             }`}
                           >
                             {cell.day}
                           </div>
                           <span
-                            className={`text-[10px] mr-auto ${
+                            className={`hidden sm:inline text-[10px] mr-auto whitespace-nowrap ${
                               cell.isWeekend ? 'text-rose-400 dark:text-rose-300' : 'text-slate-400 dark:text-slate-500'
                             } ${isToday ? 'font-bold' : ''}`}
                           >
@@ -1786,7 +1839,7 @@ export const ProjectBoardView: React.FC = () => {
                           </span>
 
                           <span
-                            className={`text-[10px] truncate max-w-[66px] px-1 rounded ${
+                            className={`text-[10px] leading-tight whitespace-nowrap px-1 rounded ${
                               cell.cn.badgeType === 'festival'
                                 ? 'bg-rose-100/80 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-medium'
                                 : cell.cn.badgeType === 'term'

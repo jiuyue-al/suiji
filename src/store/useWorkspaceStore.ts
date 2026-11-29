@@ -114,6 +114,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   accentColor: 'slate',
   mindMapEdgeStyle: 'curve',
   mindMapNodeRadius: 10,
+  mobileNavStyle: 'floating',
+  mobilePlusAction: 'sheet',
+  mobileListDensity: 'comfortable',
+  mobileOverviewMode: 'list',
+  mobileMindMapLocked: false,
+  mobileCategoriesCollapsed: false,
   aiConfig: {
     baseUrl: 'https://api.deepseek.com/v1',
     apiKey: '',

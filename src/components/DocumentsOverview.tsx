@@ -36,6 +36,8 @@ import { countStats, stripHtml } from '../utils/tree';
 import { MORANDI_TAG_COLORS, resolveTagVisual } from '../utils/colors';
 import { ConfirmDialog } from './ConfirmDialog';
 import { AnchoredMenu } from './AnchoredMenu';
+import { MobileDocumentsView } from './MobileDocumentsView';
+import { useDeviceMode } from '../utils/platform';
 
 function findFirstImage(nodes: OutlineNode[]): string | null {
   for (const n of nodes) {
@@ -165,6 +167,7 @@ export const DocumentsOverview: React.FC = () => {
   } = useWorkspaceStore();
 
   const isDark = theme === 'dark';
+  const deviceMode = useDeviceMode();
 
   // Persisted view memory!
   const displayMode = viewMemory.overviewDisplayMode;
@@ -481,6 +484,18 @@ export const DocumentsOverview: React.FC = () => {
     }
   };
 
+  if (deviceMode === 'mobile') {
+    return (
+      <MobileDocumentsView
+        visibleFolders={visibleFolders}
+        visibleDocs={visibleDocs}
+        currentFolder={currentFolder}
+        activeCategory={activeCategory}
+        setActiveCategory={setActiveCategory}
+      />
+    );
+  }
+
   return (
     <div
       onDragOver={(e) => {
@@ -599,7 +614,7 @@ export const DocumentsOverview: React.FC = () => {
         </div>
       )}
 
-      <div className="mx-auto max-w-6xl px-4 py-6 @xl:px-7 @3xl:px-10 @3xl:py-8 pb-24">
+      <div className={`mx-auto max-w-6xl px-4 py-6 @xl:px-7 @3xl:px-10 @3xl:py-8 ${deviceMode === 'tablet' ? 'pb-32' : 'pb-24'}`}>
         {/* Breadcrumb */}
         <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-3">
           <button

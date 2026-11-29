@@ -23,7 +23,17 @@ import {
   KeyRound,
   Copy,
   Check,
+  Smartphone,
+  Github,
+  ExternalLink,
+  ShieldCheck,
+  User,
+  Tag,
+  Trash2,
+  Pencil,
+  Plus,
 } from 'lucide-react';
+import { useDeviceMode } from '../utils/platform';
 import { ACHIEVEMENTS, TOTAL_ACHIEVEMENTS } from '../data/achievements';
 import { AchievementIcon } from './AchievementIcon';
 import { resolveFontFamilyStack } from '../utils/fonts';
@@ -47,7 +57,7 @@ import {
   toElectronAccelerator,
 } from '../utils/shortcuts';
 
-type TabKey = 'appearance' | 'editor' | 'mindmap' | 'shortcuts' | 'ai' | 'achievements' | 'data';
+type TabKey = 'mobile' | 'appearance' | 'editor' | 'mindmap' | 'shortcuts' | 'ai' | 'achievements' | 'data' | 'about';
 
 export const SettingsModal: React.FC = () => {
   const {
@@ -71,20 +81,41 @@ export const SettingsModal: React.FC = () => {
     dataFilePath,
     folders,
     documents,
+    categories,
+    addCategory,
+    deleteCategory,
+    renameCategory,
+    viewMemory,
+    updateViewMemory,
   } = useWorkspaceStore();
 
-  const [tab, setTab] = useState<TabKey>('editor');
+  const deviceMode = useDeviceMode();
+  const isMobile = deviceMode === 'mobile';
+  const [tab, setTab] = useState<TabKey>(() => (deviceMode === 'mobile' ? 'mobile' : 'editor'));
   const [notice, setNotice] = useState<string | null>(null);
   const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
   const [secretInput, setSecretInput] = useState('');
   const [achFilter, setAchFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
   const [copiedAchId, setCopiedAchId] = useState<string | null>(null);
+  const [newTagText, setNewTagText] = useState('');
+  const [editingTag, setEditingTag] = useState<{ orig: string; text: string } | null>(null);
   const longPressTimerRef = React.useRef<number | null>(null);
 
   useEffect(() => {
     const onOpenAch = () => setTab('achievements');
+    const onOpenData = () => setTab('data');
+    const onOpenAbout = () => setTab('about');
+    const onOpenTags = () => setTab('mobile');
     window.addEventListener('suiji:open-achievements-tab', onOpenAch);
-    return () => window.removeEventListener('suiji:open-achievements-tab', onOpenAch);
+    window.addEventListener('suiji:open-data-tab', onOpenData);
+    window.addEventListener('suiji:open-about-tab', onOpenAbout);
+    window.addEventListener('suiji:open-tags-settings', onOpenTags);
+    return () => {
+      window.removeEventListener('suiji:open-achievements-tab', onOpenAch);
+      window.removeEventListener('suiji:open-data-tab', onOpenData);
+      window.removeEventListener('suiji:open-about-tab', onOpenAbout);
+      window.removeEventListener('suiji:open-tags-settings', onOpenTags);
+    };
   }, []);
 
   const flash = (msg: string) => {
@@ -161,38 +192,59 @@ export const SettingsModal: React.FC = () => {
     flash(res.ok ? '已更新桌面白色图标快捷方式' : '创建失败');
   };
 
+  const navItems = (
+    [
+      { id: 'mobile', label: '手机与触控', icon: Smartphone },
+      { id: 'editor', label: '编辑器与排版', icon: Type },
+      { id: 'mindmap', label: '思维导图', icon: Network },
+      { id: 'appearance', label: '外观与主题', icon: Palette },
+      ...(!isMobile ? [{ id: 'shortcuts', label: '快捷键设置', icon: Keyboard }] : []),
+      { id: 'ai', label: 'AI 模型与 API', icon: Sparkles },
+      { id: 'achievements', label: '成就与典藏', icon: Trophy },
+      { id: 'data', label: '数据与系统', icon: Database },
+      { id: 'about', label: '关于随记', icon: Info },
+    ] as const
+  );
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-0 sm:p-4"
       onClick={() => setSettingsOpen(false)}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl h-[88dvh] sm:h-[540px] flex flex-col sm:flex-row rounded-2xl border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] shadow-2xl overflow-hidden"
+        style={
+          isMobile
+            ? {
+                paddingTop: 'env(safe-area-inset-top, 0px)',
+                paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+              }
+            : undefined
+        }
+        className="w-full sm:max-w-2xl h-full sm:h-[560px] flex flex-col sm:flex-row rounded-none sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] shadow-2xl overflow-hidden"
       >
         {/* Left Navigation */}
         <div className="w-full sm:w-44 shrink-0 border-b sm:border-b-0 sm:border-r border-slate-200 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-2 sm:p-3 flex flex-col">
-          <div className="hidden sm:block px-2.5 py-2 text-sm font-bold text-slate-900 dark:text-slate-100">
-            偏好设置
+          <div className="flex sm:block items-center justify-between px-2 py-1.5 sm:px-2.5 sm:py-2">
+            <span className="text-base sm:text-sm font-bold text-slate-900 dark:text-slate-100">
+              偏好设置
+            </span>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(false)}
+              className="sm:hidden size-8 rounded-full bg-slate-200/70 dark:bg-slate-800 flex items-center justify-center text-slate-500"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <nav className="flex sm:block gap-1 sm:gap-0 sm:space-y-1 text-xs sm:mt-1 overflow-x-auto no-scrollbar">
-            {(
-              [
-                { id: 'editor', label: '编辑器与排版', icon: Type },
-                { id: 'mindmap', label: '思维导图', icon: Network },
-                { id: 'appearance', label: '外观与主题', icon: Palette },
-                { id: 'shortcuts', label: '快捷键设置', icon: Keyboard },
-                { id: 'ai', label: 'AI 模型与 API', icon: Sparkles },
-                { id: 'achievements', label: '成就与典藏', icon: Trophy },
-                { id: 'data', label: '数据与系统', icon: Database },
-              ] as const
-            ).map((item) => {
+          <nav className="flex sm:block gap-1 sm:gap-0 sm:space-y-1 text-xs mt-1 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+            {navItems.map((item) => {
               const Icon = item.icon;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setTab(item.id)}
+                  onClick={() => setTab(item.id as TabKey)}
                   className={`shrink-0 whitespace-nowrap w-auto sm:w-full flex items-center gap-2 rounded-xl px-2.5 py-2 font-medium transition ${
                     tab === item.id
                       ? 'bg-white dark:bg-slate-800 text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)] shadow-xs'
@@ -209,11 +261,12 @@ export const SettingsModal: React.FC = () => {
           <div className="mt-auto space-y-1.5 hidden sm:block">
             <button
               type="button"
-              onClick={() => {
-                setSettingsOpen(false);
-                setAboutOpen(true);
-              }}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] py-2 text-xs font-medium text-[var(--ui-accent-text)] transition"
+              onClick={() => setTab('about')}
+              className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-medium transition ${
+                tab === 'about'
+                  ? 'border-[var(--ui-accent)] bg-[var(--ui-accent)] text-white'
+                  : 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] text-[var(--ui-accent-text)]'
+              }`}
             >
               <Info className="w-3.5 h-3.5" /> 关于随记
             </button>
@@ -231,9 +284,10 @@ export const SettingsModal: React.FC = () => {
         </div>
 
         {/* Right Content */}
-        <div className="flex-1 flex flex-col min-w-0">
-          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          <div className="hidden sm:flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
             <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              {tab === 'mobile' && '手机与平板触控适配'}
               {tab === 'editor' && '编辑器与排版'}
               {tab === 'mindmap' && '思维导图偏好'}
               {tab === 'appearance' && '外观与主题'}
@@ -241,6 +295,7 @@ export const SettingsModal: React.FC = () => {
               {tab === 'ai' && '多渠道 AI 模型与 API 配置'}
               {tab === 'achievements' && '成就图鉴与神秘代码典藏馆'}
               {tab === 'data' && '数据存储与系统'}
+              {tab === 'about' && '关于随记'}
             </h2>
             <button
               type="button"
@@ -251,7 +306,427 @@ export const SettingsModal: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 text-xs">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-5 sm:space-y-6 text-xs">
+            {tab === 'mobile' && (
+              <>
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 text-slate-600 dark:text-slate-300 leading-relaxed">
+                  针对手机与平板触控场景优化：支持底部悬浮 <span className="font-semibold text-[var(--ui-accent-text)]">+</span> 快速新建、触控列表操作、思维导图双指缩放与单指平移，以及安全区自适应。
+                </div>
+
+                <div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">手机底部导航栏风格</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: 'floating', title: '悬浮胶囊（推荐）', desc: '居中悬浮圆角胶囊，视野更通透' },
+                        { id: 'docked', title: '贴底通栏', desc: '固定底栏，含文档/看板/AI 快捷入口' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (settings.mobileNavStyle ?? 'floating') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateSettings({ mobileNavStyle: opt.id })}
+                          className={`text-left rounded-xl border p-3 transition ${
+                            active
+                              ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                              : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                          }`}
+                        >
+                          <div className="font-semibold">{opt.title}</div>
+                          <div className="text-[11px] opacity-75 mt-0.5">{opt.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">点击底部「+」按钮行为</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: 'sheet', title: '弹出新建面板', desc: '选择大纲、导图、画板、文件夹或导入' },
+                        { id: 'quick-doc', title: '直接新建大纲', desc: '一键写笔记（长按 + 仍可打开完整面板）' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (settings.mobilePlusAction ?? 'sheet') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateSettings({ mobilePlusAction: opt.id })}
+                          className={`text-left rounded-xl border p-3 transition ${
+                            active
+                              ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                              : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                          }`}
+                        >
+                          <div className="font-semibold">{opt.title}</div>
+                          <div className="text-[11px] opacity-75 mt-0.5">{opt.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">手机默认视图</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          { id: 'list', label: '列表' },
+                          { id: 'grid', label: '双列网格' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateSettings({ mobileOverviewMode: opt.id })}
+                          className={`py-2 rounded-xl border font-medium transition ${
+                            (settings.mobileOverviewMode ?? 'list') === opt.id
+                              ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">列表行距密度</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          { id: 'comfortable', label: '舒适' },
+                          { id: 'compact', label: '紧凑' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateSettings({ mobileListDensity: opt.id })}
+                          className={`py-2 rounded-xl border font-medium transition ${
+                            (settings.mobileListDensity ?? 'comfortable') === opt.id
+                              ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 p-3 cursor-pointer">
+                  <div>
+                    <div className="font-semibold text-slate-700 dark:text-slate-200">思维导图触控防误触锁定</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      开启后浏览导图仅平移缩放，不会误触弹出输入法
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.mobileMindMapLocked)}
+                    onChange={(e) => updateSettings({ mobileMindMapLocked: e.target.checked })}
+                    className="size-4 accent-[var(--ui-accent)] rounded"
+                  />
+                </label>
+
+                {/* Category Tag Management inside Settings */}
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                      <Tag className="size-3.5 text-[var(--ui-accent)]" />
+                      <span>分类标签管理</span>
+                    </div>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(settings.mobileCategoriesCollapsed)}
+                        onChange={(e) => updateSettings({ mobileCategoriesCollapsed: e.target.checked })}
+                        className="size-3.5 accent-[var(--ui-accent)] rounded"
+                      />
+                      <span>折叠顶部分类栏</span>
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newTagText}
+                      onChange={(e) => setNewTagText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newTagText.trim()) {
+                          addCategory(newTagText.trim());
+                          setNewTagText('');
+                          flash('已新增分类标签');
+                        }
+                      }}
+                      placeholder="输入新分类标签名称..."
+                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
+                    />
+                    <button
+                      type="button"
+                      disabled={!newTagText.trim()}
+                      onClick={() => {
+                        if (!newTagText.trim()) return;
+                        addCategory(newTagText.trim());
+                        setNewTagText('');
+                        flash('已新增分类标签');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[var(--ui-accent)] text-white px-3 py-2 text-xs font-medium disabled:opacity-40 shrink-0"
+                    >
+                      <Plus className="size-3.5" /> 添加
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {categories.length === 0 ? (
+                      <span className="text-[11px] text-slate-400">暂无分类标签，可在上方新建</span>
+                    ) : (
+                      categories.map((cat) => {
+                        const isEd = editingTag?.orig === cat;
+                        const cnt = documents.filter((d) => !d.deleted && d.category === cat).length;
+                        if (isEd) {
+                          return (
+                            <div
+                              key={cat}
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--ui-accent)] bg-white dark:bg-slate-800 px-2 py-0.5"
+                            >
+                              <input
+                                autoFocus
+                                value={editingTag.text}
+                                onChange={(e) => setEditingTag({ orig: cat, text: e.target.value })}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    const next = editingTag.text.trim();
+                                    if (next && next !== cat) {
+                                      renameCategory(cat, next);
+                                      if (viewMemory.overviewCategory === cat) {
+                                        updateViewMemory({ overviewCategory: next });
+                                      }
+                                      flash('已重命名分类标签');
+                                    }
+                                    setEditingTag(null);
+                                  } else if (e.key === 'Escape') {
+                                    setEditingTag(null);
+                                  }
+                                }}
+                                className="w-20 bg-transparent text-xs outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = editingTag.text.trim();
+                                  if (next && next !== cat) {
+                                    renameCategory(cat, next);
+                                    if (viewMemory.overviewCategory === cat) {
+                                      updateViewMemory({ overviewCategory: next });
+                                    }
+                                    flash('已重命名分类标签');
+                                  }
+                                  setEditingTag(null);
+                                }}
+                                className="text-[var(--ui-accent)]"
+                              >
+                                <Check className="size-3" />
+                              </button>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div
+                            key={cat}
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 pl-2.5 pr-1.5 py-1 text-[11px] text-slate-700 dark:text-slate-200"
+                          >
+                            <span>{cat}</span>
+                            <span className="text-[10px] text-slate-400">({cnt})</span>
+                            <button
+                              type="button"
+                              title="重命名"
+                              onClick={() => setEditingTag({ orig: cat, text: cat })}
+                              className="p-0.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400"
+                            >
+                              <Pencil className="size-2.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="删除标签"
+                              onClick={() => {
+                                if (viewMemory.overviewCategory === cat) {
+                                  updateViewMemory({ overviewCategory: '全部' });
+                                }
+                                deleteCategory(cat);
+                                flash(`已删除标签「${cat}」`);
+                              }}
+                              className="p-0.5 rounded-full hover:bg-rose-100 dark:hover:bg-rose-950/50 text-rose-500"
+                            >
+                              <Trash2 className="size-2.5" />
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                {/* Quick Theme Palette Picker inside Mobile Settings */}
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">整体主题配色</span>
+                    <button
+                      type="button"
+                      onClick={() => setTab('appearance')}
+                      className="text-[11px] font-medium text-[var(--ui-accent-text)] hover:underline"
+                    >
+                      自定义取色与纸张 →
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                    {UI_THEME_PALETTES.map((p) => {
+                      const active = (settings.uiPalette || 'slate-blue') === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => updateSettings({ uiPalette: p.id })}
+                          title={p.label}
+                          className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 border text-[11px] font-medium transition ${
+                            active
+                              ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <span className="size-3 rounded-full shrink-0" style={{ backgroundColor: p.accent }} />
+                          <span>{p.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Mobile quick footer actions (stays inside Settings!) */}
+                <div className="sm:hidden pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTab('about')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] py-2.5 text-xs font-medium text-[var(--ui-accent-text)]"
+                  >
+                    <Info className="w-3.5 h-3.5" /> 关于随记
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetSettings();
+                      flash('已恢复默认设置');
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-2.5 text-xs text-slate-600 dark:text-slate-300"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> 恢复默认
+                  </button>
+                </div>
+              </>
+            )}
+
+            {tab === 'about' && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-4 flex items-center gap-3.5">
+                  <div className="size-12 shrink-0 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center shadow-xs">
+                    <Sparkles className="size-6 text-[var(--ui-accent)]" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-base font-bold text-slate-900 dark:text-slate-100">随记 (SuiJi)</span>
+                      <span className="rounded-full border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-accent-text)]">
+                        v1.5.5
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setTab('achievements')}
+                        className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-0.5 text-[11px] text-slate-600 dark:text-slate-300"
+                      >
+                        <Trophy className="size-3 text-amber-500" />
+                        成就 {Object.keys(unlockedAchievements).length}/{TOTAL_ACHIEVEMENTS}
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      大纲笔记 · 思维导图 · 知识图谱 · 美学手账画板
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)]/70 p-3 flex items-center gap-2.5">
+                    <User className="size-4 text-[var(--ui-accent-text)] shrink-0" />
+                    <div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">开发者</div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100">九月</div>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 p-3 flex items-center gap-2.5">
+                    <ShieldCheck className="size-4 text-[var(--ui-accent-text)] shrink-0" />
+                    <div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">数据隐私</div>
+                      <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">纯本地优先存储</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 p-3.5 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="size-8 shrink-0 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200">
+                      <Github className="size-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">GitHub 仓库地址</div>
+                      <a
+                        href="https://github.com/jiuyue-al/suiji"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-medium text-[var(--ui-accent-text)] hover:underline truncate block select-text"
+                      >
+                        https://github.com/jiuyue-al/suiji.git
+                      </a>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText?.('https://github.com/jiuyue-al/suiji.git');
+                        flash('已复制 GitHub 仓库地址');
+                      }}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-100"
+                      title="复制链接"
+                    >
+                      <Copy className="size-3.5" />
+                    </button>
+                    <a
+                      href="https://github.com/jiuyue-al/suiji"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-100"
+                      title="在浏览器打开"
+                    >
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 p-3.5 space-y-2 text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <div>· 多维知识空间：大纲笔记、双向思维导图、实时分屏、25 套美学手账自由画板、项目看板与农历日历、高帧率关系图谱。</div>
+                  <div>· 全平台自适应：Windows / macOS 桌面端、平板端与手机 PWA / Capacitor 原生触控布局。</div>
+                  <div>· 零云端绑定：所有笔记与图片保存在本机目录，支持一键换机迁移与多格式导出。</div>
+                </div>
+              </div>
+            )}
+
             {tab === 'editor' && (
               <>
                 <div>

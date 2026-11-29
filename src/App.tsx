@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Sparkles, FolderOpen, Kanban, StickyNote } from 'lucide-react';
-import { useIsMobile } from './utils/platform';
+import { X } from 'lucide-react';
+import { useDeviceMode } from './utils/platform';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
+import { MobileBottomBar } from './components/MobileBottomBar';
+import { MobileCreateSheet } from './components/MobileCreateSheet';
+import { MobileProfileView } from './components/MobileProfileView';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { DocumentsOverview } from './components/DocumentsOverview';
@@ -140,7 +143,16 @@ const MainApp: React.FC = () => {
   const [closePromptOpen, setClosePromptOpen] = useState(false);
   const [rememberCloseChoice, setRememberCloseChoice] = useState(false);
   const [lightboxImg, setLightboxImg] = useState<{ src: string; onReplace?: (next: string) => void } | null>(null);
-  const isMobile = useIsMobile();
+  const [mobileCreateOpen, setMobileCreateOpen] = useState(false);
+  const deviceMode = useDeviceMode();
+  const isMobile = deviceMode === 'mobile';
+  const isTablet = deviceMode === 'tablet';
+
+  useEffect(() => {
+    const onOpenCreate = () => setMobileCreateOpen(true);
+    window.addEventListener('suiji:open-mobile-create', onOpenCreate);
+    return () => window.removeEventListener('suiji:open-mobile-create', onOpenCreate);
+  }, []);
 
   // Auto-collapse sidebar on mobile screens & after switching views/docs on mobile
   const activeDocIdForMobile = useWorkspaceStore((s) => s.activeDocumentId);
@@ -649,8 +661,8 @@ const MainApp: React.FC = () => {
       )}
 
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {!presentationMode && sidebarOpen && !isMobile && <Sidebar />}
-        {!presentationMode && sidebarOpen && isMobile && (
+        {!presentationMode && sidebarOpen && !isMobile && !(isTablet && typeof window !== 'undefined' && window.innerWidth < 1024) && <Sidebar />}
+        {!presentationMode && sidebarOpen && (isMobile || (isTablet && typeof window !== 'undefined' && window.innerWidth < 1024)) && (
           <div className="fixed inset-0 z-[80] flex">
             <div className="relative z-10 h-full shadow-2xl max-w-[82vw] flex">
               <Sidebar />
@@ -671,6 +683,7 @@ const MainApp: React.FC = () => {
             {mainView === 'graph' && <PageGraphView />}
             {mainView === 'templates' && <TemplateGalleryView />}
             {mainView === 'ai-create' && <AICreateView />}
+            {mainView === 'profile' && <MobileProfileView />}
             {mainView === 'editor' && (
               <>
                 {viewMode === 'outline' && <OutlineEditor />}
@@ -718,62 +731,14 @@ const MainApp: React.FC = () => {
         {!presentationMode && <AIAssistantDrawer />}
       </div>
 
-      {/* Mobile Native-Style Bottom Navigation Bar (iOS & Android < 768px) */}
-      {isMobile && !presentationMode && (
-        <nav
-          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
-          className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-[var(--ui-chrome-bg)] dark:bg-slate-900/95 backdrop-blur flex items-center justify-around px-1 py-1.5 z-40"
-        >
-          {(
-            [
-              { id: 'home', label: '文档', icon: FolderOpen },
-              { id: 'kanban', label: '看板', icon: Kanban },
-              { id: 'notes', label: '便利贴', icon: StickyNote },
-              { id: 'ai-create', label: 'AI 创建', icon: Sparkles },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active =
-              !aiAssistantOpen && (mainView === item.id || (item.id === 'home' && mainView === 'editor'));
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setAiAssistantOpen(false);
-                  setMainView(item.id);
-                }}
-                className={`suiji-tab ${active ? 'suiji-tab-active' : ''} flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium ${
-                  active
-                    ? 'text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)]'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                <Icon className="size-4" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setAiAssistantOpen(!aiAssistantOpen)}
-            className={`suiji-tab ${aiAssistantOpen ? 'suiji-tab-active' : ''} flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium ${
-              aiAssistantOpen
-                ? 'text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)]'
-                : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            <CloverAIIcon
-              className={`size-4 ${
-                aiAssistantOpen
-                  ? 'text-[var(--ui-accent-text)]'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            />
-            <span>AI 助手</span>
-          </button>
-        </nav>
+      {/* Mobile Native-Style Bottom Navigation Bar & Tablet Bottom Quick-Create Dock */}
+      {isMobile && !presentationMode && mainView !== 'editor' && (
+        <MobileBottomBar variant="mobile" onOpenCreate={() => setMobileCreateOpen(true)} />
       )}
+      {isTablet && !presentationMode && (
+        <MobileBottomBar variant="tablet" onOpenCreate={() => setMobileCreateOpen(true)} />
+      )}
+      <MobileCreateSheet open={mobileCreateOpen} onClose={() => setMobileCreateOpen(false)} />
 
       <CommandPalette />
       <SettingsModal />
@@ -801,8 +766,8 @@ const MainApp: React.FC = () => {
           />
         )}
 
-      {/* Bottom-Right Floating AI Assistant Pill (Desktop only; mobile uses bottom bar) */}
-      {!isMobile && !presentationMode && !aiAssistantOpen && (
+      {/* Bottom-Right Floating AI Assistant Pill (Desktop only; mobile & tablet have AI in bottom bar / top bar) */}
+      {!isMobile && !isTablet && !presentationMode && !aiAssistantOpen && (
         <button
           type="button"
           onClick={() => setAiAssistantOpen(true)}

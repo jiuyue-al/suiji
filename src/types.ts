@@ -178,7 +178,7 @@ export interface SavedTemplate {
 
 export interface OpenTab {
   id: string;
-  kind: 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create';
+  kind: 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile';
   folderFilter?: string;
   docId?: string;
   title: string;
@@ -193,7 +193,7 @@ export interface ViewMemory {
 }
 
 export type ViewMode = 'outline' | 'mindmap' | 'split' | 'whiteboard';
-export type MainView = 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create';
+export type MainView = 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile';
 export type MindMapLayout = 'logic-right' | 'mindmap-both' | 'org-down';
 export type MindMapTheme = 'ocean' | 'slate' | 'morandi' | 'emerald' | 'amber' | 'lavender' | 'rose' | 'oat';
 export type MindMapEdgeStyle = 'curve' | 'polyline' | 'straight';
@@ -278,6 +278,13 @@ export interface AppSettings {
     surfaceBg?: string;
   };
   shortcuts?: Record<string, string>;
+  // Mobile layout & touch adaptation preferences
+  mobileNavStyle?: 'floating' | 'docked';
+  mobilePlusAction?: 'sheet' | 'quick-doc';
+  mobileListDensity?: 'comfortable' | 'compact';
+  mobileOverviewMode?: 'list' | 'grid';
+  mobileMindMapLocked?: boolean;
+  mobileCategoriesCollapsed?: boolean;
   aiConfig: AIConfig;
   aiProviders?: AIProviderProfile[];
   activeProviderId?: string;
