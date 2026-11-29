@@ -66,16 +66,16 @@
 
 ## 📦 下载
 
-**当前版本 v1.5.5** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/suiji/releases)**
+**当前版本 v1.5.6** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/suiji/releases)**
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10/11 x64 | `suiji-1.5.5-windows-setup.exe` | NSIS 安装版 |
-| Windows 10/11 x64 | `suiji-1.5.5-windows-portable.exe` | 便携版，双击即用 |
-| macOS（Apple 芯片 M1–M4） | `suiji-1.5.5-macos-arm64.dmg` | 未签名，见下方提示 |
-| macOS（Intel） | `suiji-1.5.5-macos-x64.dmg` | 未签名，见下方提示 |
-| Linux x64 | `suiji-1.5.5-linux-x86_64.AppImage` | 免安装：`chmod +x` 后运行（Ubuntu 24.04 需 `--no-sandbox`，程序已默认处理） |
-| Linux x64 | `suiji-1.5.5-linux-amd64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
+| Windows 10/11 x64 | `suiji-1.5.6-windows-setup.exe` | NSIS 安装版 |
+| Windows 10/11 x64 | `suiji-1.5.6-windows-portable.exe` | 便携版，双击即用 |
+| macOS（Apple 芯片 M1–M4） | `suiji-1.5.6-macos-arm64.dmg` | 未签名，见下方提示 |
+| macOS（Intel） | `suiji-1.5.6-macos-x64.dmg` | 未签名，见下方提示 |
+| Linux x64 | `suiji-1.5.6-linux-x86_64.AppImage` | 免安装：`chmod +x` 后运行（Ubuntu 24.04 需 `--no-sandbox`，程序已默认处理） |
+| Linux x64 | `suiji-1.5.6-linux-amd64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
 | Android 8.0+ | `app-debug.apk` | debug 签名，可直装，不可上架 |
 | iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
 
@@ -83,7 +83,8 @@
 
 | 版本 | 发布 | 主要内容 |
 |---|---|---|
-| **v1.5.5** | 2026-11-29 | 手机端密度收紧、设置单栏、时间轴可调行高列宽 |
+| **v1.5.6** | 2026-11-29 | 手机端一体化界面（文档列表 / 胶囊底栏 / 新建面板 / 我的空间）、三档设备布局、设置「手机与触控」页 |
+| v1.5.5 | 2026-11-29 | 手机端密度收紧、设置单栏、时间轴可调行高列宽 |
 | v1.5.4 | 2026-11-29 | 新增 Linux（AppImage / deb）、移动端顶部栏自适应、底部 Tab 选中态统一 + 点击动效 |
 | v1.5.3 | 2026-11-29 | 成就系统（37 枚）、黑胶唱片机、便利贴无限画布、全局字体、多色高亮 |
 | v1.3.0 | 2026-11-28 | 首个四端打包版本（语音转写三引擎 / 多 API 渠道 / 五视图） |
