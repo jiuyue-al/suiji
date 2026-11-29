@@ -74,8 +74,8 @@
 | Windows 10/11 x64 | `suiji-1.5.4-windows-portable.exe` | 便携版，双击即用 |
 | macOS（Apple 芯片 M1–M4） | `suiji-1.5.4-macos-arm64.dmg` | 未签名，见下方提示 |
 | macOS（Intel） | `suiji-1.5.4-macos-x64.dmg` | 未签名，见下方提示 |
-| Linux x64 | `suiji-1.5.4-linux-x64.AppImage` | 免安装：`chmod +x` 后双击运行（需 FUSE） |
-| Linux x64 | `suiji-1.5.4-linux-x64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
+| Linux x64 | `suiji-1.5.4-linux-x86_64.AppImage` | 免安装：`chmod +x` 后运行（Ubuntu 24.04 需 `--no-sandbox`，程序已默认处理） |
+| Linux x64 | `suiji-1.5.4-linux-amd64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
 | Android 8.0+ | `app-debug.apk` | debug 签名，可直装，不可上架 |
 | iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
 
