@@ -266,11 +266,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
+      # 注意：checkout 默认 clean 会清掉未跟踪文件，必须先 checkout 再下载产物！
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
 
-      - uses: actions/checkout@v4
+      - name: Show artifacts
+        run: find artifacts -type f | sed 's/^/  /'
 
       - name: 从 CHANGELOG.md 生成本版发布说明
         run: |
