@@ -45,7 +45,6 @@ import {
   buildIssueMarkdown,
   buildIssueUrl,
   collectEnvInfo,
-  FEEDBACK_ENDPOINT,
   submitFeedbackDirect,
   type FeedbackKind,
 } from '../utils/feedback';
@@ -2267,23 +2266,37 @@ export const SettingsModal: React.FC = () => {
                             flash('反馈已直接发送，无需跳转！');
                             return;
                           }
-                          if (res.mode === 'direct') {
-                            flash(`直连发送失败（${res.error || '网络异常'}），已为你打开 GitHub 兜底`);
-                          }
-                          const url = buildIssueUrl(payload);
-                          window.open(url, '_blank', 'noopener');
-                          flash('已打开 GitHub 预填页面，点一下 Submit 即可提交');
+                          flash(`一键发送失败（${res.error || '网络异常'}），可点击右侧「跳转仓库发送」`);
                         }}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ui-accent)] text-white px-4 py-2 text-xs font-semibold shadow-xs hover:opacity-90 active:scale-[0.98] disabled:opacity-50 transition"
                       >
                         <Send className="size-3.5" />
-                        <span>
-                          {feedbackSending
-                            ? '正在发送…'
-                            : FEEDBACK_ENDPOINT
-                            ? '一键直接发送'
-                            : '一键提交到 GitHub'}
-                        </span>
+                        <span>{feedbackSending ? '正在发送…' : '一键发送'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={feedbackSending}
+                        onClick={() => {
+                          if (!feedbackTitle.trim() && !feedbackDetail.trim()) {
+                            flash('请至少填写一句话描述后再发送');
+                            return;
+                          }
+                          const url = buildIssueUrl({
+                            kind: feedbackKind,
+                            moduleTag: feedbackModule,
+                            title: feedbackTitle,
+                            detail: feedbackDetail,
+                            steps: feedbackSteps,
+                            contact: feedbackContact,
+                          });
+                          window.open(url, '_blank', 'noopener');
+                          flash('已打开 GitHub 仓库预填页面，点一下 Submit 即可提交');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-[0.98] disabled:opacity-50 transition"
+                      >
+                        <ExternalLink className="size-3.5" />
+                        <span>跳转仓库发送</span>
                       </button>
 
                       {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
