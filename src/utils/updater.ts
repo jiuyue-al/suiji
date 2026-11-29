@@ -104,12 +104,24 @@ export async function fetchLatestRelease(): Promise<ReleaseInfo> {
     // 网络错误 / CORS 失败 → 走下面的回退
   }
 
-  // 回退：raw.githubusercontent.com（公开仓库不限流，且允许 CORS）
-  const fallback = await fetch(
+  // 回退链：raw.githubusercontent → jsDelivr（都是公开、免 token、限流宽松的镜像）
+  const mirrors = [
     `https://raw.githubusercontent.com/${UPDATE_REPO}/main/latest.json`,
-    { cache: 'no-store' },
-  );
-  if (!fallback.ok) throw new Error(`无法获取版本信息（HTTP ${fallback.status}）`);
+    `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}@main/latest.json`,
+  ];
+  let fallback: Response | null = null;
+  for (const url of mirrors) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (r.ok) {
+        fallback = r;
+        break;
+      }
+    } catch {
+      // 继续尝试下一个镜像
+    }
+  }
+  if (!fallback) throw new Error('无法获取版本信息（API 限流且镜像不可用）');
   const m = (await fallback.json()) as {
     version?: string;
     tag?: string;

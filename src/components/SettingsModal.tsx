@@ -32,9 +32,11 @@ import {
   Trash2,
   Pencil,
   Plus,
+  MessageSquareHeart,
 } from 'lucide-react';
 import { useDeviceMode } from '../utils/platform';
 import { checkForUpdate, type UpdateCheckResult } from '../utils/updater';
+import { buildIssueMarkdown, buildIssueUrl, collectEnvInfo, type FeedbackKind } from '../utils/feedback';
 import { ACHIEVEMENTS, TOTAL_ACHIEVEMENTS } from '../data/achievements';
 import { AchievementIcon } from './AchievementIcon';
 import { resolveFontFamilyStack } from '../utils/fonts';
@@ -58,7 +60,7 @@ import {
   toElectronAccelerator,
 } from '../utils/shortcuts';
 
-type TabKey = 'mobile' | 'appearance' | 'editor' | 'mindmap' | 'shortcuts' | 'ai' | 'achievements' | 'data' | 'about';
+type TabKey = 'mobile' | 'appearance' | 'editor' | 'mindmap' | 'shortcuts' | 'ai' | 'achievements' | 'data' | 'feedback' | 'about';
 
 export const SettingsModal: React.FC = () => {
   const {
@@ -104,6 +106,10 @@ export const SettingsModal: React.FC = () => {
     | { phase: 'done'; result: UpdateCheckResult }
     | { phase: 'error'; message: string }
   >({ phase: 'idle' });
+  const [feedbackKind, setFeedbackKind] = useState<FeedbackKind>('bug');
+  const [feedbackTitle, setFeedbackTitle] = useState('');
+  const [feedbackDetail, setFeedbackDetail] = useState('');
+  const [feedbackSteps, setFeedbackSteps] = useState('');
   const [newTagText, setNewTagText] = useState('');
   const [editingTag, setEditingTag] = useState<{ orig: string; text: string } | null>(null);
   const longPressTimerRef = React.useRef<number | null>(null);
@@ -209,6 +215,7 @@ export const SettingsModal: React.FC = () => {
       { id: 'ai', label: 'AI 模型与 API', icon: Sparkles },
       { id: 'achievements', label: '成就与典藏', icon: Trophy },
       { id: 'data', label: '数据与系统', icon: Database },
+      { id: 'feedback', label: '反馈与支持', icon: MessageSquareHeart },
       { id: 'about', label: '关于随记', icon: Info },
     ] as const
   );
@@ -302,6 +309,7 @@ export const SettingsModal: React.FC = () => {
               {tab === 'ai' && '多渠道 AI 模型与 API 配置'}
               {tab === 'achievements' && '成就图鉴与神秘代码典藏馆'}
               {tab === 'data' && '数据存储与系统'}
+              {tab === 'feedback' && '问题反馈与功能建议'}
               {tab === 'about' && '关于随记'}
             </h2>
             <button
@@ -1842,6 +1850,135 @@ export const SettingsModal: React.FC = () => {
                   支持添加多个 OpenAI 兼容 API（DeepSeek / OpenAI / Gemini 代理 / 硅基流动 / Ollama），点击「自动获取模型」即可拉取全部模型并随时自由切换。
                 </p>
                 <AIProviderManager />
+              </div>
+            )}
+
+            {tab === 'feedback' && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-2.5">
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <MessageSquareHeart className="size-3.5 text-[var(--ui-accent)]" /> 一键反馈到 GitHub
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    填写后点「提交到 GitHub」，会自动打开一个已填好标题、描述和环境信息的 Issue 页面，你只需点一下 Submit。
+                    提交后作者会收到通知并跟进修复。
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: 'bug' as FeedbackKind, label: 'Bug / 崩溃', icon: '🐞' },
+                        { id: 'feature' as FeedbackKind, label: '功能建议', icon: '💡' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setFeedbackKind(opt.id)}
+                        className={`rounded-xl border py-2 px-2 text-center text-[11px] font-medium transition ${
+                          feedbackKind === opt.id
+                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {opt.icon} {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <input
+                    value={feedbackTitle}
+                    onChange={(e) => setFeedbackTitle(e.target.value)}
+                    placeholder="一句话描述（例如：手机端导图双指缩放后卡住）"
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs outline-none focus:border-slate-400"
+                  />
+
+                  <textarea
+                    value={feedbackDetail}
+                    onChange={(e) => setFeedbackDetail(e.target.value)}
+                    rows={4}
+                    placeholder="详细描述：发生了什么、你期望怎样、有没有报错信息…"
+                    className="w-full resize-y rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs outline-none focus:border-slate-400"
+                  />
+
+                  <textarea
+                    value={feedbackSteps}
+                    onChange={(e) => setFeedbackSteps(e.target.value)}
+                    rows={2}
+                    placeholder="复现步骤（可选）：1. 打开… 2. 点击… 3. 出现…"
+                    className="w-full resize-y rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs outline-none focus:border-slate-400"
+                  />
+
+                  <details className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-2">
+                    <summary className="cursor-pointer text-[11px] text-slate-500 dark:text-slate-400">
+                      自动附带的环境信息（点击展开）
+                    </summary>
+                    <pre className="mt-1.5 whitespace-pre-wrap break-all text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+{collectEnvInfo()}
+                    </pre>
+                  </details>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!feedbackTitle.trim() && !feedbackDetail.trim()) {
+                          flash('请至少填一句话描述');
+                          return;
+                        }
+                        const url = buildIssueUrl({
+                          kind: feedbackKind,
+                          title: feedbackTitle,
+                          detail: feedbackDetail,
+                          steps: feedbackSteps,
+                        });
+                        window.open(url, '_blank', 'noopener');
+                        flash('已打开 GitHub，点一下 Submit 就提交成功');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--ui-accent)] text-white px-2.5 py-1.5 text-[11px] font-medium hover:opacity-90"
+                    >
+                      <ExternalLink className="size-3.5" /> 提交到 GitHub
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const md = buildIssueMarkdown({
+                          kind: feedbackKind,
+                          title: feedbackTitle,
+                          detail: feedbackDetail,
+                          steps: feedbackSteps,
+                        });
+                        try {
+                          await navigator.clipboard.writeText(md);
+                          flash('已复制反馈内容，可粘贴到任意地方');
+                        } catch {
+                          flash('复制失败，请手动选择文本');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      <Copy className="size-3.5" /> 复制内容
+                    </button>
+                    <a
+                      href="https://github.com/jiuyue-al/suiji/issues"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      <Github className="size-3.5" /> 查看已反馈的问题
+                    </a>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-1.5">
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">反馈小贴士</div>
+                  <ul className="text-[11px] text-slate-500 dark:text-slate-400 space-y-1 list-disc pl-4">
+                    <li>能复现的操作步骤最有用：点哪里、看到什么、期望什么</li>
+                    <li>有截图更快：GitHub 的 Issue 输入框支持直接拖拽图片粘贴</li>
+                    <li>崩溃/白屏请附上错误弹窗或控制台报错文字</li>
+                    <li>只是一句话也行，我看到后会来确认细节</li>
+                  </ul>
+                </div>
               </div>
             )}
 
