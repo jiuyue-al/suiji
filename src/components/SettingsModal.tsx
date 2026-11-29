@@ -46,6 +46,8 @@ import {
   buildIssueUrl,
   collectEnvInfo,
   submitFeedbackDirect,
+  flushFeedbackQueue,
+  getQueuedFeedbackCount,
   type FeedbackKind,
 } from '../utils/feedback';
 import { ACHIEVEMENTS, TOTAL_ACHIEVEMENTS } from '../data/achievements';
@@ -131,6 +133,24 @@ export const SettingsModal: React.FC = () => {
   const [feedbackSteps, setFeedbackSteps] = useState('');
   const [feedbackContact, setFeedbackContact] = useState('');
   const [feedbackSending, setFeedbackSending] = useState(false);
+  const [feedbackQueued, setFeedbackQueued] = useState(0);
+
+  // 打开「反馈与支持」页时：读取待发队列并在联网时自动补发
+  useEffect(() => {
+    if (tab !== 'feedback') return;
+    setFeedbackQueued(getQueuedFeedbackCount());
+    let cancelled = false;
+    void (async () => {
+      const sent = await flushFeedbackQueue();
+      if (cancelled) return;
+      setFeedbackQueued(getQueuedFeedbackCount());
+      if (sent > 0) flash('已自动补发 ' + sent + ' 条之前未发出的反馈');
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   const [feedbackSentInfo, setFeedbackSentInfo] = useState<{ issueNumber?: number; issueUrl?: string } | null>(null);
   const [mobileNavMenuOpen, setMobileNavMenuOpen] = useState(false);
   const mobileNavRef = React.useRef<HTMLElement>(null);
@@ -2076,6 +2096,26 @@ export const SettingsModal: React.FC = () => {
 
             {tab === 'feedback' && (
               <div className="space-y-4">
+                {/* 待发队列提示：网络不好时暂存，联网后自动重发 */}
+                {feedbackQueued > 0 && (
+                  <div className="rounded-xl border border-amber-300/70 dark:border-amber-500/40 bg-amber-50/80 dark:bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2">
+                    <span>
+                      有 {feedbackQueued} 条反馈暂存在本机（上次网络没发出去），联网后打开此页会自动重发
+                    </span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const sent = await flushFeedbackQueue();
+                        setFeedbackQueued(getQueuedFeedbackCount());
+                        flash(sent > 0 ? `已补发 ${sent} 条反馈` : '仍未连上中转，稍后再试');
+                      }}
+                      className="shrink-0 rounded-lg border border-amber-400/60 px-2 py-1 text-[11px] font-medium hover:bg-amber-100/70 dark:hover:bg-amber-500/20"
+                    >
+                      立即重试
+                    </button>
+                  </div>
+                )}
+
                 {/* Warm Hero Header */}
                 <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -2266,7 +2306,14 @@ export const SettingsModal: React.FC = () => {
                             flash('反馈已直接发送，无需跳转！');
                             return;
                           }
-                          flash(`一键发送失败（${res.error || '网络异常'}），可点击右侧「跳转仓库发送」`);
+                          setFeedbackQueued(getQueuedFeedbackCount());
+                          if (res.queued) {
+                            flash(
+                              `当前网络没连上中转，已存入待发队列（${getQueuedFeedbackCount()} 条），联网后打开此页会自动重发；也可用右侧「跳转仓库发送」立刻提交`,
+                            );
+                          } else {
+                            flash(`一键发送失败（${res.error || '网络异常'}），可点击右侧「跳转仓库发送」`);
+                          }
                         }}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ui-accent)] text-white px-4 py-2 text-xs font-semibold shadow-xs hover:opacity-90 active:scale-[0.98] disabled:opacity-50 transition"
                       >

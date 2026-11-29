@@ -132,42 +132,135 @@ export interface DirectFeedbackResult {
   issueNumber?: number;
   issueUrl?: string;
   error?: string;
+  /** 发送失败但已存入本地待发队列（下次联网自动重试） */
+  queued?: boolean;
+}
+
+/** 内置候选中转地址（按顺序尝试；国内网络下 workers.dev 偶尔不通，后续可加自建域名） */
+export const DEFAULT_FEEDBACK_ENDPOINTS: string[] = [
+  'https://suiji-feedback.suiji-app.workers.dev',
+];
+
+const QUEUE_KEY = 'suiji_feedback_pending_queue_v1';
+const QUEUE_MAX = 20;
+
+type QueuedFeedback = { id: string; title: string; body: string; label: string; ts: number };
+
+function readQueue(): QueuedFeedback[] {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? (arr as QueuedFeedback[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeQueue(list: QueuedFeedback[]): void {
+  try {
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(list.slice(-QUEUE_MAX)));
+  } catch {
+    // ignore
+  }
+}
+
+export function getQueuedFeedbackCount(): number {
+  if (typeof localStorage === 'undefined') return 0;
+  return readQueue().length;
+}
+
+function enqueueFeedback(title: string, body: string, label: string): void {
+  if (typeof localStorage === 'undefined') return;
+  const list = readQueue();
+  list.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, title, body, label, ts: Date.now() });
+  writeQueue(list);
+}
+
+/** 逐个候选地址尝试 POST，单个地址最多等 6 秒（避免国内网络卡死） */
+async function postToEndpoints(
+  endpoints: string[],
+  payload: { title: string; body: string; label: string },
+): Promise<{ ok: true; issueNumber?: number; issueUrl?: string } | { ok: false; error: string }> {
+  let lastError = '网络连接失败';
+  for (const endpoint of endpoints) {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 6000);
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+      const data = await res.json().catch(() => ({} as Record<string, unknown>));
+      const ok = res.ok && (data as { ok?: boolean })?.ok;
+      if (ok) {
+        return {
+          ok: true,
+          issueNumber:
+            typeof (data as { issueNumber?: unknown }).issueNumber === 'number'
+              ? ((data as { issueNumber: number }).issueNumber)
+              : undefined,
+          issueUrl:
+            typeof (data as { issueUrl?: unknown }).issueUrl === 'string'
+              ? ((data as { issueUrl: string }).issueUrl)
+              : undefined,
+        };
+      }
+      lastError = (data as { error?: string })?.error || `HTTP ${res.status}`;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : '网络连接失败';
+    }
+  }
+  return { ok: false, error: lastError };
+}
+
+async function collectEndpoints(): Promise<string[]> {
+  const list: string[] = [];
+  const push = (u?: string) => {
+    const v = (u || '').trim();
+    if (v && !list.includes(v)) list.push(v);
+  };
+  push(FEEDBACK_ENDPOINT);
+  push(await resolveFeedbackEndpoint());
+  DEFAULT_FEEDBACK_ENDPOINTS.forEach(push);
+  return list;
 }
 
 /**
  * 尝试通过内置无跳转中转接口直接发送反馈（Win / Mac / iOS / Android / PWA 通用）
+ * 失败时把内容存入本地待发队列，下次打开反馈页会自动重试。
  */
 export async function submitFeedbackDirect(input: FeedbackInput): Promise<DirectFeedbackResult> {
-  const endpoint = await resolveFeedbackEndpoint();
-  if (!endpoint) {
+  const endpoints = await collectEndpoints();
+  if (!endpoints.length) {
     return { ok: false, mode: 'fallback', error: 'NO_ENDPOINT' };
   }
   const payload = buildFormattedPayload(input);
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 12000);
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-    window.clearTimeout(timer);
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data?.ok) {
-      return {
-        ok: true,
-        mode: 'direct',
-        issueNumber: typeof data.issueNumber === 'number' ? data.issueNumber : undefined,
-        issueUrl: typeof data.issueUrl === 'string' ? data.issueUrl : undefined,
-      };
-    }
-    return { ok: false, mode: 'direct', error: data?.error || `HTTP ${res.status}` };
-  } catch (err) {
-    return {
-      ok: false,
-      mode: 'direct',
-      error: err instanceof Error ? err.message : '网络连接失败',
-    };
+  const result = await postToEndpoints(endpoints, payload);
+  if (result.ok) {
+    return { ok: true, mode: 'direct', issueNumber: result.issueNumber, issueUrl: result.issueUrl };
   }
+  enqueueFeedback(payload.title, payload.body, payload.label);
+  return { ok: false, mode: 'fallback', error: result.error, queued: true };
+}
+
+/** 把待发队列尽可能补齐（打开反馈页 / 设置时调用），返回成功条数 */
+export async function flushFeedbackQueue(): Promise<number> {
+  if (typeof localStorage === 'undefined') return 0;
+  const list = readQueue();
+  if (!list.length) return 0;
+  const endpoints = await collectEndpoints();
+  if (!endpoints.length) return 0;
+  const remaining: QueuedFeedback[] = [];
+  let sent = 0;
+  for (const item of list) {
+    const res = await postToEndpoints(endpoints, { title: item.title, body: item.body, label: item.label });
+    if (res.ok) sent += 1;
+    else remaining.push(item);
+  }
+  writeQueue(remaining);
+  return sent;
 }

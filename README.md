@@ -1,5 +1,10 @@
 # 随记 · Suiji
 
+[![Release](https://img.shields.io/github/v/release/jiuyue-al/suiji?label=release)](https://github.com/jiuyue-al/suiji/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Build All Platforms](https://github.com/jiuyue-al/suiji/actions/workflows/build-all-platforms.yml/badge.svg)](https://github.com/jiuyue-al/suiji/actions/workflows/build-all-platforms.yml)
+[![Stars](https://img.shields.io/github/stars/jiuyue-al/suiji?style=social)](https://github.com/jiuyue-al/suiji/stargazers)
+
 > 一款好用、方便、多功能的**本地优先**笔记软件：大纲笔记 × 思维导图 × 白板画布 × 项目看板 × 便利贴 × AI 语音。
 >
 > 数据全部存在本机，打开即用，不联网也能写。
@@ -66,16 +71,16 @@
 
 ## 📦 下载
 
-**当前版本 v1.5.10** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/suiji/releases)**
+**当前版本 v1.5.11** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/suiji/releases)**
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10/11 x64 | `suiji-1.5.10-windows-setup.exe` | NSIS 安装版 |
-| Windows 10/11 x64 | `suiji-1.5.10-windows-portable.exe` | 便携版，双击即用 |
-| macOS（Apple 芯片 M1–M4） | `suiji-1.5.10-macos-arm64.dmg` | 未签名，见下方提示 |
-| macOS（Intel） | `suiji-1.5.10-macos-x64.dmg` | 未签名，见下方提示 |
-| Linux x64 | `suiji-1.5.10-linux-x86_64.AppImage` | 免安装：`chmod +x` 后运行（Ubuntu 24.04 需 `--no-sandbox`，程序已默认处理） |
-| Linux x64 | `suiji-1.5.10-linux-amd64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
+| Windows 10/11 x64 | `suiji-1.5.11-windows-setup.exe` | NSIS 安装版 |
+| Windows 10/11 x64 | `suiji-1.5.11-windows-portable.exe` | 便携版，双击即用 |
+| macOS（Apple 芯片 M1–M4） | `suiji-1.5.11-macos-arm64.dmg` | 未签名，见下方提示 |
+| macOS（Intel） | `suiji-1.5.11-macos-x64.dmg` | 未签名，见下方提示 |
+| Linux x64 | `suiji-1.5.11-linux-x86_64.AppImage` | 免安装：`chmod +x` 后运行（Ubuntu 24.04 需 `--no-sandbox`，程序已默认处理） |
+| Linux x64 | `suiji-1.5.11-linux-amd64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
 | Android 8.0+ | `app-debug.apk` | debug 签名，可直装，不可上架 |
 | iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
 
@@ -84,7 +89,8 @@
 | 版本 | 发布 | 主要内容 |
 |---|---|---|
 | **v1.5.6** | 2026-11-29 | 手机端一体化界面（文档列表 / 胶囊底栏 / 新建面板 / 我的空间）、三档设备布局、设置「手机与触控」页 |
-| **v1.5.10** | 2026-11-29 | 反馈页「一键发送」+「跳转仓库发送」双按钮 |
+| **v1.5.11** | 2026-11-30 | 反馈弱网可靠性：多端点回退 + 本地待发队列 + endpoint 缓存修正 |
+| v1.5.10 | 2026-11-29 | 反馈页「一键发送」+「跳转仓库发送」双按钮 |
 | v1.5.9 | 2026-11-29 | 黑胶唱机在线曲目与彩胶配色、侧边栏快捷入口与拖拽调宽、语音浮标磁性吸附 |
 | v1.5.8 | 2026-11-29 | 反馈支持四种类型 + 模块标签 + 可选静默提交（Cloudflare Worker 中转） |
 | v1.5.7 | 2026-11-29 | 设置内「检查更新」与「反馈与支持」（一键提 GitHub Issue） |
@@ -168,6 +174,38 @@ capacitor.config.ts  移动端壳配置
   Capacitor 壳里暂不可用（数据走 localStorage）。需要补 Capacitor 插件桥。
 - 安装包**未代码签名**：macOS 需手动放行，iOS 需侧载；上架商店需自备证书。
 - 本地语音模型默认 smallest 档（`small`，约 460MB），中文有错字，可在设置里换 `medium` / `large-v3`。
+
+---
+
+## 🤝 开源与贡献
+
+随记是**开源项目**：代码以 [MIT](LICENSE) 许可发布，仓库公开，欢迎 Issue、PR 与 Fork。
+
+### 参与方式
+
+| 方式 | 入口 |
+|---|---|
+| 报 Bug / 提需求 | [新建 Issue](https://github.com/jiuyue-al/suiji/issues/new/choose)，或用 App 内「设置 → 反馈与支持」一键提交 |
+| 改代码 | Fork → 改 → 提 PR（详见 [CONTRIBUTING.md](CONTRIBUTING.md)） |
+| 反馈渠道配置（自建中转） | [docs/FEEDBACK_SETUP.md](docs/FEEDBACK_SETUP.md) |
+| 打包与签名 | [docs/CLOUD_BUILD.md](docs/CLOUD_BUILD.md) |
+
+### 本地开发
+
+```bash
+git clone https://github.com/jiuyue-al/suiji.git
+cd suiji
+npm install
+npm run dev      # Vite 开发服务（浏览器预览）
+npm start        # 构建 + 启动 Electron
+```
+
+提交前请确保 `npx tsc --noEmit` 与 `npm run build` 都能通过。
+
+### 版本节奏
+
+每个版本走同一条流水线：**改代码 → 写 `CHANGELOG.md` → 升 `package.json` 版本 → 推 main → Actions 五端构建 → 自动发 Release**。
+Release 说明会自动从 `CHANGELOG.md` 对应小节生成，所以更新日志请写成 `## vX.Y.Z` 小节。
 
 ---
 

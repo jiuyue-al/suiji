@@ -112,6 +112,35 @@ curl.exe -X POST "https://suiji-feedback.<你的子域>.workers.dev" `
 
 ---
 
+## 国内网络与稳定性（重要）
+
+默认中转地址是 `https://suiji-feedback.suiji-app.workers.dev`。`*.workers.dev` 在国内**偶尔不稳定**（被墙/抖动/超时），所以 App 侧做了三层兜底：
+
+1. **多端点依次尝试**：`src/utils/feedback.ts` 里的 `DEFAULT_FEEDBACK_ENDPOINTS` 是有序候选列表，单址超时 6 秒，失败自动换下一个
+2. **本地待发队列**：全部地址都失败时，内容存进 localStorage（`suiji_feedback_pending_queue_v1`，最多 20 条）；下次打开「反馈与支持」页会**自动补发**，也可以点提示条上的「立即重试」
+3. **跳转仓库发送**：直接开 GitHub 预填页，不依赖中转（只要 github.com 能开就行）
+
+### 想更稳：给 Worker 绑自定义域名
+
+`workers.dev` 之外的**自有域名**在国内通常更稳（Cloudflare 的 CNAME 接入一般能通）：
+
+1. Cloudflare Dashboard → 你的域名 → **DNS** → 添加记录：
+   - 类型 `CNAME`，名称如 `fb`，目标 `suiji-feedback.suiji-app.workers.dev`（开橙色小云朵）
+2. 同一域名 → **Workers Routes**（或 Worker → Settings → Domains & Routes）→ **Add custom domain** → 填 `fb.你的域名.com`
+3. 等证书签发（1～2 分钟），访问 `https://fb.你的域名.com` 应返回 `405`
+4. 把这个地址加到 `DEFAULT_FEEDBACK_ENDPOINTS` **数组最前面**（代码里预留了位置），然后重新构建发版
+
+```ts
+export const DEFAULT_FEEDBACK_ENDPOINTS: string[] = [
+  'https://fb.你的域名.com',                 // 国内更稳，优先
+  'https://suiji-feedback.suiji-app.workers.dev',
+];
+```
+
+> 不想改代码也行：把域名写进 `latest.json` 的 `feedbackEndpoint` 字段，App 会在运行时读取并优先使用（6 小时内缓存一次成功结果；失败不缓存）。
+
+---
+
 ## 可选加固（建议日后加）
 
 Worker 目前允许任意来源调用。担心被滥用可以加：
