@@ -271,7 +271,7 @@ export const GlobalVoiceButton: React.FC<{
                   ? 'bottom-20'
                   : 'bottom-5'
               } transition-all ${
-                aiAssistantOpen ? 'right-[400px]' : isTablet ? 'right-4' : 'right-[132px]'
+                aiAssistantOpen ? 'right-[400px]' : isTablet ? 'right-4' : 'right-[144px]'
               }`
         }`}
       >

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Excalidraw, MainMenu, convertToExcalidrawElements } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
 import {
@@ -39,7 +40,7 @@ import { callAIChat } from '../utils/aiClient';
 import { MediaEmbedCard } from './MediaEmbedCard';
 import { CloverAIIcon } from './CloverAIIcon';
 import { confirmDialog } from './ConfirmDialog';
-import { WhiteboardBrushCanvas } from './WhiteboardBrushCanvas';
+import { WhiteboardBrushCanvas, type EraserMode } from './WhiteboardBrushCanvas';
 import { ThemedSelect } from './ThemedSelect';
 
 type BrushId = 'selection' | 'pencil' | 'pen' | 'marker' | 'highlighter' | 'crayon' | 'eraser';
@@ -1459,9 +1460,11 @@ export const WhiteboardView: React.FC = () => {
   };
 
   const [activeBrush, setActiveBrush] = useState<BrushId>('selection');
+  const [eraserMode, setEraserMode] = useState<EraserMode>('hard');
   const [brushColor, setBrushColor] = useState<string>('#1e293b');
   const [brushSize, setBrushSize] = useState<number>(6);
   const [brushOpacity, setBrushOpacity] = useState<number>(92);
+  const [excalidrawHost, setExcalidrawHost] = useState<HTMLElement | null>(null);
   const artisticStrokes: ArtisticStroke[] = doc.whiteboard?.strokes ?? [];
 
   const selectBrush = useCallback(
@@ -1469,10 +1472,12 @@ export const WhiteboardView: React.FC = () => {
       setActiveBrush(brushId);
       const preset = WHITEBOARD_BRUSHES.find((b) => b.id === brushId);
       if (!preset) return;
-      if (brushId === 'selection') {
-        apiRef.current?.setActiveTool?.({ type: 'selection' });
-        return;
+      // Always reset Excalidraw to clean selection & deselect elements so its left property panel never overlaps ours
+      apiRef.current?.setActiveTool?.({ type: 'selection' });
+      if (brushId !== 'selection') {
+        apiRef.current?.updateScene?.({ appState: { selectedElementIds: {} } });
       }
+      if (brushId === 'selection') return;
       if (overrideColor) {
         setBrushColor(overrideColor);
       } else if (brushId === 'highlighter') {
@@ -1483,6 +1488,54 @@ export const WhiteboardView: React.FC = () => {
     },
     []
   );
+
+  // Locate Excalidraw's inner .excalidraw root so our brush canvas mounts at z-index 3
+  // (strictly ABOVE Excalidraw's canvas, strictly BELOW Excalidraw's top toolbar / sidebar / search UI),
+  // AND translate any untranslated English placeholders (e.g. "Find text on canvas...") in real time,
+  // AND auto-exit bottom brush mode whenever the user clicks any Excalidraw top toolbar tool!
+  useEffect(() => {
+    const root = boardRef.current;
+    if (!root) return;
+
+    const syncHostAndLocale = () => {
+      const host = root.querySelector('.excalidraw') as HTMLElement | null;
+      if (host) {
+        setExcalidrawHost((prev) => (prev === host ? prev : host));
+      }
+      root.querySelectorAll<HTMLInputElement>('input[placeholder]').forEach((inp) => {
+        if (inp.placeholder === 'Find text on canvas...') {
+          inp.placeholder = '搜索画布中的文字...';
+        } else if (inp.placeholder === 'Search...') {
+          inp.placeholder = '搜索...';
+        }
+      });
+    };
+
+    const onTopUiPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest('.App-toolbar-container') ||
+        target.closest('.App-toolbar') ||
+        target.closest('.ToolIcon') ||
+        target.closest('.excalidraw-button') ||
+        target.closest('.sidebar')
+      ) {
+        setActiveBrush('selection');
+      }
+    };
+
+    syncHostAndLocale();
+    const timer = window.setTimeout(syncHostAndLocale, 180);
+    const mo = new MutationObserver(syncHostAndLocale);
+    mo.observe(root, { childList: true, subtree: true });
+    root.addEventListener('pointerdown', onTopUiPointerDown, true);
+    return () => {
+      window.clearTimeout(timer);
+      mo.disconnect();
+      root.removeEventListener('pointerdown', onTopUiPointerDown, true);
+    };
+  }, [doc.id]);
 
   // Ctrl+Z undoes last artistic brush stroke when a brush tool is active
   useEffect(() => {
@@ -1610,7 +1663,9 @@ export const WhiteboardView: React.FC = () => {
   return (
     <div
       ref={boardRef}
-      className="relative flex-1 h-full w-full overflow-hidden"
+      className={`relative flex-1 h-full w-full overflow-hidden ${
+        activeBrush !== 'selection' ? 'whiteboard-brush-active' : ''
+      }`}
     >
       {/* Pointer-capturing shield during drag/resize so embedded iframes never capture mouse events */}
       {(dragItem || draggingBar) && (
@@ -2118,24 +2173,30 @@ export const WhiteboardView: React.FC = () => {
         </Excalidraw>
       </div>
 
-      {/* Real-Media Textured Canvas Brush Overlay (1:1 synced with Excalidraw pan & zoom) */}
-      <WhiteboardBrushCanvas
-        strokes={artisticStrokes}
-        onChangeStrokes={(next) => updateDocumentWhiteboardStrokes(doc.id, next)}
-        activeBrush={activeBrush}
-        color={brushColor}
-        size={brushSize}
-        opacity={brushOpacity / 100}
-        viewport={viewport}
-        theme={theme}
-      />
+      {/* Real-Media Textured Canvas Brush Overlay — Portaled INSIDE .excalidraw at z-index 3 so ALL UI sits strictly above drawings */}
+      {excalidrawHost
+        ? createPortal(
+            <WhiteboardBrushCanvas
+              strokes={artisticStrokes}
+              onChangeStrokes={(next) => updateDocumentWhiteboardStrokes(doc.id, next)}
+              activeBrush={activeBrush}
+              eraserMode={eraserMode}
+              color={brushColor}
+              size={brushSize}
+              opacity={brushOpacity / 100}
+              viewport={viewport}
+              theme={theme}
+            />,
+            excalidrawHost
+          )
+        : null}
 
-      {/* Left-Side Floating Brush Size & Opacity Studio Panel */}
+      {/* Left-Side Floating Brush Size, Opacity, Color & 3-Mode Eraser Studio Panel */}
       {activeBrush !== 'selection' && (
         <div
           onMouseDown={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute left-3.5 top-1/2 -translate-y-1/2 z-30 w-44 rounded-2xl border border-slate-200/95 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-3.5 shadow-xl text-xs space-y-3 select-none"
+          className="absolute left-3.5 top-1/2 -translate-y-1/2 z-30 w-48 rounded-2xl border border-slate-200/95 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-3.5 shadow-xl text-xs space-y-3 select-none"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-slate-700 dark:text-slate-100 whitespace-nowrap">
@@ -2145,24 +2206,58 @@ export const WhiteboardView: React.FC = () => {
               <span
                 className="rounded-full transition-all"
                 style={{
-                  width: Math.max(4, Math.min(22, brushSize * 0.55)),
-                  height: Math.max(4, Math.min(22, brushSize * 0.55)),
+                  width: Math.max(4, Math.min(22, brushSize * 0.45)),
+                  height: Math.max(4, Math.min(22, brushSize * 0.45)),
                   backgroundColor: activeBrush === 'eraser' ? '#ef4444' : brushColor,
-                  opacity: activeBrush === 'eraser' ? 0.55 : brushOpacity / 100,
+                  opacity:
+                    activeBrush === 'eraser'
+                      ? eraserMode === 'soft'
+                        ? 0.45
+                        : 0.75
+                      : brushOpacity / 100,
+                  filter: activeBrush === 'eraser' && eraserMode === 'soft' ? 'blur(1.5px)' : undefined,
                 }}
               />
             </div>
           </div>
 
+          {activeBrush === 'eraser' && (
+            <div className="space-y-1">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">橡皮模式</div>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: 'soft', label: '柔橡皮' },
+                    { id: 'hard', label: '硬橡皮' },
+                    { id: 'stroke', label: '整笔擦' },
+                  ] as const
+                ).map((em) => (
+                  <button
+                    key={em.id}
+                    type="button"
+                    onClick={() => setEraserMode(em.id)}
+                    className={`rounded-lg py-1 text-[11px] font-medium border transition whitespace-nowrap ${
+                      eraserMode === em.id
+                        ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-semibold'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {em.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-              <span>笔刷大小</span>
+              <span>{activeBrush === 'eraser' ? '橡皮大小' : '笔刷大小'}</span>
               <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{brushSize}px</span>
             </div>
             <input
               type="range"
-              min={1}
-              max={60}
+              min={activeBrush === 'eraser' ? 4 : 1}
+              max={activeBrush === 'eraser' ? 80 : 60}
               step={1}
               value={brushSize}
               onChange={(e) => setBrushSize(Number(e.target.value))}
@@ -2170,10 +2265,10 @@ export const WhiteboardView: React.FC = () => {
             />
           </div>
 
-          {activeBrush !== 'eraser' && (
+          {(activeBrush !== 'eraser' || eraserMode === 'soft') && (
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                <span>透明度</span>
+                <span>{activeBrush === 'eraser' ? '柔化力度' : '透明度'}</span>
                 <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{brushOpacity}%</span>
               </div>
               <input
@@ -2186,6 +2281,25 @@ export const WhiteboardView: React.FC = () => {
                 className="w-full accent-[var(--ui-accent)] cursor-pointer"
               />
             </div>
+          )}
+
+          {activeBrush !== 'eraser' && (
+            <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 cursor-pointer hover:border-[var(--ui-accent)] transition">
+              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">自定义颜色</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="font-mono text-[10px] text-slate-400 uppercase">{brushColor}</span>
+                <span
+                  className="size-4 rounded-full border border-black/15 shadow-2xs"
+                  style={{ backgroundColor: brushColor }}
+                />
+              </span>
+              <input
+                type="color"
+                value={brushColor}
+                onChange={(e) => setBrushColor(e.target.value)}
+                className="sr-only"
+              />
+            </label>
           )}
 
           {artisticStrokes.length > 0 && (

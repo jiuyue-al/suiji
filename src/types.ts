@@ -68,7 +68,14 @@ export interface OutlineNode {
   updatedAt: number;
 }
 
-export type ArtisticBrushType = 'pencil' | 'pen' | 'marker' | 'highlighter' | 'crayon';
+export type ArtisticBrushType =
+  | 'pencil'
+  | 'pen'
+  | 'marker'
+  | 'highlighter'
+  | 'crayon'
+  | 'eraser-hard'
+  | 'eraser-soft';
 
 export interface ArtisticStrokePoint {
   x: number;

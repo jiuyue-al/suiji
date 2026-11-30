@@ -1096,7 +1096,7 @@ const MainApp: React.FC = () => {
           type="button"
           onClick={() => setAiAssistantOpen(true)}
           title="打开 AI 智能助手侧边栏"
-          className={`fixed z-30 right-5 ${
+          className={`fixed z-30 right-8 ${
             mainView === 'editor' && (viewMode === 'mindmap' || viewMode === 'split')
               ? 'bottom-16'
               : 'bottom-5'

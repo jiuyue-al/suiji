@@ -1017,3 +1017,18 @@ html[data-small-text-custom="1"] .text-xs {
 .dark .text-\[11px\].text-slate-400 {
   color: rgb(148 163 184);
 }
+
+/* Whiteboard Excalidraw layering & overlap safeguards */
+.excalidraw .layer-ui__wrapper {
+  z-index: 12 !important;
+}
+.excalidraw .sidebar {
+  z-index: 16 !important;
+}
+.excalidraw .layer-ui__wrapper__footer-right,
+.excalidraw .help-icon {
+  display: none !important;
+}
+.whiteboard-brush-active .excalidraw .App-menu_left {
+  display: none !important;
+}
