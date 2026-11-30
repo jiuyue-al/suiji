@@ -63,7 +63,9 @@ import {
   MindMapLayout,
   MindMapTheme,
 } from '../types';
-import { UI_SURFACE_THEMES, UI_THEME_PALETTES } from '../utils/colors';
+import { adjustColorSaturation, TAG_COLOR_SCHEMES, UI_SURFACE_THEMES, UI_THEME_PALETTES } from '../utils/colors';
+import { DesignSpecCard } from './DesignSpecCard';
+import { ImageLightbox } from './ImageLightbox';
 import {
   DEFAULT_SHORTCUTS,
   SHORTCUT_DEFINITIONS,
@@ -122,6 +124,7 @@ export const SettingsModal: React.FC = () => {
     }
   }, [deviceMode, tab]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [previewQrSrc, setPreviewQrSrc] = useState<string | null>(null);
   const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
   const [secretInput, setSecretInput] = useState('');
   const [achFilter, setAchFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
@@ -186,13 +189,26 @@ export const SettingsModal: React.FC = () => {
   const applyShortcutChange = (id: ShortcutActionId, nextCombo: string) => {
     const nextMap = { ...(settings.shortcuts ?? {}), [id]: nextCombo };
     updateSettings({ shortcuts: nextMap });
-    if (id === 'quickNote' || id === 'toggleMainWindow') {
-      const qn = getEffectiveShortcut(nextMap, 'quickNote');
-      const tm = getEffectiveShortcut(nextMap, 'toggleMainWindow');
-      void window.electronAPI?.syncGlobalShortcuts?.({
-        quickNote: toElectronAccelerator(qn),
-        toggleMainWindow: toElectronAccelerator(tm),
-      });
+    if (
+      id === 'spotlight' ||
+      id === 'screenshot' ||
+      id === 'pinClipboard' ||
+      id === 'quickNote' ||
+      id === 'toggleMainWindow'
+    ) {
+      void window.electronAPI
+        ?.syncGlobalShortcuts?.({
+          spotlight: toElectronAccelerator(getEffectiveShortcut(nextMap, 'spotlight')),
+          screenshot: toElectronAccelerator(getEffectiveShortcut(nextMap, 'screenshot')),
+          pinClipboard: toElectronAccelerator(getEffectiveShortcut(nextMap, 'pinClipboard')),
+          quickNote: toElectronAccelerator(getEffectiveShortcut(nextMap, 'quickNote')),
+          toggleMainWindow: toElectronAccelerator(getEffectiveShortcut(nextMap, 'toggleMainWindow')),
+        })
+        .then((res) => {
+          if (nextCombo && res?.registered && res.registered[id] === false) {
+            flash(`${formatShortcutLabel(nextCombo)} 已被其他软件（如 Snipaste）占用，请换绑其他键`);
+          }
+        });
     }
     flash(nextCombo ? `已绑定快捷键：${formatShortcutLabel(nextCombo)}` : '已清除该快捷键');
   };
@@ -397,10 +413,11 @@ export const SettingsModal: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                if (!window.confirm('确定要恢复默认 UI 界面偏好设置吗？（不会删除笔记与 AI 密钥，且支持 Ctrl+Z 撤回）')) return;
                 resetSettings();
-                flash('已恢复默认设置');
+                flash('已恢复默认 UI 偏好设置（按 Ctrl+Z 可撤回）');
               }}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-2 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
             >
               <RotateCcw className="w-3.5 h-3.5" /> 恢复默认
             </button>
@@ -715,7 +732,7 @@ export const SettingsModal: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
                     {UI_THEME_PALETTES.map((p) => {
-                      const active = (settings.uiPalette || 'slate-blue') === p.id;
+                      const active = (settings.uiPalette || 'morandi-slate') === p.id;
                       return (
                         <button
                           key={p.id}
@@ -748,10 +765,11 @@ export const SettingsModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
+                      if (!window.confirm('确定要恢复默认 UI 界面偏好设置吗？（不会删除笔记与 AI 密钥，且支持 Ctrl+Z 撤回）')) return;
                       resetSettings();
-                      flash('已恢复默认设置');
+                      flash('已恢复默认 UI 偏好设置（按 Ctrl+Z 可撤回）');
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-2.5 text-xs text-slate-600 dark:text-slate-300"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-2.5 text-xs font-medium text-slate-600 dark:text-slate-300"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> 恢复默认
                   </button>
@@ -994,6 +1012,53 @@ export const SettingsModal: React.FC = () => {
                     </div>
                   )}
 
+                  {/* Global Software UI Font Size & Zoom Controls */}
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 p-3">
+                    <div>
+                      <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
+                        <span>整体软件界面字号</span>
+                        <span className="tabular-nums text-[var(--ui-accent-text)]">{settings.uiFontSize ?? 16} px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={13}
+                        max={20}
+                        step={1}
+                        value={settings.uiFontSize ?? 16}
+                        onChange={(e) => updateSettings({ uiFontSize: Number(e.target.value) })}
+                        className="w-full accent-[var(--ui-accent)]"
+                      />
+                      <div className="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                        <span>紧凑 13px</span>
+                        <span>标准 16px</span>
+                        <span>舒适 20px</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
+                        <span>整体软件 UI 缩放</span>
+                        <span className="tabular-nums text-[var(--ui-accent-text)]">
+                          {Math.round((settings.uiScale ?? 1) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.85}
+                        max={1.25}
+                        step={0.05}
+                        value={settings.uiScale ?? 1}
+                        onChange={(e) => updateSettings({ uiScale: Number(e.target.value) })}
+                        className="w-full accent-[var(--ui-accent)]"
+                      />
+                      <div className="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                        <span>85%</span>
+                        <span>100%</span>
+                        <span>125%</span>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Font Scope & Font Weight Controls */}
                   <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 p-3">
                     <div>
@@ -1157,18 +1222,8 @@ export const SettingsModal: React.FC = () => {
               <>
                 {/* Live Interactive MindMap Preview Card */}
                 <div className="rounded-2xl border border-slate-200/85 dark:border-slate-700/80 overflow-hidden shadow-xs">
-                  <div className="flex items-center justify-between px-3.5 py-2 border-b border-slate-200/70 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] text-[11px]">
+                  <div className="flex items-center justify-between px-3.5 py-2 border-b border-slate-200/70 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] text-xs">
                     <span className="font-semibold text-slate-700 dark:text-slate-200">实时样式预览</span>
-                    <span className="text-slate-400">
-                      {{
-                        'logic-right': '向右逻辑图',
-                        'logic-left': '向左逻辑图',
-                        'mindmap-both': '双向思维导图',
-                        'org-down': '向下组织图',
-                        'org-up': '向上树状图',
-                        fishbone: '鱼骨因果图',
-                      }[mindMapLayout]} · {pal.label} · 圆角 {settings.mindMapNodeRadius}px
-                    </span>
                   </div>
                   <div style={{ backgroundColor: pal.bg }} className="w-full h-[156px] flex items-center justify-center transition-colors duration-300">
                     <svg viewBox="0 0 360 148" className="w-full h-full max-w-[380px]" fill="none">
@@ -1458,8 +1513,7 @@ export const SettingsModal: React.FC = () => {
                 {/* Unified UI Theme Palette Swatches + Custom Color Card */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="font-semibold text-slate-700 dark:text-slate-200">整体 UI 主题色卡</span>
-                    <span className="text-[11px] text-slate-400">支持低饱和高明度、清晰明快或自定义配色</span>
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">整体 UI 美学配色方案</span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {UI_THEME_PALETTES.map((p) => {
@@ -1469,8 +1523,11 @@ export const SettingsModal: React.FC = () => {
                           key={p.id}
                           type="button"
                           onClick={() => {
-                            updateSettings({ uiPalette: p.id });
-                            flash(`已切换主题色卡：${p.label}`);
+                            updateSettings({
+                              uiPalette: p.id,
+                              ...(p.recommendedSurface ? { uiSurface: p.recommendedSurface } : {}),
+                            });
+                            flash(`已切换美学配色：${p.label}`);
                           }}
                           className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
                             active
@@ -1487,7 +1544,7 @@ export const SettingsModal: React.FC = () => {
                               <span
                                 key={i}
                                 className="w-3.5 h-3.5 rounded-full border border-white dark:border-slate-900 shadow-xs"
-                                style={{ backgroundColor: hex }}
+                                style={{ backgroundColor: adjustColorSaturation(hex, settings.uiSaturation ?? 100) }}
                               />
                             ))}
                           </div>
@@ -1496,27 +1553,137 @@ export const SettingsModal: React.FC = () => {
                     })}
                   </div>
 
-                  {/* Custom Palette Builder */}
+                  {/* Live Visual Design Spec Preview Card */}
+                  <div className="mt-3">
+                    <DesignSpecCard
+                      paletteId={settings.uiPalette}
+                      saturation={settings.uiSaturation ?? 100}
+                      customPalette={settings.customUiPalette}
+                    />
+                  </div>
+
+                  {/* Global UI & Tag Saturation Control */}
+                  <div className="mt-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/75 dark:bg-slate-800/45 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">全局色彩饱和度</span>
+                      <div className="flex items-center gap-2">
+                        {(settings.uiSaturation ?? 100) !== 100 && (
+                          <button
+                            type="button"
+                            onClick={() => updateSettings({ uiSaturation: 100 })}
+                            className="text-[11px] text-slate-400 hover:text-[var(--ui-accent-text)] transition"
+                          >
+                            恢复 100%
+                          </button>
+                        )}
+                        <span className="tabular-nums font-semibold text-[var(--ui-accent-text)]">
+                          {settings.uiSaturation ?? 100}%
+                        </span>
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={50}
+                      max={180}
+                      step={5}
+                      value={settings.uiSaturation ?? 100}
+                      onChange={(e) => updateSettings({ uiSaturation: Number(e.target.value) })}
+                      className="w-full accent-[var(--ui-accent)] cursor-pointer"
+                    />
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[
+                        { label: '柔和低饱和', value: 70 },
+                        { label: '默认均衡', value: 100 },
+                        { label: '清透鲜明', value: 135 },
+                        { label: '高饱和活力', value: 170 },
+                      ].map((preset) => {
+                        const isSel = (settings.uiSaturation ?? 100) === preset.value;
+                        return (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            onClick={() => updateSettings({ uiSaturation: preset.value })}
+                            className={`rounded-lg border py-1.5 px-1.5 text-[11px] font-medium transition ${
+                              isSel
+                                ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] shadow-2xs'
+                                : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Custom Palette Builder (always seeded from active palette so users can fine-tune any preset!) */}
+                  {(() => {
+                    const sat = settings.uiSaturation ?? 100;
+                    const activePreset =
+                      UI_THEME_PALETTES.find((x) => x.id === settings.uiPalette) ??
+                      UI_THEME_PALETTES.find((x) => x.id === 'morandi-slate') ??
+                      UI_THEME_PALETTES[0];
+                    const activeSurf =
+                      UI_SURFACE_THEMES.find((x) => x.id === settings.uiSurface) ?? UI_SURFACE_THEMES[0];
+                    const isCustom = settings.uiPalette === 'custom';
+                    const seedAccent =
+                      isCustom && settings.customUiPalette?.accent
+                        ? settings.customUiPalette.accent
+                        : adjustColorSaturation(activePreset.accent, sat);
+                    const seedSecondary =
+                      isCustom && settings.customUiPalette?.secondary
+                        ? settings.customUiPalette.secondary
+                        : adjustColorSaturation(activePreset.secondary, sat);
+                    const seedDanger =
+                      isCustom && settings.customUiPalette?.danger
+                        ? settings.customUiPalette.danger
+                        : adjustColorSaturation(activePreset.danger, sat);
+                    const presetSoftHex = activePreset.softLight.startsWith('#')
+                      ? adjustColorSaturation(activePreset.softLight, sat)
+                      : '#f3f3f4';
+                    const seedSoftBg =
+                      isCustom && settings.customUiPalette?.softBg
+                        ? settings.customUiPalette.softBg
+                        : presetSoftHex;
+                    const seedSurfaceBg =
+                      isCustom && settings.customUiPalette?.surfaceBg
+                        ? settings.customUiPalette.surfaceBg
+                        : settings.uiSurface === 'custom' && settings.customUiSurface?.appBg
+                          ? settings.customUiSurface.appBg
+                          : activeSurf.appBg;
+                    const seedSidebarHighlight =
+                      isCustom && settings.customUiPalette?.sidebarHighlight
+                        ? settings.customUiPalette.sidebarHighlight
+                        : seedAccent;
+                    const baseSeed = {
+                      accent: seedAccent,
+                      secondary: seedSecondary,
+                      danger: seedDanger,
+                      softBg: seedSoftBg,
+                      surfaceBg: seedSurfaceBg,
+                      sidebarHighlight: seedSidebarHighlight,
+                    };
+                    return (
                   <div
                     className={`mt-2.5 rounded-xl border p-3 transition ${
-                      settings.uiPalette === 'custom'
+                      isCustom
                         ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)]'
                         : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium text-slate-700 dark:text-slate-200">自定义主题色卡</span>
+                      <span className="font-medium text-slate-700 dark:text-slate-200">自定义配色规范</span>
                       <div className="flex flex-wrap items-center gap-3 text-[11px]">
                         <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
-                          <span>主强调色</span>
+                          <span>主色</span>
                           <input
                             type="color"
-                            value={settings.customUiPalette?.accent || '#637d96'}
+                            value={seedAccent}
                             onChange={(e) =>
                               updateSettings({
                                 uiPalette: 'custom',
                                 customUiPalette: {
-                                  ...(settings.customUiPalette || { accent: '#637d96' }),
+                                  ...baseSeed,
                                   accent: e.target.value,
                                 },
                               })
@@ -1525,16 +1692,49 @@ export const SettingsModal: React.FC = () => {
                           />
                         </label>
                         <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
-                          <span>柔和辅色</span>
+                          <span>次色</span>
                           <input
                             type="color"
-                            value={settings.customUiPalette?.softBg || '#eef3f7'}
+                            value={seedSecondary}
                             onChange={(e) =>
                               updateSettings({
                                 uiPalette: 'custom',
                                 customUiPalette: {
-                                  accent: settings.customUiPalette?.accent || '#637d96',
-                                  ...settings.customUiPalette,
+                                  ...baseSeed,
+                                  secondary: e.target.value,
+                                },
+                              })
+                            }
+                            className="w-6 h-5 rounded cursor-pointer border border-slate-300 dark:border-slate-600 bg-transparent"
+                          />
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
+                          <span>警示色</span>
+                          <input
+                            type="color"
+                            value={seedDanger}
+                            onChange={(e) =>
+                              updateSettings({
+                                uiPalette: 'custom',
+                                customUiPalette: {
+                                  ...baseSeed,
+                                  danger: e.target.value,
+                                },
+                              })
+                            }
+                            className="w-6 h-5 rounded cursor-pointer border border-slate-300 dark:border-slate-600 bg-transparent"
+                          />
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
+                          <span>柔和底色</span>
+                          <input
+                            type="color"
+                            value={seedSoftBg}
+                            onChange={(e) =>
+                              updateSettings({
+                                uiPalette: 'custom',
+                                customUiPalette: {
+                                  ...baseSeed,
                                   softBg: e.target.value,
                                 },
                               })
@@ -1546,13 +1746,12 @@ export const SettingsModal: React.FC = () => {
                           <span>界面底色</span>
                           <input
                             type="color"
-                            value={settings.customUiPalette?.surfaceBg || '#ffffff'}
+                            value={seedSurfaceBg}
                             onChange={(e) =>
                               updateSettings({
                                 uiPalette: 'custom',
                                 customUiPalette: {
-                                  accent: settings.customUiPalette?.accent || '#637d96',
-                                  ...settings.customUiPalette,
+                                  ...baseSeed,
                                   surfaceBg: e.target.value,
                                 },
                               })
@@ -1560,17 +1759,163 @@ export const SettingsModal: React.FC = () => {
                             className="w-6 h-5 rounded cursor-pointer border border-slate-300 dark:border-slate-600 bg-transparent"
                           />
                         </label>
-                        {settings.uiPalette === 'custom' && (
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300">
+                          <span>侧栏高亮</span>
+                          <input
+                            type="color"
+                            value={seedSidebarHighlight}
+                            onChange={(e) =>
+                              updateSettings({
+                                uiPalette: 'custom',
+                                customUiPalette: {
+                                  ...baseSeed,
+                                  sidebarHighlight: e.target.value,
+                                },
+                              })
+                            }
+                            className="w-6 h-5 rounded cursor-pointer border border-slate-300 dark:border-slate-600 bg-transparent"
+                          />
+                        </label>
+                        {isCustom && (
                           <button
                             type="button"
-                            onClick={() => updateSettings({ uiPalette: 'morandi-slate', customUiPalette: undefined })}
-                            className="text-[11px] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline"
+                            onClick={() => {
+                              if (!window.confirm('确定恢复默认配色方案吗？（按 Ctrl+Z 可撤回）')) return;
+                              updateSettings({ uiPalette: 'morandi-slate', customUiPalette: undefined });
+                            }}
+                            className="text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline"
                           >
                             恢复默认
                           </button>
                         )}
                       </div>
                     </div>
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/70 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const raw = window.prompt(
+                            '粘贴色卡 JSON 或 1~5 个十六进制色值（顺序：主色 次色 警示色 柔和底色 界面底色）：\n例如：#111111 #666666 #d92d20 #f3f3f4 #ffffff',
+                            ''
+                          );
+                          if (!raw || !raw.trim()) return;
+                          try {
+                            const parsed = JSON.parse(raw);
+                            const accent = parsed.accent || parsed.primary;
+                            if (typeof accent === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(accent.trim())) {
+                              updateSettings({
+                                uiPalette: 'custom',
+                                customUiPalette: {
+                                  accent: accent.trim(),
+                                  secondary: parsed.secondary || seedSecondary,
+                                  danger: parsed.danger || seedDanger,
+                                  softBg: parsed.softBg || undefined,
+                                  surfaceBg: parsed.surfaceBg || undefined,
+                                },
+                              });
+                              flash('已一键导入自定义色卡');
+                              return;
+                            }
+                          } catch {
+                            // fall through to hex extraction
+                          }
+                          const hexes = raw.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g);
+                          if (hexes && hexes.length > 0) {
+                            updateSettings({
+                              uiPalette: 'custom',
+                              customUiPalette: {
+                                accent: hexes[0],
+                                secondary: hexes[1] || seedSecondary,
+                                danger: hexes[2] || seedDanger,
+                                softBg: hexes[3] || undefined,
+                                surfaceBg: hexes[4] || undefined,
+                              },
+                            });
+                            flash(`已自动识别并导入 ${hexes.length} 个色值`);
+                          } else {
+                            flash('未识别到有效色值，请输入如 #111111 #666666 #d92d20');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                      >
+                        <Upload className="size-3" /> 一键导入色卡
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const payload = JSON.stringify(
+                            {
+                              primary: seedAccent,
+                              secondary: seedSecondary,
+                              danger: seedDanger,
+                              softBg: seedSoftBg,
+                              surfaceBg: seedSurfaceBg,
+                              sidebarHighlight: seedSidebarHighlight,
+                            },
+                            null,
+                            2
+                          );
+                          try {
+                            await navigator.clipboard.writeText(payload);
+                            flash('已复制当前色卡 JSON，可分享或在其他设备一键导入');
+                          } catch {
+                            flash('复制失败，请手动复制');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                      >
+                        <Copy className="size-3" /> 复制色卡 JSON
+                      </button>
+                    </div>
+                  </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Document & Folder Tag Color Scheme Selector */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">文件与文件夹标注色板</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {TAG_COLOR_SCHEMES.map((scheme) => {
+                      const active = (settings.tagColorScheme ?? 'morandi') === scheme.id;
+                      return (
+                        <button
+                          key={scheme.id}
+                          type="button"
+                          onClick={() => {
+                            updateSettings({ tagColorScheme: scheme.id });
+                            flash(`已切换文件标注色板：${scheme.label}`);
+                          }}
+                          className={`flex flex-col gap-2 rounded-xl border px-3 py-2.5 text-left transition ${
+                            active
+                              ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] shadow-xs'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold">{scheme.label}</span>
+                            <span className="text-[10px] opacity-70">{scheme.desc}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {scheme.colors.map((c) => (
+                              <span
+                                key={c.id}
+                                title={c.label}
+                                className="size-4 rounded-full border border-white/70 dark:border-slate-900 shadow-2xs"
+                                style={{
+                                  backgroundColor:
+                                    c.id === 'none'
+                                      ? c.hex
+                                      : adjustColorSaturation(c.hex, settings.uiSaturation ?? 100),
+                                }}
+                              />
+                            ))}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -1623,13 +1968,13 @@ export const SettingsModal: React.FC = () => {
                         <input
                           type="color"
                           value={
-                            settings.customUiSurface?.appBg ||
+                            (settings.uiSurface === 'custom' ? settings.customUiSurface?.appBg : undefined) ||
                             UI_SURFACE_THEMES.find((x) => x.id === settings.uiSurface)?.appBg ||
                             (theme === 'dark' ? '#1d2028' : '#ffffff')
                           }
                           onChange={(e) => {
                             const curSidebar =
-                              settings.customUiSurface?.sidebarBg ||
+                              (settings.uiSurface === 'custom' ? settings.customUiSurface?.sidebarBg : undefined) ||
                               UI_SURFACE_THEMES.find((x) => x.id === settings.uiSurface)?.sidebarBg ||
                               (theme === 'dark' ? '#161920' : '#f5f6f8');
                             updateSettings({
@@ -1648,13 +1993,13 @@ export const SettingsModal: React.FC = () => {
                         <input
                           type="color"
                           value={
-                            settings.customUiSurface?.sidebarBg ||
+                            (settings.uiSurface === 'custom' ? settings.customUiSurface?.sidebarBg : undefined) ||
                             UI_SURFACE_THEMES.find((x) => x.id === settings.uiSurface)?.sidebarBg ||
                             (theme === 'dark' ? '#161920' : '#f8f8f9')
                           }
                           onChange={(e) => {
                             const curApp =
-                              settings.customUiSurface?.appBg ||
+                              (settings.uiSurface === 'custom' ? settings.customUiSurface?.appBg : undefined) ||
                               UI_SURFACE_THEMES.find((x) => x.id === settings.uiSurface)?.appBg ||
                               (theme === 'dark' ? '#1d2028' : '#ffffff');
                             updateSettings({
@@ -1795,10 +2140,11 @@ export const SettingsModal: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
+                            if (!window.confirm('确定恢复智能调板默认外观吗？（按 Ctrl+Z 可撤回）')) return;
                             updateSettings({ spotlightStyle: undefined });
                             flash('已恢复智能调板默认外观');
                           }}
-                          className="text-[11px] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline shrink-0"
+                          className="text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline shrink-0"
                         >
                           重置调板
                         </button>
@@ -1834,8 +2180,9 @@ export const SettingsModal: React.FC = () => {
                               className="pointer-events-none absolute inset-x-3 top-0 h-[1.5px]"
                             />
                           )}
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
-                            🍀 输入想法、修改大纲，或让 AI 操控随记…
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 mb-2">
+                            <CloverAIIcon className="size-3.5 text-[var(--ui-accent)] shrink-0" />
+                            <span>输入想法、修改大纲，或让 AI 操控随记…</span>
                           </div>
                           <div className="flex items-center justify-between text-[10px]">
                             <span className="rounded-md bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] px-2 py-0.5 font-medium">
@@ -2070,14 +2417,18 @@ export const SettingsModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
+                      if (!window.confirm('确定恢复全部默认快捷键吗？（按 Ctrl+Z 可撤回）')) return;
                       updateSettings({ shortcuts: { ...DEFAULT_SHORTCUTS } });
                       void window.electronAPI?.syncGlobalShortcuts?.({
+                        spotlight: toElectronAccelerator(DEFAULT_SHORTCUTS.spotlight),
+                        screenshot: toElectronAccelerator(DEFAULT_SHORTCUTS.screenshot),
+                        pinClipboard: toElectronAccelerator(DEFAULT_SHORTCUTS.pinClipboard),
                         quickNote: toElectronAccelerator(DEFAULT_SHORTCUTS.quickNote),
                         toggleMainWindow: toElectronAccelerator(DEFAULT_SHORTCUTS.toggleMainWindow),
                       });
                       flash('已恢复全部默认快捷键');
                     }}
-                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     <RotateCcw className="size-3" /> 恢复默认
                   </button>
@@ -2495,6 +2846,91 @@ export const SettingsModal: React.FC = () => {
                     )}
                   </div>
                 </div>
+
+                {/* Cooperation & Open-Source Collaboration Card */}
+                <div className="rounded-2xl border border-slate-200/85 dark:border-slate-700/80 bg-[var(--app-bg)] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                        商务合作与开源共建
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        欢迎品牌联名、创作者推荐、团队私有化定制、插件/主题生态合作与 GitHub 开源共建
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFeedbackKind('feature');
+                        setFeedbackModule('合作交流');
+                        setFeedbackTitle('【合作咨询】');
+                        flash('已在上方反馈框切入「合作咨询」模板，可直接填写发送');
+                      }}
+                      className="shrink-0 rounded-lg border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--ui-accent-hover)] transition"
+                    >
+                      发起合作咨询
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                    {[
+                      { title: '创作者与媒体联名', desc: '小红书 / B站 / 播客测评与专属模板联名' },
+                      { title: '功能定制与工作流', desc: '个人或小团队专属知识库与 AI 流程定制' },
+                      { title: '开源社区共建', desc: 'MIT 开源仓库，欢迎提交 PR、主题与多语言' },
+                    ].map((c) => (
+                      <div
+                        key={c.title}
+                        className="rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 p-2.5"
+                      >
+                        <div className="font-semibold text-slate-800 dark:text-slate-100">{c.title}</div>
+                        <div className="text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{c.desc}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Donation / Support Card (WeChat Pay & Alipay QR Codes) */}
+                <div className="rounded-2xl border border-[var(--ui-accent-border)] bg-gradient-to-br from-[var(--ui-accent-soft)] via-[var(--app-bg)] to-[var(--app-bg)] p-4 space-y-3">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900 dark:text-slate-50">
+                      打赏支持 · 你的支持是我更新的最大动力
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                      「随记」完全免费且 MIT 开源，无广告、无会员限制。如果它确实帮到了你的学习与创作，欢迎请作者九月喝杯咖啡！
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewQrSrc('./donate-wechat.jpg')}
+                      title="点击放大查看并可滚轮缩放"
+                      className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 flex flex-col items-center gap-2 shadow-xs hover:border-[var(--ui-accent)] hover:shadow-md transition cursor-zoom-in"
+                    >
+                      <img
+                        src="./donate-wechat.jpg"
+                        alt="微信赞赏码"
+                        className="w-full max-w-[180px] aspect-[3/4] object-contain rounded-xl bg-white group-hover:scale-[1.02] transition-transform"
+                      />
+                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        微信赞赏
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewQrSrc('./donate-alipay.jpg')}
+                      title="点击查看大图"
+                      className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 flex flex-col items-center gap-2 shadow-xs hover:border-[var(--ui-accent)] hover:shadow-md transition cursor-zoom-in"
+                    >
+                      <img
+                        src="./donate-alipay.jpg"
+                        alt="支付宝赞赏码"
+                        className="w-full max-w-[180px] aspect-[3/4] object-contain rounded-xl bg-white group-hover:scale-[1.02] transition-transform"
+                      />
+                      <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">
+                        支付宝赞赏
+                      </span>
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -2646,7 +3082,7 @@ export const SettingsModal: React.FC = () => {
                       默认保留 7 天（一周），超过期限的回收站文档会在启动时自动清理释放空间。
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {(
                       [
                         { days: 3, label: '3 天' },
@@ -2663,15 +3099,37 @@ export const SettingsModal: React.FC = () => {
                           updateSettings({ trashRetentionDays: opt.days });
                           flash(`已设置回收站自动清理：${opt.label}`);
                         }}
-                        className={`flex-1 min-w-[68px] whitespace-nowrap rounded-xl border py-1.5 px-2.5 text-center font-medium transition ${
+                        className={`shrink-0 whitespace-nowrap rounded-xl border py-1.5 px-3 text-xs text-center font-medium transition ${
                           (settings.trashRetentionDays ?? 7) === opt.days
-                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                            ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-semibold'
                             : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                         }`}
                       >
                         {opt.label}
                       </button>
                     ))}
+                    <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 px-2.5 py-1 text-xs">
+                      <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">自定义</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={
+                          [0, 3, 7, 14, 30].includes(settings.trashRetentionDays ?? 7)
+                            ? ''
+                            : (settings.trashRetentionDays ?? 7)
+                        }
+                        placeholder="天数"
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value, 10);
+                          if (!Number.isNaN(v) && v >= 1 && v <= 365) {
+                            updateSettings({ trashRetentionDays: v });
+                          }
+                        }}
+                        className="w-14 rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-center text-xs font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
+                      />
+                      <span className="text-slate-500 dark:text-slate-400">天</span>
+                    </div>
                   </div>
                 </div>
 
@@ -3122,6 +3580,7 @@ export const SettingsModal: React.FC = () => {
           )}
         </div>
       </div>
+      <ImageLightbox src={previewQrSrc} onClose={() => setPreviewQrSrc(null)} />
     </div>
   );
 };

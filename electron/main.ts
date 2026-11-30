@@ -22,6 +22,7 @@ import * as zlib from 'node:zlib';
 import { execFile, spawn, ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { convertLrcText, decodeLrcBuffer, unlockEncryptedAudio } from './musicUnlock';
+import { SnipNativeHelper, parsePhysRects, tidyOcrText, type PhysRect } from './snipNative';
 
 const execFileAsync = promisify(execFile);
 
@@ -29,6 +30,39 @@ let mainWindow: BrowserWindow | null = null;
 let quickNoteWindow: BrowserWindow | null = null;
 let spotlightWindow: BrowserWindow | null = null;
 let layerNavWindow: BrowserWindow | null = null;
+let snipOverlayWindow: BrowserWindow | null = null;
+let refBoardWindow: BrowserWindow | null = null;
+let pendingSnipCapture: {
+  bitmap: Buffer;
+  rgba?: boolean;
+  pxWidth: number;
+  pxHeight: number;
+  width: number;
+  height: number;
+  scaleFactor: number;
+  displayX: number;
+  displayY: number;
+  isDark: boolean;
+  initialCursor?: { x: number; y: number };
+  windows?: Array<{ x: number; y: number; w: number; h: number }>;
+} | null = null;
+const PIN_SHADOW_PAD = 36;
+type PinEntry = {
+  win: BrowserWindow;
+  rotation?: number;
+  image: Electron.NativeImage;
+  baseWidth: number;
+  baseHeight: number;
+  scale: number;
+  targetScale?: number;
+  zoomTimer?: NodeJS.Timeout | null;
+  zoomAnchor?: { x: number; y: number };
+  centerX: number;
+  centerY: number;
+  alwaysOnTop: boolean;
+  opacity: number;
+};
+const pinWindows = new Map<string, PinEntry>();
 let spotlightDialogDepth = 0;
 let spotlightHideTimer: NodeJS.Timeout | null = null;
 let quickNotePinned = true;
@@ -36,9 +70,18 @@ let tray: Tray | null = null;
 let isQuitting = false;
 let shownTrayHint = false;
 let mainAlwaysOnTop = false;
-let activeGlobalShortcuts: { quickNote: string; toggleMainWindow: string } = {
+let activeGlobalShortcuts: {
+  spotlight: string;
+  quickNote: string;
+  toggleMainWindow: string;
+  screenshot: string;
+  pinClipboard: string;
+} = {
+  spotlight: 'CommandOrControl+Space',
   quickNote: 'CommandOrControl+`',
   toggleMainWindow: 'CommandOrControl+Shift+M',
+  screenshot: 'F1',
+  pinClipboard: 'F3',
 };
 
 app.setName('随记');
@@ -180,7 +223,13 @@ function readConfig(): {
   customDataDir?: string;
   lastTheme?: 'light' | 'dark';
   closeBehavior?: 'ask' | 'tray' | 'quit';
-  globalShortcuts?: { quickNote?: string; toggleMainWindow?: string };
+  globalShortcuts?: {
+    spotlight?: string;
+    quickNote?: string;
+    toggleMainWindow?: string;
+    screenshot?: string;
+    pinClipboard?: string;
+  };
 } {
   try {
     const raw = fsSync.readFileSync(getConfigPath(), 'utf-8');
@@ -517,23 +566,51 @@ function toggleSpotlightWindow(): void {
   }
 }
 
-function registerGlobalShortcutsFromMap(map: { quickNote?: string; toggleMainWindow?: string }): Record<string, boolean> {
+function registerGlobalShortcutsFromMap(map: {
+  spotlight?: string;
+  quickNote?: string;
+  toggleMainWindow?: string;
+  screenshot?: string;
+  pinClipboard?: string;
+}): Record<string, boolean> {
   globalShortcut.unregisterAll();
   const registered: Record<string, boolean> = {};
   activeGlobalShortcuts = {
+    spotlight: map.spotlight ?? activeGlobalShortcuts.spotlight,
     quickNote: map.quickNote ?? activeGlobalShortcuts.quickNote,
     toggleMainWindow: map.toggleMainWindow ?? activeGlobalShortcuts.toggleMainWindow,
+    screenshot: map.screenshot ?? activeGlobalShortcuts.screenshot,
+    pinClipboard: map.pinClipboard ?? activeGlobalShortcuts.pinClipboard,
   };
 
-  // Global Ctrl+Space floating AI Spotlight (works anywhere on the desktop!)
-  try {
-    registered.spotlight = globalShortcut.register('CommandOrControl+Space', () => {
-      toggleSpotlightWindow();
-    });
-  } catch {
-    registered.spotlight = false;
+  if (activeGlobalShortcuts.spotlight) {
+    try {
+      registered.spotlight = globalShortcut.register(activeGlobalShortcuts.spotlight, () => {
+        toggleSpotlightWindow();
+      });
+    } catch {
+      registered.spotlight = false;
+    }
   }
 
+  if (activeGlobalShortcuts.screenshot) {
+    try {
+      registered.screenshot = globalShortcut.register(activeGlobalShortcuts.screenshot, () => {
+        void startScreenshotCapture();
+      });
+    } catch {
+      registered.screenshot = false;
+    }
+  }
+  if (activeGlobalShortcuts.pinClipboard) {
+    try {
+      registered.pinClipboard = globalShortcut.register(activeGlobalShortcuts.pinClipboard, () => {
+        pinImageFromClipboard();
+      });
+    } catch {
+      registered.pinClipboard = false;
+    }
+  }
   if (activeGlobalShortcuts.quickNote) {
     try {
       registered.quickNote = globalShortcut.register(activeGlobalShortcuts.quickNote, () => {
@@ -565,6 +642,18 @@ function refreshTrayMenu(): void {
     {
       label: '显示主窗口',
       click: () => showAndFocusMainWindow(),
+    },
+    {
+      label: `全域截图 (${activeGlobalShortcuts.screenshot || 'F1'})`,
+      click: () => void startScreenshotCapture(),
+    },
+    {
+      label: `剪贴板贴图置顶 (${activeGlobalShortcuts.pinClipboard || 'F3'})`,
+      click: () => pinImageFromClipboard(),
+    },
+    {
+      label: '自由参考图看板（独立窗）',
+      click: () => openRefBoardWindow(),
     },
     {
       label: '浮动速记便利贴',
@@ -657,6 +746,11 @@ function createTray(): void {
 
 if (gotLock) {
   app.whenReady().then(() => {
+  setTimeout(() => {
+    void getSnipNative()?.start();
+  }, 1200);
+  setTimeout(() => prewarmSnipOverlay(), 3000);
+  setTimeout(() => prewarmPinShell(), 3800);
     configureMediaSession();
     createWindow();
     try {
@@ -671,9 +765,12 @@ if (gotLock) {
     }
     const savedGlobals = readConfig().globalShortcuts;
     registerGlobalShortcutsFromMap({
+      spotlight: savedGlobals?.spotlight !== undefined ? savedGlobals.spotlight : 'CommandOrControl+Space',
       quickNote: savedGlobals?.quickNote !== undefined ? savedGlobals.quickNote : 'CommandOrControl+`',
       toggleMainWindow:
         savedGlobals?.toggleMainWindow !== undefined ? savedGlobals.toggleMainWindow : 'CommandOrControl+Shift+M',
+      screenshot: savedGlobals?.screenshot !== undefined ? savedGlobals.screenshot : 'F1',
+      pinClipboard: savedGlobals?.pinClipboard !== undefined ? savedGlobals.pinClipboard : 'F3',
     });
     app.on('activate', () => {
       showAndFocusMainWindow();
@@ -803,11 +900,24 @@ ipcMain.handle('quicknote:broadcast-notes', (_event, notes: unknown[]) => {
   }
 });
 
-ipcMain.handle('shortcuts:sync-global', (_event, map: { quickNote?: string; toggleMainWindow?: string }) => {
-  writeConfigPatch({ globalShortcuts: map });
-  const registered = registerGlobalShortcutsFromMap(map);
-  return { ok: true, registered };
-});
+ipcMain.handle(
+  'shortcuts:sync-global',
+  (
+    _event,
+    map: {
+      spotlight?: string;
+      quickNote?: string;
+      toggleMainWindow?: string;
+      screenshot?: string;
+      pinClipboard?: string;
+    }
+  ) => {
+    writeConfigPatch({ globalShortcuts: map });
+    const registered = registerGlobalShortcutsFromMap(map);
+    refreshTrayMenu();
+    return { ok: true, registered };
+  }
+);
 
 // Load workspace data (with automatic legacy migration from mubu-next)
 ipcMain.handle('storage:load', async () => {
@@ -3094,7 +3204,1096 @@ ipcMain.handle('layer-nav:select', (_event, payload: unknown) => {
   }
 });
 
+// ==================== Snipaste-style Global Screenshot, Pin Image & PureRef Reference Board ====================
+
+async function detectVisibleWindowRects(display: Electron.Display): Promise<Array<{ x: number; y: number; w: number; h: number }>> {
+  if (process.platform !== 'win32') return [];
+  const psScript = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public class SnipWinEnum {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern IntPtr SetProcessDpiAwarenessContext(IntPtr value);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
+  public static List<int[]> ListRects() {
+    try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch {}
+    var list = new List<int[]>();
+    EnumWindows((hWnd, lParam) => {
+      if (!IsWindowVisible(hWnd) || IsIconic(hWnd)) return true;
+      int cloaked = 0;
+      DwmGetWindowAttribute(hWnd, 14, out cloaked, 4);
+      if (cloaked != 0) return true;
+      var cls = new StringBuilder(64);
+      GetClassName(hWnd, cls, 64);
+      string c = cls.ToString();
+      if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Windows.UI.Core.CoreWindow") return true;
+      RECT r;
+      if (DwmGetWindowAttribute(hWnd, 9, out r, Marshal.SizeOf(typeof(RECT))) != 0) {
+        GetWindowRect(hWnd, out r);
+      }
+      int w = r.Right - r.Left;
+      int h = r.Bottom - r.Top;
+      if (w >= 36 && h >= 36) {
+        list.Add(new int[] { r.Left, r.Top, w, h });
+      }
+      return true;
+    }, IntPtr.Zero);
+    return list;
+  }
+}
+"@ -ErrorAction SilentlyContinue
+$rects = [SnipWinEnum]::ListRects()
+$rects | ForEach-Object { "$($_[0]),$($_[1]),$($_[2]),$($_[3])" }
+`;
+  try {
+    const { stdout } = await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript],
+      { timeout: 1400, windowsHide: true, maxBuffer: 256 * 1024 }
+    );
+    const sf = display.scaleFactor || 1;
+    const dispPhysX = Math.round(display.bounds.x * sf);
+    const dispPhysY = Math.round(display.bounds.y * sf);
+    const dispW = display.bounds.width;
+    const dispH = display.bounds.height;
+    const out: Array<{ x: number; y: number; w: number; h: number }> = [];
+    for (const line of stdout.split(/\r?\n/)) {
+      const parts = line.trim().split(',').map(Number);
+      if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) continue;
+      const [px, py, pw, ph] = parts;
+      const lx = Math.round((px - dispPhysX) / sf);
+      const ly = Math.round((py - dispPhysY) / sf);
+      const lw = Math.round(pw / sf);
+      const lh = Math.round(ph / sf);
+      // Clip to active display bounds
+      const cx1 = Math.max(0, lx);
+      const cy1 = Math.max(0, ly);
+      const cx2 = Math.min(dispW, lx + lw);
+      const cy2 = Math.min(dispH, ly + lh);
+      const cw = cx2 - cx1;
+      const ch = cy2 - cy1;
+      if (cw >= 32 && ch >= 32) {
+        out.push({ x: cx1, y: cy1, w: cw, h: ch });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function createSnipOverlayWindow(display: Electron.Display, isDark: boolean): BrowserWindow {
+  const { x, y, width, height } = display.bounds;
+  const win = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    frame: false,
+    transparent: false,
+    backgroundColor: isDark ? '#14171f' : '#ffffff',
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    enableLargerThanScreen: true,
+    show: false,
+    paintWhenInitiallyHidden: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      webSecurity: false,
+      backgroundThrottling: false,
+    },
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    win.loadURL(`${devUrl}${devUrl.includes('?') ? '&' : '?'}mode=snip-overlay&dark=${isDark ? '1' : '0'}`);
+  } else {
+    win.loadFile(path.join(__dirname, '../dist/index.html'), {
+      query: { mode: 'snip-overlay', dark: isDark ? '1' : '0' },
+    });
+  }
+  win.webContents.on('did-finish-load', () => {
+    if (!win.isDestroyed()) win.webContents.setZoomFactor(1);
+  });
+  win.on('closed', () => {
+    if (snipOverlayWindow === win) snipOverlayWindow = null;
+  });
+  return win;
+}
+
+/** Pre-load a hidden overlay window so the first F1 press is as instant as Snipaste. */
+function prewarmSnipOverlay(): void {
+  try {
+    if (snipOverlayWindow && !snipOverlayWindow.isDestroyed()) return;
+    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) || screen.getPrimaryDisplay();
+    snipOverlayWindow = createSnipOverlayWindow(display, nativeTheme.shouldUseDarkColors);
+  } catch {
+    // ignore
+  }
+}
+
+async function startScreenshotCapture(options?: { isDark?: boolean }): Promise<{ ok: boolean; error?: string }> {
+  try {
+    if (snipOverlayWindow && !snipOverlayWindow.isDestroyed() && snipOverlayWindow.isVisible()) {
+      snipOverlayWindow.focus();
+      return { ok: true };
+    }
+    const cursorPt = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursorPt) || screen.getPrimaryDisplay();
+    const { x, y, width, height } = display.bounds;
+    const scaleFactor = display.scaleFactor || 1;
+    const isDark = typeof options?.isDark === 'boolean' ? options.isDark : nativeTheme.shouldUseDarkColors;
+    const initialCursor = {
+      x: Math.max(0, Math.min(width, cursorPt.x - x)),
+      y: Math.max(0, Math.min(height, cursorPt.y - y)),
+    };
+
+    // 1) Fast path: persistent native GDI helper (~20-40ms, includes window rects in the same round trip)
+    let frame = await captureDisplayNative(display);
+
+    // 2) Fallback: Electron desktopCapturer (slow on big displays, but always available)
+    if (!frame) {
+      const windowDetectPromise = detectVisibleWindowRects(display);
+      const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: {
+          width: Math.max(1, Math.round(width * scaleFactor)),
+          height: Math.max(1, Math.round(height * scaleFactor)),
+        },
+      });
+      const matched = sources.find((s) => String(s.display_id) === String(display.id)) ?? sources[0];
+      if (!matched || matched.thumbnail.isEmpty()) {
+        return { ok: false, error: '无法捕获屏幕图像' };
+      }
+      const windows = await Promise.race([
+        windowDetectPromise,
+        new Promise<Array<{ x: number; y: number; w: number; h: number }>>((resolve) =>
+          setTimeout(() => resolve([]), 160)
+        ),
+      ]);
+      const size = matched.thumbnail.getSize();
+      frame = { bitmap: matched.thumbnail.toBitmap(), pxW: size.width, pxH: size.height, rgba: false, windows };
+    }
+
+    pendingSnipCapture = {
+      bitmap: frame.bitmap,
+      rgba: frame.rgba,
+      pxWidth: frame.pxW,
+      pxHeight: frame.pxH,
+      width,
+      height,
+      scaleFactor,
+      displayX: x,
+      displayY: y,
+      isDark,
+      initialCursor,
+      windows: frame.windows,
+    };
+
+    let win = snipOverlayWindow;
+    const reused = Boolean(win && !win.isDestroyed());
+    if (!win || win.isDestroyed()) {
+      win = createSnipOverlayWindow(display, isDark);
+      snipOverlayWindow = win;
+    }
+    const target = win;
+
+    let shown = false;
+    const revealSnip = () => {
+      if (shown || target.isDestroyed()) return;
+      shown = true;
+      // Shown fully transparent first, made opaque only after the renderer confirms the NEW frame
+      // is composited => never flashes a stale previous screenshot or a blank background.
+      target.setOpacity(0);
+      target.setBounds({ x, y, width, height });
+      const b = target.getBounds();
+      if (b.width !== width || b.height !== height || b.x !== x || b.y !== y) {
+        target.setBounds({ x, y, width, height });
+      }
+      target.show();
+      target.moveTop();
+      target.focus();
+      const fallback = setTimeout(() => {
+        if (!target.isDestroyed()) target.setOpacity(1);
+      }, 140);
+      ipcMain.removeHandler('snip:painted');
+      ipcMain.handle('snip:painted', () => {
+        clearTimeout(fallback);
+        if (!target.isDestroyed()) target.setOpacity(1);
+      });
+      target.webContents.send('snip:shown');
+    };
+    ipcMain.removeHandler('snip:ready');
+    ipcMain.handle('snip:ready', () => revealSnip());
+    setTimeout(revealSnip, reused ? 400 : 1200);
+
+    if (reused) {
+      target.webContents.send('snip:capture-updated', pendingSnipCapture);
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+function hideSnipOverlay(): void {
+  if (snipOverlayWindow && !snipOverlayWindow.isDestroyed()) {
+    snipOverlayWindow.setOpacity(0);
+    snipOverlayWindow.hide();
+  }
+  pendingSnipCapture = null;
+}
+
+// ---------- Native helper (GDI capture / window rects / Windows OCR) ----------
+
+let snipNative: SnipNativeHelper | null = null;
+
+function getSnipNative(): SnipNativeHelper | null {
+  if (process.platform !== 'win32') return null;
+  if (!snipNative) snipNative = new SnipNativeHelper(app.getPath('userData'));
+  return snipNative;
+}
+
+function physRectsToDisplayDip(
+  rects: PhysRect[],
+  display: Electron.Display
+): Array<{ x: number; y: number; w: number; h: number }> {
+  const out: Array<{ x: number; y: number; w: number; h: number }> = [];
+  const { x: dx, y: dy, width: dw, height: dh } = display.bounds;
+  const sf = display.scaleFactor || 1;
+  for (const r of rects) {
+    let d: Electron.Rectangle;
+    try {
+      d = screen.screenToDipRect(null, { x: r.x, y: r.y, width: r.w, height: r.h });
+    } catch {
+      d = { x: r.x / sf, y: r.y / sf, width: r.w / sf, height: r.h / sf };
+    }
+    const x1 = Math.max(0, Math.round(d.x - dx));
+    const y1 = Math.max(0, Math.round(d.y - dy));
+    const x2 = Math.min(dw, Math.round(d.x - dx + d.width));
+    const y2 = Math.min(dh, Math.round(d.y - dy + d.height));
+    if (x2 - x1 >= 24 && y2 - y1 >= 24) out.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
+  }
+  return out;
+}
+
+async function captureDisplayNative(display: Electron.Display): Promise<{
+  bitmap: Buffer;
+  pxW: number;
+  pxH: number;
+  rgba: boolean;
+  windows: Array<{ x: number; y: number; w: number; h: number }>;
+} | null> {
+  const helper = getSnipNative();
+  if (!helper) return null;
+  if (!helper.isReady) {
+    void helper.start();
+    return null;
+  }
+  let phys: Electron.Rectangle;
+  try {
+    phys = screen.dipToScreenRect(null, display.bounds);
+  } catch {
+    const sf = display.scaleFactor || 1;
+    phys = {
+      x: Math.round(display.bounds.x * sf),
+      y: Math.round(display.bounds.y * sf),
+      width: Math.round(display.bounds.width * sf),
+      height: Math.round(display.bounds.height * sf),
+    };
+  }
+  const file = path.join(os.tmpdir(), 'suiji-snip-frame.raw');
+  const res = await helper.call('capture', { x: phys.x, y: phys.y, w: phys.width, h: phys.height, path: file }, 2500);
+  if (!res?.ok) return null;
+  try {
+    const bitmap = await fs.readFile(file);
+    if (bitmap.length < phys.width * phys.height * 4) return null;
+    return {
+      bitmap,
+      pxW: phys.width,
+      pxH: phys.height,
+      rgba: true,
+      windows: physRectsToDisplayDip(parsePhysRects(res.windows), display),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function runOcrOnImage(img: Electron.NativeImage): Promise<{ ok: boolean; text?: string; error?: string }> {
+  const helper = getSnipNative();
+  if (!helper) return { ok: false, error: '当前系统暂不支持本地文字识别（需要 Windows 10 / 11）' };
+  if (!helper.isReady) {
+    const ok = await helper.start();
+    if (!ok) return { ok: false, error: '文字识别引擎启动失败，请稍后重试' };
+  }
+  let work = img;
+  const s = img.getSize();
+  const longest = Math.max(s.width, s.height);
+  const MAX = 2600;
+  if (longest > MAX) {
+    const k = MAX / longest;
+    work = img.resize({ width: Math.round(s.width * k), height: Math.round(s.height * k), quality: 'best' });
+  } else if (longest < 1300) {
+    // Upscaling small crops markedly improves recognition of UI-sized text
+    const k = Math.min(2, MAX / longest);
+    work = img.resize({ width: Math.round(s.width * k), height: Math.round(s.height * k), quality: 'best' });
+  }
+  const file = path.join(os.tmpdir(), `suiji-ocr-${Date.now()}.png`);
+  try {
+    await fs.writeFile(file, work.toPNG());
+    const r = await helper.call('ocr', { path: file, lang: '' }, 30000);
+    if (!r?.ok) {
+      if (String(r?.error || '').includes('NO_OCR_LANG')) {
+        return {
+          ok: false,
+          error: '系统未安装 OCR 语言包：请到 Windows 设置 → 时间和语言 → 语言和区域，为「中文(简体)」安装「光学字符识别」',
+        };
+      }
+      return { ok: false, error: `识别失败：${r?.error || '未知错误'}` };
+    }
+    return { ok: true, text: tidyOcrText(String(r.text || '')) };
+  } finally {
+    void fs.unlink(file).catch(() => {});
+  }
+}
+
+let ocrWindow: BrowserWindow | null = null;
+
+function loadLightPage(win: BrowserWindow, page: 'pin.html' | 'ocr.html', query: Record<string, string> = {}): void {
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    const u = new URL(page, devUrl.endsWith('/') ? devUrl : `${devUrl}/`);
+    for (const [k, v] of Object.entries(query)) u.searchParams.set(k, v);
+    void win.loadURL(u.toString());
+  } else {
+    void win.loadFile(path.join(__dirname, `../dist/${page}`), { query });
+  }
+}
+
+async function openOcrWindowFor(img: Electron.NativeImage, near?: Electron.Rectangle): Promise<void> {
+  const isDark = nativeTheme.shouldUseDarkColors;
+  const cursor = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(cursor) || screen.getPrimaryDisplay();
+  const W = 460;
+  const H = 380;
+  let x = Math.round((near ? near.x + near.width + 12 : cursor.x + 16));
+  let y = Math.round(near ? near.y : cursor.y - 40);
+  const wa = display.workArea;
+  if (x + W > wa.x + wa.width) x = Math.max(wa.x + 8, (near ? near.x - W - 12 : cursor.x - W - 16));
+  if (y + H > wa.y + wa.height) y = wa.y + wa.height - H - 8;
+  if (y < wa.y) y = wa.y + 8;
+
+  if (!ocrWindow || ocrWindow.isDestroyed()) {
+    ocrWindow = new BrowserWindow({
+      width: W,
+      height: H,
+      x,
+      y,
+      minWidth: 320,
+      minHeight: 220,
+      frame: false,
+      transparent: false,
+      backgroundColor: isDark ? '#1c2028' : '#ffffff',
+      resizable: true,
+      skipTaskbar: false,
+      alwaysOnTop: true,
+      hasShadow: true,
+      roundedCorners: true,
+      show: false,
+      title: '随记 · 文字识别',
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.cjs'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    });
+    ocrWindow.setAlwaysOnTop(true, 'floating');
+    const w = ocrWindow;
+    w.on('closed', () => {
+      if (ocrWindow === w) ocrWindow = null;
+    });
+    loadLightPage(w, 'ocr.html', { dark: isDark ? '1' : '0' });
+    await new Promise<void>((resolve) => w.webContents.once('did-finish-load', () => resolve()));
+  } else {
+    ocrWindow.setBounds({ x, y, width: W, height: H });
+    ocrWindow.setBackgroundColor(isDark ? '#1c2028' : '#ffffff');
+  }
+  const win = ocrWindow;
+  win.webContents.send('ocr:result', { status: 'loading', dark: isDark });
+  win.show();
+  win.focus();
+  const res = await runOcrOnImage(img);
+  if (win.isDestroyed()) return;
+  if (res.ok && res.text) clipboard.writeText(res.text);
+  win.webContents.send('ocr:result', {
+    status: res.ok ? 'done' : 'error',
+    text: res.text || '',
+    error: res.error,
+    copied: Boolean(res.ok && res.text),
+    dark: isDark,
+  });
+}
+
+async function saveImageWithDialog(img: Electron.NativeImage, parent?: BrowserWindow | null): Promise<boolean> {
+  const ts = new Date().toISOString().replace(/[:.T]/g, '-').slice(0, 19);
+  const opts: Electron.SaveDialogOptions = {
+    title: '保存截图',
+    defaultPath: path.join(app.getPath('pictures'), `随记截图-${ts}.png`),
+    filters: [
+      { name: 'PNG 图片', extensions: ['png'] },
+      { name: 'JPEG 图片', extensions: ['jpg', 'jpeg'] },
+    ],
+  };
+  const r = parent && !parent.isDestroyed() ? await dialog.showSaveDialog(parent, opts) : await dialog.showSaveDialog(opts);
+  if (r.canceled || !r.filePath) return false;
+  const isJpg = /\.jpe?g$/i.test(r.filePath);
+  await fs.writeFile(r.filePath, isJpg ? img.toJPEG(95) : img.toPNG());
+  return true;
+}
+
+function deliverImageToMain(payload: { target: 'refboard' | 'active-doc'; dataUrl: string; name?: string }): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('image:incoming', payload);
+    if (payload.target === 'active-doc') showAndFocusMainWindow();
+  }
+  if (payload.target === 'refboard' && refBoardWindow && !refBoardWindow.isDestroyed()) {
+    refBoardWindow.webContents.send('image:incoming', payload);
+  }
+}
+
+// ---------- Pinned images: lightweight page + pre-warmed window pool ----------
+
+let sparePinShell: { win: BrowserWindow; loaded: Promise<void> } | null = null;
+const pinReadyWaiters = new Map<string, () => void>();
+const pinPaintedWaiters = new Map<string, () => void>();
+
+function createPinShell(): { win: BrowserWindow; loaded: Promise<void> } {
+  const win = new BrowserWindow({
+    width: 120,
+    height: 120,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    hasShadow: false,
+    show: false,
+    paintWhenInitiallyHidden: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      backgroundThrottling: false,
+    },
+  });
+  win.setAlwaysOnTop(true, 'floating');
+  const loaded = new Promise<void>((resolve) => {
+    win.webContents.once('did-finish-load', () => {
+      if (!win.isDestroyed()) win.webContents.setZoomFactor(1);
+      resolve();
+    });
+  });
+  loadLightPage(win, 'pin.html');
+  return { win, loaded };
+}
+
+function prewarmPinShell(): void {
+  if (!sparePinShell || sparePinShell.win.isDestroyed()) sparePinShell = createPinShell();
+}
+
+async function claimPinShell(): Promise<BrowserWindow> {
+  let s = sparePinShell;
+  sparePinShell = null;
+  if (!s || s.win.isDestroyed()) s = createPinShell();
+  await s.loaded;
+  return s.win;
+}
+
+function layoutPin(entry: PinEntry): void {
+  if (entry.win.isDestroyed()) return;
+  const w = Math.max(16, Math.round(entry.baseWidth * entry.scale));
+  const h = Math.max(16, Math.round(entry.baseHeight * entry.scale));
+  const winW = w + PIN_SHADOW_PAD * 2;
+  const winH = h + PIN_SHADOW_PAD * 2;
+  entry.win.setBounds(
+    { x: Math.round(entry.centerX - winW / 2), y: Math.round(entry.centerY - winH / 2), width: winW, height: winH },
+    false
+  );
+}
+
+/** Eased zoom toward targetScale, anchored on the image top-left corner (Snipaste-style), driven at ~120Hz in main. */
+function animatePinScale(entry: PinEntry, targetScale: number, anchor?: { x: number; y: number }): void {
+  entry.targetScale = Math.max(0.1, Math.min(8, targetScale));
+  const topLeftAnchor = {
+    x: entry.centerX - (entry.baseWidth * entry.scale) / 2,
+    y: entry.centerY - (entry.baseHeight * entry.scale) / 2,
+  };
+  entry.zoomAnchor = anchor ?? topLeftAnchor;
+  if (entry.zoomTimer) return;
+  entry.zoomTimer = setInterval(() => {
+    if (entry.win.isDestroyed()) {
+      if (entry.zoomTimer) clearInterval(entry.zoomTimer);
+      entry.zoomTimer = null;
+      return;
+    }
+    const target = entry.targetScale ?? entry.scale;
+    let next = entry.scale + (target - entry.scale) * 0.35;
+    if (Math.abs(target - next) < 0.0015) next = target;
+    const ratio = next / entry.scale;
+    const a = entry.zoomAnchor ?? { x: entry.centerX, y: entry.centerY };
+    entry.centerX = a.x + (entry.centerX - a.x) * ratio;
+    entry.centerY = a.y + (entry.centerY - a.y) * ratio;
+    entry.scale = next;
+    layoutPin(entry);
+    if (next === target) {
+      if (entry.zoomTimer) clearInterval(entry.zoomTimer);
+      entry.zoomTimer = null;
+    }
+  }, 8);
+}
+
+function sendPinHud(entry: PinEntry, text: string): void {
+  if (!entry.win.isDestroyed()) entry.win.webContents.send('pin:menu-action', { action: 'hud', text });
+}
+
+async function createPinFromImage(
+  img: Electron.NativeImage,
+  opts: { x?: number; y?: number; width?: number; height?: number; handoffFromSnip?: boolean } = {}
+): Promise<{ ok: boolean; id?: string }> {
+  const px = img.getSize();
+  if (!px.width || !px.height) return { ok: false };
+  const cursor = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(cursor) || screen.getPrimaryDisplay();
+  const sf = display.scaleFactor || 1;
+  let w = opts.width ?? px.width / sf;
+  let h = opts.height ?? px.height / sf;
+  const hasPos = typeof opts.x === 'number' && typeof opts.y === 'number';
+  if (!hasPos) {
+    const maxW = display.workArea.width * 0.85;
+    const maxH = display.workArea.height * 0.85;
+    if (w > maxW || h > maxH) {
+      const k = Math.min(maxW / w, maxH / h);
+      w *= k;
+      h *= k;
+    }
+  }
+  const left = hasPos ? (opts.x as number) : display.workArea.x + (display.workArea.width - w) / 2;
+  const top = hasPos ? (opts.y as number) : display.workArea.y + (display.workArea.height - h) / 2;
+
+  const win = await claimPinShell();
+  const id = `pin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const entry: PinEntry = {
+    win,
+    image: img,
+    baseWidth: w,
+    baseHeight: h,
+    scale: 1,
+    centerX: left + w / 2,
+    centerY: top + h / 2,
+    alwaysOnTop: true,
+    opacity: 1,
+  };
+  pinWindows.set(id, entry);
+  win.on('closed', () => {
+    if (entry.zoomTimer) clearInterval(entry.zoomTimer);
+    pinWindows.delete(id);
+  });
+  layoutPin(entry);
+
+  // Hand the raw pixels to the already-loaded page (no PNG encode / decode, no React boot)
+  await new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, 500);
+    pinReadyWaiters.set(id, () => {
+      clearTimeout(t);
+      resolve();
+    });
+    win.webContents.send('pin:init', {
+      id,
+      bitmap: img.toBitmap(),
+      pxWidth: px.width,
+      pxHeight: px.height,
+    });
+  });
+  pinReadyWaiters.delete(id);
+  if (win.isDestroyed()) return { ok: false };
+
+  win.show();
+  win.moveTop();
+  win.focus();
+
+  if (opts.handoffFromSnip) {
+    // Keep the frozen overlay on top until the pin has actually composited => zero flicker hand-off
+    await new Promise<void>((resolve) => {
+      const t = setTimeout(resolve, 160);
+      pinPaintedWaiters.set(id, () => {
+        clearTimeout(t);
+        resolve();
+      });
+      win.webContents.send('pin:shown');
+    });
+    pinPaintedWaiters.delete(id);
+    hideSnipOverlay();
+  }
+  setTimeout(prewarmPinShell, 250);
+  return { ok: true, id };
+}
+
+function pinImageFromClipboard(): { ok: boolean; error?: string } {
+  const img = clipboard.readImage();
+  if (!img || img.isEmpty()) {
+    return { ok: false, error: '剪贴板中没有图片' };
+  }
+  void createPinFromImage(img);
+  return { ok: true };
+}
+
+function getRefBoardsFilePath(): string {
+  return path.join(getDataDir(), 'suiji-refboards.json');
+}
+
+function openRefBoardWindow(): { ok: boolean } {
+  if (refBoardWindow && !refBoardWindow.isDestroyed()) {
+    if (refBoardWindow.isMinimized()) refBoardWindow.restore();
+    refBoardWindow.show();
+    refBoardWindow.moveTop();
+    refBoardWindow.focus();
+    return { ok: true };
+  }
+  const initialDark = readConfig().lastTheme === 'dark';
+  refBoardWindow = new BrowserWindow({
+    width: 980,
+    height: 660,
+    minWidth: 360,
+    minHeight: 260,
+    title: '随记 · 自由参考图看板',
+    icon: path.join(__dirname, '../assets/icon.png'),
+    ...getUnifiedResizableWindowChrome(initialDark),
+    frame: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      webSecurity: false,
+    },
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    refBoardWindow.loadURL(`${devUrl}${devUrl.includes('?') ? '&' : '?'}mode=ref-board`);
+  } else {
+    refBoardWindow.loadFile(path.join(__dirname, '../dist/index.html'), {
+      query: { mode: 'ref-board' },
+    });
+  }
+
+  const win = refBoardWindow;
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) {
+      win.show();
+      win.moveTop();
+      win.focus();
+    }
+  });
+  win.on('closed', () => {
+    if (refBoardWindow === win) refBoardWindow = null;
+  });
+  return { ok: true };
+}
+
+ipcMain.handle('snip:start', async (_event, options?: { isDark?: boolean }) => startScreenshotCapture(options));
+ipcMain.handle('snip:get-capture', () => {
+  if (!pendingSnipCapture) return { ok: false };
+  return { ok: true, ...pendingSnipCapture };
+});
+ipcMain.handle('snip:close', () => {
+  // Keep the window pre-warmed & hidden so the next screenshot opens instantly
+  hideSnipOverlay();
+});
+
+/**
+ * Snip overlay finished: receives the composited crop as raw BGRA pixels (no PNG encode in the renderer).
+ */
+ipcMain.handle(
+  'snip:finish',
+  async (
+    _event,
+    p: {
+      action: 'copy' | 'pin' | 'save' | 'refboard' | 'doc' | 'ocr';
+      bgra: Uint8Array;
+      pxWidth: number;
+      pxHeight: number;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }
+  ) => {
+    try {
+      const meta = pendingSnipCapture;
+      const img = nativeImage.createFromBitmap(Buffer.from(p.bgra), {
+        width: p.pxWidth,
+        height: p.pxHeight,
+        scaleFactor: 1,
+      });
+      const screenRect = {
+        x: (meta?.displayX ?? 0) + p.x,
+        y: (meta?.displayY ?? 0) + p.y,
+        width: p.width,
+        height: p.height,
+      };
+      if (p.action === 'pin') {
+        await createPinFromImage(img, { ...screenRect, handoffFromSnip: true });
+        return { ok: true };
+      }
+      hideSnipOverlay();
+      if (p.action === 'copy') {
+        clipboard.writeImage(img);
+      } else if (p.action === 'save') {
+        await saveImageWithDialog(img);
+      } else if (p.action === 'refboard' || p.action === 'doc') {
+        deliverImageToMain({
+          target: p.action === 'doc' ? 'active-doc' : 'refboard',
+          dataUrl: img.toDataURL(),
+          name: `截图-${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`,
+        });
+      } else if (p.action === 'ocr') {
+        void openOcrWindowFor(img, screenRect);
+      }
+      return { ok: true };
+    } catch (err) {
+      hideSnipOverlay();
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+);
+
+ipcMain.handle(
+  'pin:create',
+  async (_event, payload: { dataUrl: string; x?: number; y?: number; width: number; height: number }) => {
+    const img = nativeImage.createFromDataURL(payload.dataUrl);
+    if (img.isEmpty()) return { ok: false };
+    return createPinFromImage(img, {
+      x: payload.x,
+      y: payload.y,
+      width: payload.width || undefined,
+      height: payload.height || undefined,
+    });
+  }
+);
+ipcMain.handle('pin:from-clipboard', () => pinImageFromClipboard());
+ipcMain.handle('pin:get-data', (_event, id: string) => {
+  const entry = pinWindows.get(id);
+  if (!entry) return { ok: false };
+  return {
+    ok: true,
+    dataUrl: entry.image.toDataURL(),
+    width: entry.baseWidth,
+    height: entry.baseHeight,
+    alwaysOnTop: entry.alwaysOnTop,
+    opacity: entry.opacity,
+  };
+});
+ipcMain.handle('pin:ready', (_event, id: string) => {
+  pinReadyWaiters.get(id)?.();
+});
+ipcMain.handle('pin:painted', (_event, id: string) => {
+  pinPaintedWaiters.get(id)?.();
+});
+ipcMain.handle('pin:move-by', (_event, payload: { id: string; dx: number; dy: number }) => {
+  const entry = pinWindows.get(payload.id);
+  if (!entry || entry.win.isDestroyed()) return;
+  entry.centerX += payload.dx;
+  entry.centerY += payload.dy;
+  if (entry.zoomAnchor) {
+    entry.zoomAnchor = { x: entry.zoomAnchor.x + payload.dx, y: entry.zoomAnchor.y + payload.dy };
+  }
+  const w = Math.max(16, Math.round(entry.baseWidth * entry.scale));
+  const h = Math.max(16, Math.round(entry.baseHeight * entry.scale));
+  entry.win.setPosition(
+    Math.round(entry.centerX - (w + PIN_SHADOW_PAD * 2) / 2),
+    Math.round(entry.centerY - (h + PIN_SHADOW_PAD * 2) / 2),
+    false
+  );
+});
+
+async function runPinAction(id: string, action: string, value?: number): Promise<void> {
+  const entry = pinWindows.get(id);
+  if (!entry || entry.win.isDestroyed()) return;
+  if (action === 'copy') {
+    clipboard.writeImage(entry.image);
+    sendPinHud(entry, '已复制到剪贴板');
+  } else if (action === 'save') {
+    if (await saveImageWithDialog(entry.image, entry.win)) sendPinHud(entry, '已保存');
+  } else if (action === 'ocr') {
+    void openOcrWindowFor(entry.image, entry.win.getBounds());
+  } else if (action === 'to-refboard' || action === 'to-doc') {
+    deliverImageToMain({
+      target: action === 'to-doc' ? 'active-doc' : 'refboard',
+      dataUrl: entry.image.toDataURL(),
+      name: `贴图-${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`,
+    });
+    sendPinHud(entry, action === 'to-doc' ? '已插入当前笔记' : '已放入参考板');
+  } else if (action === 'scale' && typeof value === 'number') {
+    animatePinScale(entry, value);
+    sendPinHud(entry, `${Math.round(value * 100)}%`);
+  } else if (action === 'opacity' && typeof value === 'number') {
+    entry.opacity = Math.max(0.15, Math.min(1, value));
+    entry.win.setOpacity(entry.opacity);
+    sendPinHud(entry, `透明度 ${Math.round(entry.opacity * 100)}%`);
+  } else if (action === 'toggle-top') {
+    entry.alwaysOnTop = !entry.alwaysOnTop;
+    entry.win.setAlwaysOnTop(entry.alwaysOnTop, entry.alwaysOnTop ? 'floating' : 'normal');
+    sendPinHud(entry, entry.alwaysOnTop ? '已保持置顶' : '已取消置顶');
+  } else if (action === 'close') {
+    entry.win.close();
+  } else {
+    // Pure visual transforms (rotate / flip / grayscale / reset) are applied by the page itself
+    if (action === 'rotate') {
+      const bw = entry.baseWidth;
+      entry.baseWidth = entry.baseHeight;
+      entry.baseHeight = bw;
+      entry.rotation = ((entry.rotation ?? 0) + 90) % 360;
+      layoutPin(entry);
+    } else if (action === 'reset' && (entry.rotation ?? 0) % 180 !== 0) {
+      const bw = entry.baseWidth;
+      entry.baseWidth = entry.baseHeight;
+      entry.baseHeight = bw;
+    }
+    if (action === 'reset') entry.rotation = 0;
+    entry.win.webContents.send('pin:menu-action', { action, value });
+    if (action === 'reset') {
+      animatePinScale(entry, 1);
+      entry.opacity = 1;
+      entry.win.setOpacity(1);
+    }
+  }
+}
+
+ipcMain.handle('pin:action', (_event, payload: { id: string; action: string; value?: number }) =>
+  runPinAction(payload.id, payload.action, payload.value)
+);
+
+ipcMain.handle(
+  'pin:update',
+  (
+    _event,
+    payload: {
+      id: string;
+      width?: number;
+      height?: number;
+      zoomBy?: number;
+      opacity?: number;
+      alwaysOnTop?: boolean;
+      close?: boolean;
+    }
+  ) => {
+    const entry = pinWindows.get(payload.id);
+    if (!entry || entry.win.isDestroyed()) return { ok: false };
+    if (payload.close) {
+      entry.win.close();
+      return { ok: true };
+    }
+    if (typeof payload.zoomBy === 'number' && payload.zoomBy > 0) {
+      // Anchor zoom to the image's top-left corner (same as Snipaste)
+      animatePinScale(entry, (entry.targetScale ?? entry.scale) * payload.zoomBy);
+    } else if (typeof payload.width === 'number') {
+      animatePinScale(entry, payload.width / Math.max(1, entry.baseWidth));
+    }
+    if (typeof payload.opacity === 'number') {
+      entry.opacity = Math.max(0.15, Math.min(1, payload.opacity));
+      entry.win.setOpacity(entry.opacity);
+    }
+    if (typeof payload.alwaysOnTop === 'boolean') {
+      entry.alwaysOnTop = payload.alwaysOnTop;
+      entry.win.setAlwaysOnTop(entry.alwaysOnTop, entry.alwaysOnTop ? 'floating' : 'normal');
+    }
+    const s = entry.targetScale ?? entry.scale;
+    return {
+      ok: true,
+      width: Math.round(entry.baseWidth * s),
+      height: Math.round(entry.baseHeight * s),
+      scalePct: Math.round(s * 100),
+      opacity: entry.opacity,
+      alwaysOnTop: entry.alwaysOnTop,
+    };
+  }
+);
+
+ipcMain.handle(
+  'pin:context-menu',
+  (event, payload: { id: string; grayscale?: boolean }) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const entry = pinWindows.get(payload.id);
+    if (!win || !entry) return;
+    const act = (action: string, value?: number) => () => void runPinAction(payload.id, action, value);
+    const pct = Math.round((entry.targetScale ?? entry.scale) * 100);
+    const menu = Menu.buildFromTemplate([
+      { label: '复制图片\tCtrl+C', click: act('copy') },
+      { label: '识别图中文字 (OCR)\tCtrl+O', click: act('ocr') },
+      { label: '另存为…\tCtrl+S', click: act('save') },
+      { type: 'separator' },
+      { label: '放入自由参考板', click: act('to-refboard') },
+      { label: '插入当前随记笔记', click: act('to-doc') },
+      { type: 'separator' },
+      {
+        label: `缩放 (${pct}%)`,
+        submenu: [
+          { label: '25%', click: act('scale', 0.25) },
+          { label: '50%', click: act('scale', 0.5) },
+          { label: '100%（原始大小）\t空格', click: act('scale', 1) },
+          { label: '150%', click: act('scale', 1.5) },
+          { label: '200%', click: act('scale', 2) },
+          { label: '300%', click: act('scale', 3) },
+        ],
+      },
+      {
+        label: `透明度 (${Math.round(entry.opacity * 100)}%)`,
+        submenu: [1, 0.85, 0.65, 0.45, 0.25].map((v) => ({
+          label: `${Math.round(v * 100)}%${v === 1 ? '（不透明）' : ''}`,
+          type: 'radio' as const,
+          checked: Math.abs(entry.opacity - v) < 0.02,
+          click: act('opacity', v),
+        })),
+      },
+      {
+        label: '图像变换',
+        submenu: [
+          { label: '顺时针旋转 90°\tR', click: act('rotate') },
+          { label: '水平翻转\tH', click: act('flip-h') },
+          { label: '垂直翻转\tV', click: act('flip-v') },
+          { label: '灰度明度预览\tG', type: 'checkbox', checked: Boolean(payload.grayscale), click: act('grayscale') },
+          { type: 'separator' },
+          { label: '重置全部变换', click: act('reset') },
+        ],
+      },
+      { label: '保持置顶', type: 'checkbox', checked: entry.alwaysOnTop, click: act('toggle-top') },
+      { type: 'separator' },
+      { label: '关闭贴图\tEsc / 双击', click: act('close') },
+    ]);
+    menu.popup({ window: win });
+  }
+);
+
+ipcMain.handle('image:send-to-main', (_event, payload: { target: 'refboard' | 'active-doc'; dataUrl: string; name?: string }) => {
+  deliverImageToMain(payload);
+  return { ok: true };
+});
+
+ipcMain.handle('ocr:copy', (_event, text: string) => {
+  clipboard.writeText(String(text ?? ''));
+  return { ok: true };
+});
+ipcMain.handle('ocr:close', () => {
+  if (ocrWindow && !ocrWindow.isDestroyed()) ocrWindow.hide();
+});
+
+ipcMain.handle('refboard:open', () => openRefBoardWindow());
+ipcMain.handle('refboard:close', () => {
+  if (refBoardWindow && !refBoardWindow.isDestroyed()) refBoardWindow.close();
+});
+ipcMain.handle(
+  'refboard:set-props',
+  (
+    _event,
+    payload: { alwaysOnTop?: boolean; opacity?: number; minimize?: boolean; maximizeToggle?: boolean }
+  ) => {
+    if (!refBoardWindow || refBoardWindow.isDestroyed()) return { ok: false };
+    if (payload.minimize) refBoardWindow.minimize();
+    if (payload.maximizeToggle) {
+      if (refBoardWindow.isMaximized()) refBoardWindow.unmaximize();
+      else refBoardWindow.maximize();
+    }
+    if (typeof payload.alwaysOnTop === 'boolean') {
+      refBoardWindow.setAlwaysOnTop(payload.alwaysOnTop, payload.alwaysOnTop ? 'floating' : 'normal');
+    }
+    if (typeof payload.opacity === 'number') {
+      refBoardWindow.setOpacity(Math.max(0.25, Math.min(1, payload.opacity)));
+    }
+    return { ok: true, alwaysOnTop: refBoardWindow.isAlwaysOnTop() };
+  }
+);
+ipcMain.handle('refboard:load', async () => {
+  try {
+    const raw = await fs.readFile(getRefBoardsFilePath(), 'utf-8');
+    return { ok: true, data: JSON.parse(raw) };
+  } catch {
+    return { ok: true, data: null };
+  }
+});
+ipcMain.handle('refboard:save', async (event, data: unknown) => {
+  try {
+    const filePath = getRefBoardsFilePath();
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    const tmp = `${filePath}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(data), 'utf-8');
+    await fs.rename(tmp, filePath);
+    if (mainWindow && !mainWindow.isDestroyed() && event.sender !== mainWindow.webContents) {
+      mainWindow.webContents.send('refboard:synced', data);
+    }
+    if (refBoardWindow && !refBoardWindow.isDestroyed() && event.sender !== refBoardWindow.webContents) {
+      refBoardWindow.webContents.send('refboard:synced', data);
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+});
+ipcMain.handle('refboard:fetch-image', async (_event, url: string) => {
+  try {
+    if (!/^https?:\/\//i.test(url)) return { ok: false, error: '无效的图片链接' };
+    const u = new URL(url);
+    const resp = await fetch(url, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        Referer: `${u.protocol}//${u.host}/`,
+      },
+    });
+    if (!resp.ok) return { ok: false, error: `HTTP ${resp.status}` };
+    const ct = resp.headers.get('content-type') || 'image/png';
+    if (!ct.startsWith('image/') && !ct.includes('octet-stream')) {
+      return { ok: false, error: '链接不是图片格式' };
+    }
+    const buf = Buffer.from(await resp.arrayBuffer());
+    const mime = ct.startsWith('image/') ? ct.split(';')[0] : 'image/png';
+    return { ok: true, dataUrl: `data:${mime};base64,${buf.toString('base64')}` };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+});
+
 app.on('before-quit', () => {
+  snipNative?.stop();
   stopLiveSpeechProcess();
   stopAsrDaemon();
 });

@@ -4,6 +4,7 @@ import { useDeviceMode } from './utils/platform';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
 import { MobileBottomBar } from './components/MobileBottomBar';
 import { MobileCreateSheet } from './components/MobileCreateSheet';
+import { MobileSpotlightModal } from './components/MobileSpotlightModal';
 import { MobileProfileView } from './components/MobileProfileView';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
@@ -32,10 +33,13 @@ import { OnboardingWizard } from './components/OnboardingWizard';
 import { QuickNotePopup } from './components/QuickNotePopup';
 import { SpotlightPopup } from './components/SpotlightPopup';
 import { LayerNavPopup } from './components/LayerNavPopup';
+import { SnipOverlay } from './components/SnipOverlay';
+import { PinImageWindow } from './components/PinImageWindow';
+import { RefBoardView } from './components/RefBoardView';
 import { CloverAIIcon } from './components/CloverAIIcon';
 import { GlobalVoiceButton } from './components/GlobalVoiceButton';
 import { getEffectiveShortcut, matchesShortcut, toElectronAccelerator } from './utils/shortcuts';
-import { applyUiThemePalette } from './utils/colors';
+import { applyUiThemePalette, setActiveTagColorScheme, setActiveUiSaturation } from './utils/colors';
 import { applyGlobalFontSettings } from './utils/fonts';
 import { DEFAULT_AI_PROVIDERS } from './store/useWorkspaceStore';
 import { callAIChat } from './utils/aiClient';
@@ -91,8 +95,12 @@ export const App: React.FC = () => {
   if (IS_SPOTLIGHT_POPUP) {
     return <SpotlightPopup />;
   }
-  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'layer-nav') {
-    return <LayerNavPopup />;
+  if (typeof window !== 'undefined') {
+    const mode = new URLSearchParams(window.location.search).get('mode');
+    if (mode === 'layer-nav') return <LayerNavPopup />;
+    if (mode === 'snip-overlay') return <SnipOverlay />;
+    if (mode === 'pin-image') return <PinImageWindow />;
+    if (mode === 'ref-board') return <RefBoardView detached />;
   }
   return (
     <AppErrorBoundary>
@@ -279,24 +287,42 @@ const MainApp: React.FC = () => {
     };
   }, [createDocument, createFolder, addStickyNote, setMainView, persist, setSettingsOpen, setAboutOpen]);
 
-  // Apply UI theme palette & overall surface shell CSS variables globally
+  // Keep module-level tag scheme & saturation in sync before child components render
+  setActiveTagColorScheme(settings.tagColorScheme);
+  setActiveUiSaturation(settings.uiSaturation);
+
+  // Apply UI theme palette, global color saturation & overall surface shell CSS variables globally
   useEffect(() => {
     applyUiThemePalette(
       settings.uiPalette,
       settings.customUiPalette,
       theme === 'dark',
       settings.uiSurface,
-      settings.customUiSurface
+      settings.customUiSurface,
+      settings.uiSaturation
     );
-  }, [settings.uiPalette, settings.customUiPalette, settings.uiSurface, settings.customUiSurface, theme]);
+  }, [
+    settings.uiPalette,
+    settings.customUiPalette,
+    settings.uiSurface,
+    settings.customUiSurface,
+    settings.uiSaturation,
+    settings.tagColorScheme,
+    theme,
+  ]);
 
-  // Apply UI scale cleanly via Electron native webFrame zoom (zero resize glitches or fixed-pos drift!)
+  // Apply global software UI scale (Electron webFrame zoom) & global UI base font size cleanly
   useEffect(() => {
-    const scale = settings.uiScale ?? 1;
+    const scale = Math.max(0.85, Math.min(1.25, settings.uiScale ?? 1));
+    const uiFont = Math.max(13, Math.min(20, settings.uiFontSize ?? 16));
     if (window.electronAPI?.setZoomFactor) {
       window.electronAPI.setZoomFactor(scale);
+      document.documentElement.style.fontSize = `${uiFont}px`;
+    } else {
+      // Browser/PWA fallback: combine uiScale with uiFont cleanly on root rem size
+      document.documentElement.style.fontSize = `${(uiFont * scale).toFixed(2)}px`;
     }
-  }, [settings.uiScale]);
+  }, [settings.uiScale, settings.uiFontSize]);
 
   // Register user-imported custom fonts (with safe ASCII alias so names like "【岚】芊柔体" always work!)
   // & apply chosen font family / weight globally across html, body, #root, buttons, inputs & portals when fontScope === 'global'.
@@ -304,16 +330,107 @@ const MainApp: React.FC = () => {
     applyGlobalFontSettings(settings);
   }, [settings.fontFamily, settings.fontScope, settings.fontWeight, settings.customFonts]);
 
-  // Sync global shortcuts (Ctrl+· quick note & main window toggle) to Electron whenever settings hydrate/change
+  // Sync global shortcuts (Spotlight, Screenshot F1, Pin Clipboard F3, QuickNote, Main Window) to Electron
   useEffect(() => {
     if (!hydrated) return;
+    const sp = getEffectiveShortcut(settings.shortcuts, 'spotlight');
+    const sc = getEffectiveShortcut(settings.shortcuts, 'screenshot');
+    const pc = getEffectiveShortcut(settings.shortcuts, 'pinClipboard');
     const qn = getEffectiveShortcut(settings.shortcuts, 'quickNote');
     const tm = getEffectiveShortcut(settings.shortcuts, 'toggleMainWindow');
     void window.electronAPI?.syncGlobalShortcuts?.({
+      spotlight: toElectronAccelerator(sp),
+      screenshot: toElectronAccelerator(sc),
+      pinClipboard: toElectronAccelerator(pc),
       quickNote: toElectronAccelerator(qn),
       toggleMainWindow: toElectronAccelerator(tm),
     });
   }, [hydrated, settings.shortcuts]);
+
+  // Receive images sent from Snipaste screenshot overlay, Pinned images, or detached RefBoard
+  useEffect(() => {
+    const off = window.electronAPI?.onIncomingImage?.(async (payload) => {
+      if (!payload?.dataUrl) return;
+      if (payload.target === 'active-doc') {
+        const st = useWorkspaceStore.getState();
+        let targetDocId = st.activeDocumentId;
+        if (!targetDocId || !st.documents.some((d) => d.id === targetDocId && !d.deleted)) {
+          targetDocId = st.createDocument(payload.name || '截图笔记', null);
+        }
+        const doc = useWorkspaceStore.getState().documents.find((d) => d.id === targetDocId);
+        if (doc) {
+          const imgNode = createNode('');
+          imgNode.images = [payload.dataUrl];
+          st.updateNodes([...doc.nodes, imgNode]);
+          st.setMainView('editor');
+        }
+      } else if (payload.target === 'refboard') {
+        // If user is not currently on embedded RefBoardView, measure real dimensions and save directly!
+        if (useWorkspaceStore.getState().mainView !== 'refboard') {
+          const dims = await new Promise<{ w: number; h: number; nw: number; nh: number }>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              const nw = img.naturalWidth || 400;
+              const nh = img.naturalHeight || 300;
+              let w = nw;
+              let h = nh;
+              if (w > 640 || h > 640) {
+                const r = Math.min(640 / w, 640 / h);
+                w = Math.round(w * r);
+                h = Math.round(h * r);
+              }
+              resolve({ w, h, nw, nh });
+            };
+            img.onerror = () => resolve({ w: 400, h: 300, nw: 400, nh: 300 });
+            img.src = payload.dataUrl;
+          });
+          const res = await window.electronAPI?.loadRefBoards?.();
+          const existing =
+            res?.ok && res.data && typeof res.data === 'object'
+              ? (res.data as { boards: Array<{ id: string; name: string; items: unknown[]; bgStyle?: string; createdAt: number }>; activeBoardId: string })
+              : {
+                  activeBoardId: 'board-default',
+                  boards: [{ id: 'board-default', name: '默认参考板', items: [], bgStyle: 'light', createdAt: Date.now() }],
+                };
+          const activeId = existing.activeBoardId || existing.boards[0]?.id;
+          const next = {
+            ...existing,
+            boards: existing.boards.map((b) =>
+              b.id === activeId
+                ? {
+                    ...b,
+                    items: [
+                      ...(b.items || []),
+                      {
+                        id: `ref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                        kind: 'image',
+                        src: payload.dataUrl,
+                        name: payload.name || '截图参考',
+                        x: 120 + ((b.items?.length || 0) % 5) * 28,
+                        y: 120 + ((b.items?.length || 0) % 5) * 28,
+                        width: dims.w,
+                        height: dims.h,
+                        naturalWidth: dims.nw,
+                        naturalHeight: dims.nh,
+                        rotation: 0,
+                        flipH: false,
+                        grayscale: false,
+                        opacity: 1,
+                        zIndex: (b.items?.length || 0) + 1,
+                      },
+                    ],
+                  }
+                : b
+            ),
+          };
+          await window.electronAPI?.saveRefBoards?.(next);
+        }
+      }
+    });
+    return () => {
+      if (off) off();
+    };
+  }, []);
 
   // Keep standalone QuickNote floating window in sync with live sticky notes
   useEffect(() => {
@@ -564,6 +681,16 @@ const MainApp: React.FC = () => {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const sc = settings.shortcuts;
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'screenshot'))) {
+        e.preventDefault();
+        void window.electronAPI?.startScreenshot?.();
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'pinClipboard'))) {
+        e.preventDefault();
+        void window.electronAPI?.pinClipboardImage?.();
+        return;
+      }
       if (matchesShortcut(e, getEffectiveShortcut(sc, 'quickNote'))) {
         e.preventDefault();
         void window.electronAPI?.toggleQuickNote?.();
@@ -595,6 +722,11 @@ const MainApp: React.FC = () => {
       if (matchesShortcut(e, getEffectiveShortcut(sc, 'openStickyNotes'))) {
         e.preventDefault();
         setMainView('notes');
+        return;
+      }
+      if (matchesShortcut(e, getEffectiveShortcut(sc, 'openRefBoard'))) {
+        e.preventDefault();
+        setMainView('refboard');
         return;
       }
       if (matchesShortcut(e, getEffectiveShortcut(sc, 'toggleSidebar'))) {
@@ -701,6 +833,7 @@ const MainApp: React.FC = () => {
             {mainView === 'graph' && <PageGraphView />}
             {mainView === 'templates' && <TemplateGalleryView />}
             {mainView === 'ai-create' && <AICreateView />}
+            {mainView === 'refboard' && <RefBoardView />}
             {mainView === 'profile' && <MobileProfileView />}
             {mainView === 'editor' && (
               <>
@@ -758,6 +891,7 @@ const MainApp: React.FC = () => {
         <MobileBottomBar variant="tablet" onOpenCreate={() => setMobileCreateOpen(true)} />
       )}
       <MobileCreateSheet open={mobileCreateOpen} onClose={() => setMobileCreateOpen(false)} />
+      <MobileSpotlightModal />
 
       <CommandPalette />
       <SettingsModal />

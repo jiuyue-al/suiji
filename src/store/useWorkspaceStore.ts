@@ -113,6 +113,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontSize: 15,
   lineHeight: 1.65,
   uiScale: 1,
+  uiSaturation: 100,
   fontFamily: 'sans',
   editorWidth: 'medium',
   showGuideLines: true,
@@ -147,7 +148,14 @@ type HistoryEntry =
       stickyNotes: StickyNote[];
       categories: string[];
       kanbanColumns: KanbanColumn[];
+    }
+  | {
+      kind: 'settings';
+      settings: AppSettings;
+      theme: 'light' | 'dark';
     };
+
+let lastSettingsUndoAt = 0;
 
 function getTabTitleForMainView(
   view: MainView,
@@ -159,6 +167,7 @@ function getTabTitleForMainView(
   if (view === 'graph') return '页面关系图';
   if (view === 'templates') return '模板中心';
   if (view === 'ai-create') return 'AI 智能创建';
+  if (view === 'refboard') return '自由参考板';
   if (sidebarFilter === 'recent') return '最近编辑';
   if (sidebarFilter === 'starred') return '星标收藏';
   if (sidebarFilter === 'trash') return '回收站';
@@ -1141,14 +1150,56 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       if (patch.uiPalette || patch.uiSurface || patch.customUiPalette || patch.customUiSurface) {
         get().unlockAchievement('ach_theme_custom');
       }
+      const now = Date.now();
+      const shouldRecordUndo = now - lastSettingsUndoAt > 450;
+      if (shouldRecordUndo) lastSettingsUndoAt = now;
       set((s) => ({
         settings: { ...s.settings, ...patch },
+        undoStack: shouldRecordUndo
+          ? [
+              ...s.undoStack.slice(-29),
+              {
+                kind: 'settings',
+                settings: JSON.parse(JSON.stringify(s.settings)),
+                theme: s.theme,
+              },
+            ]
+          : s.undoStack,
+        redoStack: shouldRecordUndo ? [] : s.redoStack,
         saveStatus: 'saving',
       }));
       scheduleSave(get().persist);
     },
     resetSettings: () => {
-      set({ settings: { ...DEFAULT_SETTINGS }, saveStatus: 'saving' });
+      // Only reset UI & visual layout preferences — NEVER wipe API keys, custom fonts, template tags, or onboarding state!
+      set((s) => ({
+        undoStack: [
+          ...s.undoStack.slice(-29),
+          {
+            kind: 'settings',
+            settings: JSON.parse(JSON.stringify(s.settings)),
+            theme: s.theme,
+          },
+        ],
+        redoStack: [],
+        settings: {
+          ...DEFAULT_SETTINGS,
+          onboardingCompleted: s.settings.onboardingCompleted ?? true,
+          guideMigratedV2: s.settings.guideMigratedV2,
+          guideMigratedV3: s.settings.guideMigratedV3,
+          aiConfig: s.settings.aiConfig,
+          aiProviders: s.settings.aiProviders,
+          activeProviderId: s.settings.activeProviderId,
+          aiOutlinePresets: s.settings.aiOutlinePresets,
+          customFonts: s.settings.customFonts,
+          templateTags: s.settings.templateTags,
+          templateTagOverrides: s.settings.templateTagOverrides,
+          shortcuts: s.settings.shortcuts,
+          closeBehavior: s.settings.closeBehavior,
+          trashRetentionDays: s.settings.trashRetentionDays,
+        },
+        saveStatus: 'saving',
+      }));
       scheduleSave(get().persist);
     },
     setMindMapLayout: (mindMapLayout) => {
@@ -2424,6 +2475,25 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       if (state.undoStack.length === 0) return;
       get().unlockAchievement('ach_undo_master');
       const last = state.undoStack[state.undoStack.length - 1];
+      if (last.kind === 'settings') {
+        set({
+          settings: last.settings,
+          theme: last.theme,
+          undoStack: state.undoStack.slice(0, -1),
+          redoStack: [
+            ...state.redoStack,
+            {
+              kind: 'settings',
+              settings: JSON.parse(JSON.stringify(state.settings)),
+              theme: state.theme,
+            },
+          ],
+          saveStatus: 'saving',
+        });
+        applyThemeDom(last.theme);
+        scheduleSave(get().persist);
+        return;
+      }
       if (last.kind === 'workspace') {
         set({
           folders: last.folders,
@@ -2459,6 +2529,25 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       const state = get();
       if (state.redoStack.length === 0) return;
       const nextEntry = state.redoStack[state.redoStack.length - 1];
+      if (nextEntry.kind === 'settings') {
+        set({
+          settings: nextEntry.settings,
+          theme: nextEntry.theme,
+          redoStack: state.redoStack.slice(0, -1),
+          undoStack: [
+            ...state.undoStack,
+            {
+              kind: 'settings',
+              settings: JSON.parse(JSON.stringify(state.settings)),
+              theme: state.theme,
+            },
+          ],
+          saveStatus: 'saving',
+        });
+        applyThemeDom(nextEntry.theme);
+        scheduleSave(get().persist);
+        return;
+      }
       if (nextEntry.kind === 'workspace') {
         set({
           folders: nextEntry.folders,

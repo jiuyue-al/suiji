@@ -2254,7 +2254,7 @@ export const MindMapView: React.FC = () => {
               createPortal(
                 <>
                   <div
-                    className="fixed inset-0 z-[125] bg-slate-900/20 backdrop-blur-[1px]"
+                    className="fixed inset-0 z-[125] bg-slate-900/35"
                     onClick={() => setMobileModeOpen(false)}
                   />
                   <div
@@ -2325,7 +2325,7 @@ export const MindMapView: React.FC = () => {
               style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 14px)' }}
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="fixed left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-20px)] rounded-2xl border border-slate-200/90 dark:border-slate-700/85 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_10px_30px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.55)] px-1.5 py-1.5"
+              className="fixed left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] rounded-2xl border border-slate-200/90 dark:border-slate-700/85 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_10px_30px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.55)] px-1.5 py-1.5"
             >
               {showNodeToolbar && selectedNode ? (
                 /* Node-Selected Rich Horizontal Editing Bar (XMind / Mubu style, zero line wrap!) */
@@ -2490,7 +2490,7 @@ export const MindMapView: React.FC = () => {
                 </div>
               ) : (
                 /* Browse & Structure Mode Dock (with Mode Picker Column Trigger) */
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-pan-x">
+                <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar touch-pan-x">
                   <button
                     type="button"
                     aria-label="切换思维导图模式"
@@ -2498,13 +2498,13 @@ export const MindMapView: React.FC = () => {
                       setMobileStyleOpen(false);
                       setMobileModeOpen((v) => !v);
                     }}
-                    className={`shrink-0 whitespace-nowrap h-9 px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-medium transition ${
+                    className={`shrink-0 whitespace-nowrap h-8.5 px-2 rounded-xl inline-flex items-center gap-1 text-xs font-medium transition ${
                       mobileModeOpen
                         ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
                         : 'text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800'
                     }`}
                   >
-                    <GitBranch className="size-4 shrink-0 text-[var(--ui-accent)]" />
+                    <GitBranch className="size-3.5 shrink-0 text-[var(--ui-accent)]" />
                     <span>{currentLayoutMeta.short}</span>
                     <ChevronDown
                       className={`size-3 text-slate-400 shrink-0 transition-transform ${
@@ -2513,7 +2513,7 @@ export const MindMapView: React.FC = () => {
                     />
                   </button>
 
-                  <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+                  <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
 
                   <button
                     type="button"
@@ -2522,18 +2522,18 @@ export const MindMapView: React.FC = () => {
                       setMobileModeOpen(false);
                       setMobileStyleOpen(true);
                     }}
-                    className="shrink-0 size-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                    className="shrink-0 size-8.5 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
                   >
-                    <Palette className="size-[18px]" />
+                    <Palette className="size-[17px]" />
                   </button>
 
                   <button
                     type="button"
                     aria-label="居中适应画布"
                     onClick={fitView}
-                    className="shrink-0 size-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                    className="shrink-0 size-8.5 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
                   >
-                    <Maximize2 className="size-[18px]" />
+                    <Maximize2 className="size-[17px]" />
                   </button>
 
                   <button
@@ -2543,12 +2543,12 @@ export const MindMapView: React.FC = () => {
                       toggleCollapseAll(!anyCollapsed);
                       setTimeout(fitView, 60);
                     }}
-                    className="shrink-0 size-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                    className="shrink-0 size-8.5 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
                   >
                     {anyCollapsed ? (
-                      <ChevronsUpDown className="size-[18px]" />
+                      <ChevronsUpDown className="size-[17px]" />
                     ) : (
-                      <ChevronsDownUp className="size-[18px]" />
+                      <ChevronsDownUp className="size-[17px]" />
                     )}
                   </button>
 
@@ -2561,20 +2561,20 @@ export const MindMapView: React.FC = () => {
                       setTimeout(fitView, 60);
                       flashMind('已一键规整思维导图排版');
                     }}
-                    className="shrink-0 size-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                    className="shrink-0 size-8.5 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
                   >
-                    <Wand2 className="size-[17px]" />
+                    <Wand2 className="size-[16px]" />
                   </button>
 
-                  <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+                  <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
 
                   <button
                     type="button"
                     aria-label="撤销"
                     onClick={() => undo()}
-                    className="shrink-0 size-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                    className="shrink-0 size-8.5 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
                   >
-                    <Undo2 className="size-[17px]" />
+                    <Undo2 className="size-[16px]" />
                   </button>
 
                   <button
@@ -2585,13 +2585,13 @@ export const MindMapView: React.FC = () => {
                       updateSettings({ mobileMindMapLocked: next });
                       flashMind(next ? '已锁定防误触（单指平移 / 双指缩放）' : '已解锁导图编辑');
                     }}
-                    className={`shrink-0 size-9 rounded-xl flex items-center justify-center transition ${
+                    className={`shrink-0 size-8.5 rounded-xl flex items-center justify-center transition ${
                       mindMapLocked
                         ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
                         : 'text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800'
                     }`}
                   >
-                    {mindMapLocked ? <Lock className="size-[17px]" /> : <Unlock className="size-[17px]" />}
+                    {mindMapLocked ? <Lock className="size-[16px]" /> : <Unlock className="size-[16px]" />}
                   </button>
                 </div>
               )}
@@ -2608,7 +2608,7 @@ export const MindMapView: React.FC = () => {
             data-floating-panel="true"
             data-mindmap-control="true"
             onClick={() => commitEdit()}
-            className="fixed inset-0 z-[140] flex flex-col justify-end bg-slate-900/25 backdrop-blur-[1px]"
+            className="fixed inset-0 z-[140] flex flex-col justify-end bg-slate-900/40"
           >
             <div
               onClick={(e) => e.stopPropagation()}
@@ -2677,7 +2677,7 @@ export const MindMapView: React.FC = () => {
           <div
             data-floating-panel="true"
             onClick={() => setMobileStyleOpen(false)}
-            className="fixed inset-0 z-[130] flex flex-col justify-end bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[130] flex flex-col justify-end bg-slate-900/45"
           >
             <div
               onClick={(e) => e.stopPropagation()}

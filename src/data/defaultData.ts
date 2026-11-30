@@ -2,12 +2,21 @@ import { DocumentItem, WorkspaceData } from '../types';
 import { createId, createNode } from '../utils/tree';
 import {
   GUIDE_IMG_KANBAN_AND_AI,
+  GUIDE_IMG_MINDMAP_SIX_MODES,
   GUIDE_IMG_OUTLINE_AND_NAV,
+  GUIDE_IMG_TABLET_GUIDE,
   GUIDE_IMG_VOICE_AND_SPOTLIGHT,
 } from './guideVisuals';
+import mobileHomeCreateImg from '../assets/guide/mobile-home-create.jpg';
+import mobileItemActionsImg from '../assets/guide/mobile-item-actions.jpg';
+import mobileOutlineVoicePaletteImg from '../assets/guide/mobile-outline-voice-palette.jpg';
+import mobileSpotlightImg from '../assets/guide/mobile-spotlight.jpg';
+import mobileMindmapImg from '../assets/guide/mobile-mindmap.jpg';
+import mobileSpaceActivityImg from '../assets/guide/mobile-space-activity.jpg';
+import tabletSplitImg from '../assets/guide/tablet-split.jpg';
 
 /**
- * Interactive, accurate hands-on starter guide tailored exclusively for 「随记」 v1.3.
+ * Interactive, accurate hands-on starter guide tailored exclusively for 「随记」.
  */
 export function createSuijiGuideDocument(folderId: string | null = null): DocumentItem {
   const now = Date.now();
@@ -23,9 +32,10 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
       createNode('👋 欢迎来到「随记」——像列提纲一样思考，一键生长为导图、画板与排期看板', {
         heading: 1,
         blockBg: 'blue',
-        note: '纯本地离线存储 · 零广告 · 支持大纲 / 实时分屏 / 思维导图 / 自由画板 / 便利贴 / 项目时间轴 / 实时语音 / AI 工作台',
+        note: '纯本地离线存储 · 零广告 · 支持桌面 / 平板 / 手机全端体验 · 大纲 / 实时分屏 / 6 套思维导图 / 自由画板 / 便利贴 / 项目时间轴 / 实时语音 / AI 工作台',
         children: [
           createNode('这篇指南本身就是一份<b>可自由编辑的随记文档</b>，你可以直接点击文字、勾选待办、拖入一张图片或按下快捷键边看边练。'),
+          createNode('若你正在使用手机或平板，同目录下的<b>《手机端专属操作手册》</b>与<b>《iPad / 平板端专属操作手册》</b>提供了图文分步详解。'),
         ],
       }),
       createNode('一、30 秒上手大纲写作、图片拖入与层级导航 #入门', {
@@ -37,11 +47,11 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
             isTodo: true,
             completed: false,
             children: [
-              createNode('点击行首小三角可随时折叠/展开子项，长文档瞬间清爽。'),
+              createNode('点击行首小三角可随时折叠/展开子项，右侧文档纲要刻度尺随滚动平稳跟随，悬停可展开跳转或固定。'),
               createNode('按 <code>Tab</code>（或点击右上角「层级图」）可随鼠标位置呼出<b>节点层级连线导航</b>，支持前后层级跳转、自由拖动、调整大小与固定。'),
             ],
           }),
-          createNode('<b>图片直接拖入与交互</b>：支持<b>直接从电脑拖入图片</b>到任意行或文档空白处，也支持 <code>Ctrl + V</code> 粘贴或输入 <code>/</code> 插入；点击图片放大后支持<b>滚轮缩放 + 鼠标中键/空格拖动</b>，节点内可拖动右下角调大小，右键支持复制/裁剪/旋转/另存。', {
+          createNode('<b>图片直接拖入与交互</b>：支持<b>直接从电脑拖入图片</b>到任意行或文档空白处，也支持 <code>Ctrl + V</code> 粘贴或输入 <code>/</code> 插入；点击图片放大后支持<b>滚轮/双指缩放 + 拖动平移</b>，节点内可拖动右下角调大小，右键支持复制/裁剪/旋转/另存。', {
             isTodo: true,
             completed: false,
           }),
@@ -51,7 +61,22 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
           }),
         ],
       }),
-      createNode('二、丝滑实时语音输入与全局 Ctrl+Space 智能工具栏 #效率', {
+      createNode('二、6 套思维导图模式与全端丝滑触控 #思维导图', {
+        heading: 1,
+        blockBg: 'blue',
+        image: GUIDE_IMG_MINDMAP_SIX_MODES,
+        children: [
+          createNode('<b>6 套专业导图结构一键切换</b>：向右逻辑图、向左逻辑图、双向思维导图、向下组织图、向上树状图、鱼骨因果图，搭配贝塞尔曲线 / 直角折线 / 极简直线与 8 套低饱和莫兰迪主题。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>全端自然缩放与原地无毛刺编辑</b>：桌面端支持滚轮缩放与中键/空格平移；手机与平板支持<b>双指捏合缩放、单指任意位置平移与 2 指→1 指无缝衔接</b>；双击或点击编辑即可原地透明输入（手机端自动弹出 16px 底部编辑条）。', {
+            isTodo: true,
+            completed: false,
+          }),
+        ],
+      }),
+      createNode('三、丝滑实时语音输入与全局 Ctrl+Space 智能工具栏 #效率', {
         heading: 1,
         blockBg: 'purple',
         image: GUIDE_IMG_VOICE_AND_SPOTLIGHT,
@@ -67,41 +92,203 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
           createNode('<b>全局 Ctrl + Space 智能工具栏</b>：在电脑任意软件界面按 <code>Ctrl + Space</code> 随鼠标位置呼出，无需切换窗口即可记录灵感、让 AI 创建大纲、贴便利贴或加入看板。', {
             isTodo: true,
             completed: false,
-            children: [
-              createNode('点击左侧 <code>+</code> 可上传图片、本地文档（Word/PDF/MD/TXT）或关联工作区已有笔记，创建或关联后支持<b>多轮连续下达修改指令</b>（均支持 <code>Ctrl + Z</code> 撤销）。'),
-              createNode('底部可一键切换「⚡ 本地离线引擎」或已配置的任意 AI 模型。'),
-            ],
           }),
           createNode('<b>全局浮动便利贴</b>：按 <code>Ctrl + ·</code> 随时呼出便利贴速记，点击主窗口右上角图钉可置顶软件。'),
         ],
       }),
-      createNode('三、AI 助手多模态工作台与项目看板时间轴 #AI与排期', {
+      createNode('四、AI 四叶草多模态工作台与项目看板时间轴 #AI与排期', {
         heading: 1,
         blockBg: 'green',
         image: GUIDE_IMG_KANBAN_AND_AI,
         children: [
-          createNode('<b>全能 AI 助手（可调宽/调高 + 多类型上传）</b>：点击顶部或右下角「AI 助手」展开，拖动左边缘可调面板宽度、拖动输入框顶部手柄可调对话框高度。', {
+          createNode('<b>全能四叶草 AI 助手</b>：点击顶部或右下角四叶草图标展开，支持上传<b>图片（多模态识图）、文档（Word/PDF/MD/TXT）、音频与视频（自动转文字分析）</b>；输入 <code>@</code> 可引用任意工作区笔记。', {
             isTodo: true,
             completed: false,
-            children: [
-              createNode('点击输入框 <code>+</code> 号或直接拖入文件，支持上传<b>图片（多模态识图）、文档（Word/PDF/MD/TXT）、音频与视频（自动转文字分析）</b>；输入 <code>@</code> 可引用任意工作区笔记。'),
-              createNode('支持直接让 AI 帮你改写大纲、新建文档、拆分看板任务或一键润色文稿。'),
-            ],
           }),
-          createNode('<b>项目看板与自由时间轴</b>：在左侧进入「项目看板与排期」，支持看板 / 自由时间轴 / 日历三视图切换；时间轴顶部支持年份月份切换，<b>右键任意日期格子</b>可为该项目添加多个自定义颜色的每日任务块，精细规划每一天的进度。', {
+          createNode('<b>项目看板与自由时间轴</b>：在左侧进入「项目看板与排期」，支持看板 / 自由时间轴 / 日历三视图切换；时间轴支持自定义行高列宽与右键日期格子添加彩色每日任务块。', {
             isTodo: true,
             completed: false,
           }),
         ],
       }),
-      createNode('四、四大核心视图、文档互转与个性化设置 #视图与设置', {
+      createNode('五、自动检查更新、覆盖升级与个性化设置 #视图与设置', {
         heading: 1,
         blockBg: 'gray',
         embedMindMap: true,
         children: [
-          createNode('<b>四大视图一键切换</b>：大纲视图、实时分屏（左大纲右导图自由调宽）、思维导图（8 套主题 + 滚轮缩放 + 中键/空格平移）、自由画板（25 种手账/时间轴/杂志版式）。'),
-          createNode('<b>文档格式互转与本地工具箱</b>：在「AI 智能创建 → 文档提取/转换」中拖入文件即可本地完成 Word / PDF / Markdown / TXT / HTML 互转并自选输出目录；同界面还内置加密音乐解锁与 OCR 识图。'),
-          createNode('<b>自由配色与一键换机</b>：在「设置 → 外观与主题」中可分别自定义<b>整体 UI 界面底色</b>与<b>文档纸面底色</b>；所有数据纯本地保存，支持 <code>.suiji</code> 打包分享与一键整机迁移。'),
+          createNode('<b>自动发现新版本与一键覆盖升级</b>：软件后台自动静默检测新版本，有更新时会在「设置」处显示 <code>NEW</code> / 小红点，自动匹配当前平台安装包；覆盖安装直接替换旧版本，<b>全部笔记、图片与偏好记录完整保留</b>。'),
+          createNode('<b>文档格式互转与本地工具箱</b>：在「AI 智能创建 → 文档提取/转换」中可本地完成 Word / PDF / Markdown / TXT / HTML 互转、加密音乐解锁与 OCR 识图。'),
+          createNode('<b>自由配色与一键换机</b>：文件夹与文档均支持莫兰迪预设与自定义取色；所有数据纯本地保存，支持 <code>.suiji</code> 打包分享与一键整机迁移。'),
+        ],
+      }),
+    ],
+  };
+}
+
+/**
+ * Dedicated illustrated mobile manual (phone portrait/landscape workflows).
+ */
+export function createMobileManualDocument(folderId: string | null = null): DocumentItem {
+  const now = Date.now() - 500;
+  return {
+    id: createId(),
+    title: '📱 手机端专属操作手册（图文详解）',
+    folderId,
+    category: '学习笔记',
+    starred: false,
+    createdAt: now,
+    updatedAt: now,
+    nodes: [
+      createNode('📱 随记 · 手机端专属操作手册', {
+        heading: 1,
+        blockBg: 'blue',
+        note: '全触控点击、长按与手势指南，无需任何电脑快捷键，单手拇指即可流畅完成全部操作',
+        children: [
+          createNode('手机端专为<b>纯触控单手操作</b>独立设计：所有层级缩进、折叠、新建、配色、语音转文字、智能调板与思维导图编辑，全部通过<b>点击、长按、滑动与双指手势</b>完成，不需要依赖物理键盘快捷键。'),
+        ],
+      }),
+      createNode('一、底部导航与居中新建窗口块 #导航与新建', {
+        heading: 1,
+        blockBg: 'yellow',
+        image: mobileHomeCreateImg,
+        children: [
+          createNode('<b>点击底部中间「+」弹出居中新建窗口块</b>：可直接点击创建<b>大纲笔记、思维导图、文件夹、自由画板、便利贴、粘贴文字、导入文件或 AI 创作</b>。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>建完留在当前列表，所见即所得</b>：输入名称点击「确认创建」后，不会强行跳走，新文档或新文件夹直接出现在当前列表中，方便连续整理。'),
+          createNode('<b>两种底栏风格随心切换</b>：进入「空间 → 快捷设置」可一键切换<b>悬浮胶囊（首页 / + / 空间）</b>或<b>贴底五键 Dock（文档 / 看板 / + / 四叶草 AI / 空间）</b>。'),
+          createNode('<b>子页面统一顶部返回</b>：从空间点进项目看板、日历、便利贴墙、知识关系图谱或模板库后，点击左上角「←」即可一键返回。'),
+        ],
+      }),
+      createNode('二、文档与文件夹「块 + 条」高效管理 #文件管理', {
+        heading: 1,
+        blockBg: 'green',
+        image: mobileItemActionsImg,
+        children: [
+          createNode('<b>点击文档或文件夹右侧「···」呼出管理面板</b>：上方 4 个大按钮块可一键完成<b>重命名、移动位置、收藏/新建文档、复制副本/新建子文件夹</b>。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>莫兰迪预设 + 彩虹自定义取色</b>：下方列表条支持点击修改分类标签，点击颜色圆点或最右侧<b>彩虹圆环</b>即可为文件夹或文档自定义任意配色。'),
+          createNode('<b>安全删除保护</b>：删除文件夹会自动保留其中的全部文档并移回根目录，高危删除均带二次确认，防止误触丢稿。'),
+        ],
+      }),
+      createNode('三、大纲触控编辑与「语音识别 + 智能调板」合体键 #大纲与语音', {
+        heading: 1,
+        blockBg: 'blue',
+        image: mobileOutlineVoicePaletteImg,
+        children: [
+          createNode('<b>点击任意一行直接打字，用底部快捷栏控层级</b>：无需电脑 Tab 键，编辑大纲时直接点击底部悬浮工具条即可完成<b>「+ 新建节点」「向左反缩进」「向右缩进」「展开/折叠层级」「本页搜索」「排版快捷设置」「打开四叶草 AI 助手」</b>。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>右下角「语音识别 + 智能调板」合体键</b>：将语音转文字与智能调板整合为一颗拇指热区圆形主按钮，省空间、更顺手：', {
+            children: [
+              createNode('<b>单击（点一下）</b>：向上弹出双选菜单，自由选择开启<b>「语音识别输入」</b>（说话实时转文字写入大纲）或打开<b>「智能调板输入」</b>；录音中再次单击即可停止。'),
+              createNode('<b>长按（按住约 0.4 秒）</b>：轻微震动反馈，<b>直接唤出「智能调板」并自动聚焦输入框</b>，随时记录灵感或让 AI 改大纲。', {
+                image: mobileSpotlightImg,
+              }),
+            ],
+          }),
+          createNode('<b>四叶草 AI 助手专属手机顶栏</b>：点击四叶草图标全屏打开 AI 助手，左上角为大热区「返回」，右上角集成「模型与 API 设置」「新建对话」「全局设置」，底部支持点选「@」引用任意笔记或点击麦克风语音提问。'),
+        ],
+      }),
+      createNode('四、手机端思维导图手势与横向编辑条 #思维导图', {
+        heading: 1,
+        blockBg: 'purple',
+        image: mobileMindmapImg,
+        children: [
+          createNode('<b>全画布流畅触控手势</b>：单指在画布任意位置滑动即可平移整张导图；<b>双指捏合</b>自由放大/缩小并跟随双指中心平移，松开一指自动无缝切回单指拖动。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>点击左下角模式名切换 6 套导图结构</b>：支持<b>向右逻辑、向左逻辑、双向发散、向下组织、向上树状、鱼骨图</b>，以及曲线/折线/直线连线与莫兰迪配色。'),
+          createNode('<b>单击任意节点切换横向编辑条</b>：选中节点后，底部自动变为可左右滑动的专业编辑条，内置<b>+ 子节点、+ 同级、编辑文字（弹出舒适大字输入面板）、待办、插图、折叠、复制、撤销、重做、删除</b>。'),
+          createNode('<b>防误触浏览锁（🔒）</b>：纯阅读长导图时点击右下角锁图标，锁定后仅响应平移与缩放，彻底杜绝误点改字。'),
+        ],
+      }),
+      createNode('五、「我的空间」日期点阵、滑动查多月与上滑分享卡 #空间与足迹', {
+        heading: 1,
+        blockBg: 'gray',
+        image: mobileSpaceActivityImg,
+        children: [
+          createNode('<b>点击日期右侧点阵整块，查看多月使用足迹</b>：顶部日期卡片右侧点阵会自动点亮<b>有记录的日子（同色系深浅区分频次）</b>与<b>今日第 N 天外环</b>；点击整个点阵块即可展开「月度记录与使用情况」弹窗。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>左右滑动看点点、点圆点查当日笔记</b>：在月度弹窗中，支持<b>直接左右滑动点阵切换月份</b>（或点击顶部 6 个月柱状图快速跳转），点击任意日期圆点即可查看当天记录的文档并一键打开。'),
+          createNode('<b>上滑或点击生成高清创作分享卡</b>：在弹窗底部<b>手指上滑</b>（或点击分享按钮），即可自动渲染高清月度创作记录海报，支持保存到相册、系统分享或复制图片。'),
+        ],
+      }),
+    ],
+  };
+}
+
+/**
+ * Dedicated illustrated iPad / Tablet manual.
+ */
+export function createTabletManualDocument(folderId: string | null = null): DocumentItem {
+  const now = Date.now() - 800;
+  return {
+    id: createId(),
+    title: '📲 iPad / 平板端专属操作手册（图文详解）',
+    folderId,
+    category: '学习笔记',
+    starred: false,
+    createdAt: now,
+    updatedAt: now,
+    nodes: [
+      createNode('📲 随记 · iPad / 平板端专属操作手册', {
+        heading: 1,
+        blockBg: 'blue',
+        image: tabletSplitImg,
+        note: '智能识别 iPadOS Safari、触屏平板与外接妙控键盘，兼顾大屏分屏效率与全触控手感',
+        children: [
+          createNode('平板端自动启用 <code>tablet</code> 大屏触控布局：既有大屏专属的<b>左大纲 × 右导图实时分屏</b>，又保留了触控友好的<b>底部悬浮创作 Dock、导图防误触锁与双指缩放</b>。'),
+        ],
+      }),
+      createNode('一、大屏实时分屏与手指拖拽调宽 #分屏效率', {
+        heading: 1,
+        blockBg: 'yellow',
+        image: GUIDE_IMG_TABLET_GUIDE,
+        children: [
+          createNode('<b>大纲 × 导图实时分屏</b>：点击顶部「分屏」，左侧写大纲提纲、右侧思维导图毫秒级同步生长，横屏下体验最佳。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>手指直接拖动中间分隔条</b>：分屏分隔条全面支持触控拖拽，手指按住左右滑动即可自由分配比例；<b>双击分隔条</b>一键恢复 1:1 对称分屏。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>外接键盘可选增强</b>：纯触控可完成全部操作；在 iPad 连接妙控键盘 / 蓝牙键盘后，也可同时使用 Enter、Tab、Cmd+Z 等效率快捷键。'),
+        ],
+      }),
+      createNode('二、平板底部悬浮 Dock 与零遮挡导图控件 #平板布局', {
+        heading: 1,
+        blockBg: 'green',
+        image: GUIDE_IMG_MINDMAP_SIX_MODES,
+        children: [
+          createNode('<b>底部悬浮创作 Dock</b>：居中常驻「返回 / 大纲 / 导图 / + 新建 / 四叶草 AI / 设置」，双手持握平板时拇指即可高频切换视图与新建内容。'),
+          createNode('<b>右下角导图专属胶囊（零重叠布局）</b>：平板端导图缩放胶囊自动避开底栏，内置<b>防误触锁定（🔒）、重置偏移、缩放加减、居中适应</b>；点选任意节点后自动浮出<b>「+ 子节点」</b>按钮，不接键盘也能顺手扩展分支。'),
+          createNode('<b>悬浮语音与成就提醒互不遮挡</b>：实时语音麦克风自动错位停靠在缩放胶囊上方，解锁成就时横幅优雅停靠在屏幕右上角，绝不挡住任何按钮。'),
+        ],
+      }),
+      createNode('三、全画布双指缩放：导图 × 便签墙 × 关系图谱 × 大图 #全画布手势', {
+        heading: 1,
+        blockBg: 'purple',
+        children: [
+          createNode('<b>思维导图</b>：支持双指捏合缩放、双指中心平移、2 指松开 1 指无缝单指平移，以及顶部圆角下拉菜单一键切换 6 套导图模式。'),
+          createNode('<b>无限画布便利贴墙 & 关系图谱</b>：均支持原生双指捏合缩放与单指平移，60fps 丝滑跟手。'),
+          createNode('<b>大图灯箱预览</b>：点击文档或导图中的任意图片进入大图灯箱，支持双指捏合放大查看细节与单指拖动浏览。'),
+        ],
+      }),
+      createNode('四、版本更新与多端数据迁移 #更新与数据', {
+        heading: 1,
+        blockBg: 'gray',
+        children: [
+          createNode('<b>自动识别 iPadOS 安装包</b>：有新版本时底部 Dock 设置图标亮起小红点，点开「设置 → 数据与更新」可自动匹配对应平台安装包，覆盖升级完整保留全部笔记记录。'),
+          createNode('<b>跨端无缝流转</b>：通过导出 <code>.suiji</code> 分享包或全量备份 JSON，可在 Windows、macOS、iPad 与手机之间自由迁移文档、图片与文件夹结构。'),
         ],
       }),
     ],
@@ -112,7 +299,7 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
  * Product strengths & comparison document included alongside the starter guide.
  */
 export function createSuijiAdvantagesDocument(folderId: string | null = null): DocumentItem {
-  const now = Date.now() - 1000;
+  const now = Date.now() - 1200;
   return {
     id: createId(),
     title: '为什么「随记」比大多数笔记软件好用',
@@ -125,43 +312,43 @@ export function createSuijiAdvantagesDocument(folderId: string | null = null): D
       createNode('✨ 为什么「随记」比大多数笔记软件好用？', {
         heading: 1,
         blockBg: 'blue',
-        note: '专为高效思考、内容创作与项目落地打造的纯本地桌面工作台',
+        note: '专为高效思考、内容创作与项目落地打造的纯本地五端知识工作台（Win / Mac / Linux / Android / iOS / iPadOS / PWA）',
         children: [
-          createNode('很多笔记软件要么只擅长纯文字（做导图/排期要来回切软件），要么强绑云端会员与广告。「随记」把<b>思考、整理、创作、排期与 AI 协作</b>打通在同一个本地桌面软件里。'),
+          createNode('很多笔记软件要么只擅长纯文字（做导图/排期要来回切软件），要么强绑云端会员与广告。「随记」把<b>思考、整理、创作、排期与 AI 协作</b>打通在同一个本地优先的多端软件里。'),
         ],
       }),
       createNode('1. 纯本地离线存储 · 零广告 · 零会员订阅', {
         heading: 2,
         blockBg: 'green',
         children: [
-          createNode('<b>数据 100% 掌握在自己电脑</b>：不强制登录、不上传隐私文稿、不限节点数与图片数量，断网也能完整使用全部核心功能。'),
-          createNode('<b>自由换机与分享</b>：右键任意文件夹可导出 <code>.suiji</code> 压缩包发给同事朋友，也可在设置里一键打包全部笔记迁移到新电脑。'),
+          createNode('<b>数据 100% 掌握在自己手里</b>：不强制登录、不上传隐私文稿、不限节点数与图片数量，断网也能完整使用全部核心功能。'),
+          createNode('<b>自由换机与无痛覆盖升级</b>：右键或点击更多即可导出 <code>.suiji</code> 分享包；新版本自动红点提醒，覆盖安装自动替换旧版并完整保留全部历史记录。'),
         ],
       }),
-      createNode('2. 一份内容，四种视角：大纲 × 导图 × 自由画板 × 项目看板', {
+      createNode('2. 一份内容，四种视角：大纲 × 6 套导图 × 自由画板 × 项目看板', {
         heading: 2,
         blockBg: 'yellow',
         children: [
-          createNode('<b>写完提纲直接变导图</b>：无需重新排版，一键切换实时分屏或思维导图，理清逻辑效率翻倍。'),
+          createNode('<b>写完提纲直接变 6 套专业导图</b>：无需重新排版，一键切换逻辑图、双向导图、组织图或鱼骨因果图，全端支持双指缩放与单指平移。'),
           createNode('<b>一键变身手账/视觉画板</b>：内置 Excalidraw 自由画板与 25 套版式，支持图片、视频、音乐与导图混排。'),
-          createNode('<b>笔记直接变成项目排期</b>：任意文档一键加入项目看板，时间轴支持右键日期格子添加彩色每日任务块，把“想到的点子”真正落到每一天。'),
+          createNode('<b>笔记直接变成项目排期</b>：任意文档一键加入项目看板，时间轴支持添加彩色每日任务块，把“想到的点子”真正落到每一天。'),
         ],
       }),
-      createNode('3. 真正顺手的 AI 与语音体验（不绑单一厂商）', {
+      createNode('3. 真正顺手的四叶草 AI 与语音体验（不绑单一厂商）', {
         heading: 2,
         blockBg: 'purple',
         children: [
           createNode('<b>自由接入任意 AI 模型</b>：支持 DeepSeek、OpenAI、Gemini、智谱 GLM、小米 MiMo、硅基流动及 Ollama 本地模型，按需一键切换，不吃中间差价。'),
-          createNode('<b>Ctrl + Space 全域呼出</b>：不用切回软件，桌面任意位置随时呼出智能工具栏，支持传图/传文档/关联旧笔记连续修改。'),
+          createNode('<b>Ctrl + Space 全域呼出 & 手机端专属大热区 AI 助手</b>：桌面随时全域呼出，手机端具备返回、渠道设置与大热区语音输入，随时随地协作。'),
           createNode('<b>常驻本地流式语音</b>：内置 <code>faster-whisper</code> 本地引擎，离线也能实现“边说边出字、点哪输哪”的丝滑体验，兼顾速度与隐私。'),
         ],
       }),
-      createNode('4. 为真实高频操作打磨的细节体验', {
+      createNode('4. 为桌面、iPad 与手机三阶深度打磨的细节体验', {
         heading: 2,
         blockBg: 'gray',
         children: [
-          createNode('<b>媒体交互丝滑</b>：图片直接拖入文档、放大后滚轮缩放与空格平移、节点内直接裁剪旋转、一键复制框选内容为高清 PNG。'),
-          createNode('<b>内置实用本地工具箱</b>：Word / PDF / Markdown / TXT 本地格式互转、音视频转逐字稿与错别字检查、自定义整体 UI 配色与护眼底色。'),
+          createNode('<b>三阶原生感布局</b>：手机端居中窗口块新建、「块+条」管理与横向导图编辑条；平板端触控分屏与底部创作 Dock；桌面端多标签与全域快捷键。'),
+          createNode('<b>创作仪式感与本地工具箱</b>：内置创作日期点阵统计与上滑分享卡、37 枚 Steam 风格成就、Word / PDF / Markdown 本地互转与莫兰迪自定义配色。'),
         ],
       }),
     ],
@@ -172,6 +359,8 @@ export function createInitialWorkspace(): WorkspaceData {
   const now = Date.now();
   const folderManualId = createId();
   const guideDoc = createSuijiGuideDocument(folderManualId);
+  const mobileManualDoc = createMobileManualDocument(folderManualId);
+  const tabletManualDoc = createTabletManualDocument(folderManualId);
   const advantagesDoc = createSuijiAdvantagesDocument(folderManualId);
 
   return {
@@ -179,7 +368,7 @@ export function createInitialWorkspace(): WorkspaceData {
     folders: [
       { id: folderManualId, name: '入门指南', parentId: null, colorTag: 'blue', createdAt: now },
     ],
-    documents: [guideDoc, advantagesDoc],
+    documents: [guideDoc, mobileManualDoc, tabletManualDoc, advantagesDoc],
     activeDocumentId: guideDoc.id,
     theme: 'light',
     viewMode: 'outline',

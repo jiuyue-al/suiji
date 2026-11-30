@@ -980,3 +980,16 @@ body,
 .mobile-spring-btn:active {
   transform: scale(0.9);
 }
+
+/* Global UI legibility: prevent overly thin/faint CJK strokes on Windows HiDPI */
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-weight: 450;
+}
+
+button,
+select,
+label {
+  font-weight: 500;
+}

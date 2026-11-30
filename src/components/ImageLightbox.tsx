@@ -321,7 +321,8 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, onReplace, on
         onAuxClick={(e) => {
           if (e.button === 1) e.preventDefault();
         }}
-        onClick={() => {
+        onClick={(e) => {
+          e.stopPropagation();
           if (didPanRef.current) return;
           if (menuPos) setMenuPos(null);
           else onClose();

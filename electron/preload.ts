@@ -29,10 +29,120 @@ export interface ElectronAPI {
   onQuickNoteCommit: (cb: (payload: unknown) => void) => () => void;
   broadcastStickyNotes: (notes: unknown[]) => Promise<void>;
   onStickyNotesSynced: (cb: (notes: unknown[]) => void) => () => void;
-  syncGlobalShortcuts: (map: { quickNote?: string; toggleMainWindow?: string }) => Promise<{
+  syncGlobalShortcuts: (map: {
+    spotlight?: string;
+    quickNote?: string;
+    toggleMainWindow?: string;
+    screenshot?: string;
+    pinClipboard?: string;
+  }) => Promise<{
     ok: boolean;
     registered?: Record<string, boolean>;
   }>;
+  startScreenshot: (options?: { isDark?: boolean }) => Promise<{ ok: boolean; error?: string }>;
+  getSnipCapture: () => Promise<{
+    ok: boolean;
+    dataUrl?: string;
+    width?: number;
+    height?: number;
+    scaleFactor?: number;
+    displayX?: number;
+    displayY?: number;
+    isDark?: boolean;
+    bitmap?: Uint8Array | ArrayBuffer;
+    pxWidth?: number;
+    pxHeight?: number;
+    rgba?: boolean;
+    initialCursor?: { x: number; y: number };
+    windows?: Array<{ x: number; y: number; w: number; h: number }>;
+  }>;
+  onSnipCaptureUpdated: (
+    cb: (payload: {
+      dataUrl: string;
+      width: number;
+      height: number;
+      scaleFactor: number;
+      displayX: number;
+      displayY: number;
+      isDark: boolean;
+      bitmap?: Uint8Array | ArrayBuffer;
+      pxWidth?: number;
+      pxHeight?: number;
+      rgba?: boolean;
+      initialCursor?: { x: number; y: number };
+      windows?: Array<{ x: number; y: number; w: number; h: number }>;
+    }) => void
+  ) => () => void;
+  onSnipWindows: (cb: (windows: Array<{ x: number; y: number; w: number; h: number }>) => void) => () => void;
+  closeSnipOverlay: () => Promise<void>;
+  notifySnipOverlayReady: () => Promise<void>;
+  notifySnipPainted: () => Promise<void>;
+  onSnipShown: (cb: () => void) => () => void;
+  finishSnip: (payload: unknown) => Promise<{ ok: boolean; error?: string }>;
+  onPinInit: (cb: (payload: unknown) => void) => () => void;
+  onPinShown: (cb: () => void) => () => void;
+  notifyPinReady: (id: string) => Promise<void>;
+  notifyPinPainted: (id: string) => Promise<void>;
+  pinAction: (payload: { id: string; action: string; value?: number }) => Promise<void>;
+  onOcrResult: (cb: (payload: unknown) => void) => () => void;
+  copyOcrText: (text: string) => Promise<{ ok: boolean }>;
+  closeOcrWindow: () => Promise<void>;
+  pinImageWindow: (payload: {
+    dataUrl: string;
+    x?: number;
+    y?: number;
+    width: number;
+    height: number;
+  }) => Promise<{ ok: boolean; id?: string }>;
+  pinClipboardImage: () => Promise<{ ok: boolean; error?: string }>;
+  getPinData: (id: string) => Promise<{
+    ok: boolean;
+    dataUrl?: string;
+    width?: number;
+    height?: number;
+    alwaysOnTop?: boolean;
+    opacity?: number;
+  }>;
+  updatePinWindow: (payload: {
+    id: string;
+    width?: number;
+    height?: number;
+    x?: number;
+    y?: number;
+    zoomBy?: number;
+    opacity?: number;
+    alwaysOnTop?: boolean;
+    close?: boolean;
+  }) => Promise<{ ok: boolean; width?: number; height?: number; opacity?: number; alwaysOnTop?: boolean }>;
+  movePinWindowBy: (payload: { id: string; dx: number; dy: number }) => Promise<void>;
+  showPinContextMenu: (payload: {
+    id: string;
+    alwaysOnTop?: boolean;
+    opacity?: number;
+    grayscale?: boolean;
+    scalePct?: number;
+  }) => Promise<void>;
+  onPinMenuAction: (cb: (payload: { action: string; value?: number; text?: string }) => void) => () => void;
+  sendImageToMain: (payload: {
+    target: 'refboard' | 'active-doc';
+    dataUrl: string;
+    name?: string;
+  }) => Promise<{ ok: boolean }>;
+  onIncomingImage: (
+    cb: (payload: { target: 'refboard' | 'active-doc'; dataUrl: string; name?: string }) => void
+  ) => () => void;
+  openRefBoardWindow: () => Promise<{ ok: boolean }>;
+  closeRefBoardWindow: () => Promise<void>;
+  setRefBoardWindowProps: (payload: {
+    alwaysOnTop?: boolean;
+    opacity?: number;
+    minimize?: boolean;
+    maximizeToggle?: boolean;
+  }) => Promise<{ ok: boolean; alwaysOnTop?: boolean }>;
+  fetchImageAsDataUrl: (url: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
+  loadRefBoards: () => Promise<{ ok: boolean; data?: unknown }>;
+  saveRefBoards: (data: unknown) => Promise<{ ok: boolean }>;
+  onRefBoardsSynced: (cb: (data: unknown) => void) => () => void;
   setZoomFactor: (factor: number) => void;
   loadWorkspace: () => Promise<{ ok: boolean; data?: unknown; path?: string; error?: string }>;
   saveWorkspace: (payload: unknown) => Promise<{ ok: boolean; path?: string; error?: string }>;
@@ -317,6 +427,80 @@ const api: ElectronAPI = {
     return () => ipcRenderer.removeListener('quicknote:notes-synced', listener);
   },
   syncGlobalShortcuts: (map) => ipcRenderer.invoke('shortcuts:sync-global', map),
+  startScreenshot: (options) => ipcRenderer.invoke('snip:start', options),
+  getSnipCapture: () => ipcRenderer.invoke('snip:get-capture'),
+  onSnipCaptureUpdated: (cb) => {
+    const listener = (_e: unknown, payload: any) => cb(payload);
+    ipcRenderer.on('snip:capture-updated', listener);
+    return () => ipcRenderer.removeListener('snip:capture-updated', listener);
+  },
+  onSnipWindows: (cb) => {
+    const listener = (_e: unknown, windows: Array<{ x: number; y: number; w: number; h: number }>) => cb(windows);
+    ipcRenderer.on('snip:windows', listener);
+    return () => ipcRenderer.removeListener('snip:windows', listener);
+  },
+  closeSnipOverlay: () => ipcRenderer.invoke('snip:close'),
+  notifySnipOverlayReady: () => ipcRenderer.invoke('snip:ready'),
+  notifySnipPainted: () => ipcRenderer.invoke('snip:painted'),
+  onSnipShown: (cb: () => void) => {
+    const listener = () => cb();
+    ipcRenderer.on('snip:shown', listener);
+    return () => ipcRenderer.removeListener('snip:shown', listener);
+  },
+  finishSnip: (payload: unknown) => ipcRenderer.invoke('snip:finish', payload),
+  // Lightweight pin page
+  onPinInit: (cb: (payload: unknown) => void) => {
+    const listener = (_e: unknown, payload: unknown) => cb(payload);
+    ipcRenderer.on('pin:init', listener);
+    return () => ipcRenderer.removeListener('pin:init', listener);
+  },
+  onPinShown: (cb: () => void) => {
+    const listener = () => cb();
+    ipcRenderer.on('pin:shown', listener);
+    return () => ipcRenderer.removeListener('pin:shown', listener);
+  },
+  notifyPinReady: (id: string) => ipcRenderer.invoke('pin:ready', id),
+  notifyPinPainted: (id: string) => ipcRenderer.invoke('pin:painted', id),
+  pinAction: (payload: { id: string; action: string; value?: number }) => ipcRenderer.invoke('pin:action', payload),
+  // OCR result window
+  onOcrResult: (cb: (payload: unknown) => void) => {
+    const listener = (_e: unknown, payload: unknown) => cb(payload);
+    ipcRenderer.on('ocr:result', listener);
+    return () => ipcRenderer.removeListener('ocr:result', listener);
+  },
+  copyOcrText: (text: string) => ipcRenderer.invoke('ocr:copy', text),
+  closeOcrWindow: () => ipcRenderer.invoke('ocr:close'),
+  pinImageWindow: (payload) => ipcRenderer.invoke('pin:create', payload),
+  pinClipboardImage: () => ipcRenderer.invoke('pin:from-clipboard'),
+  getPinData: (id) => ipcRenderer.invoke('pin:get-data', id),
+  updatePinWindow: (payload) => ipcRenderer.invoke('pin:update', payload),
+  movePinWindowBy: (payload) => ipcRenderer.invoke('pin:move-by', payload),
+  showPinContextMenu: (payload) => ipcRenderer.invoke('pin:context-menu', payload),
+  onPinMenuAction: (cb) => {
+    const listener = (_e: unknown, payload: { action: string; value?: number }) => cb(payload);
+    ipcRenderer.on('pin:menu-action', listener);
+    return () => ipcRenderer.removeListener('pin:menu-action', listener);
+  },
+  sendImageToMain: (payload) => ipcRenderer.invoke('image:send-to-main', payload),
+  onIncomingImage: (cb) => {
+    const listener = (
+      _e: unknown,
+      payload: { target: 'refboard' | 'active-doc'; dataUrl: string; name?: string }
+    ) => cb(payload);
+    ipcRenderer.on('image:incoming', listener);
+    return () => ipcRenderer.removeListener('image:incoming', listener);
+  },
+  openRefBoardWindow: () => ipcRenderer.invoke('refboard:open'),
+  closeRefBoardWindow: () => ipcRenderer.invoke('refboard:close'),
+  setRefBoardWindowProps: (payload) => ipcRenderer.invoke('refboard:set-props', payload),
+  fetchImageAsDataUrl: (url) => ipcRenderer.invoke('refboard:fetch-image', url),
+  loadRefBoards: () => ipcRenderer.invoke('refboard:load'),
+  saveRefBoards: (data) => ipcRenderer.invoke('refboard:save', data),
+  onRefBoardsSynced: (cb) => {
+    const listener = (_e: unknown, data: unknown) => cb(data);
+    ipcRenderer.on('refboard:synced', listener);
+    return () => ipcRenderer.removeListener('refboard:synced', listener);
+  },
   setZoomFactor: (factor) => webFrame.setZoomFactor(Math.min(1.3, Math.max(0.8, factor || 1))),
   loadWorkspace: () => ipcRenderer.invoke('storage:load'),
   saveWorkspace: (payload) => ipcRenderer.invoke('storage:save', payload),

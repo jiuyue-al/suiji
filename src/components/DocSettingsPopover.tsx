@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { SlidersHorizontal, Printer, Presentation, Network, RotateCcw, Upload, X } from 'lucide-react';
+import { SlidersHorizontal, Printer, Presentation, Network, RotateCcw, Upload, X, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
-import { AppSettings } from '../types';
+import { AppSettings, DocBackgroundConfig, DocBgFitMode } from '../types';
+import { useMirroredTile } from '../utils/mirrorTile';
 
 type PageBg = NonNullable<AppSettings['pageBackground']>;
 
@@ -107,16 +108,16 @@ const Seg: React.FC<{
   options: { id: string; label: string }[];
   onChange: (id: string) => void;
 }> = ({ value, options, onChange }) => (
-  <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px]">
+  <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-medium">
     {options.map((o) => (
       <button
         key={o.id}
         type="button"
         onClick={() => onChange(o.id)}
-        className={`flex-1 rounded-md px-2 py-1 transition ${
+        className={`flex-1 rounded-md px-2 py-1.5 transition ${
           value === o.id
             ? 'bg-white dark:bg-slate-600 text-slate-900 dark:text-white shadow-xs font-semibold'
-            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'
         }`}
       >
         {o.label}
@@ -130,19 +131,19 @@ const Toggle: React.FC<{ label: string; checked: boolean; onChange: (v: boolean)
   checked,
   onChange,
 }) => (
-  <label className="flex items-center justify-between cursor-pointer py-0.5">
-    <span className="text-[12px] text-slate-700 dark:text-slate-200">{label}</span>
+  <label className="flex items-center justify-between cursor-pointer py-1">
+    <span className="text-xs font-medium text-slate-700 dark:text-slate-200">{label}</span>
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={`relative w-8 h-[18px] rounded-full transition-colors ${
-        checked ? 'bg-slate-800 dark:bg-slate-200' : 'bg-slate-300 dark:bg-slate-600'
+        checked ? 'bg-[var(--ui-accent)]' : 'bg-slate-300 dark:bg-slate-600'
       }`}
     >
       <span
-        className={`absolute top-[2px] left-[2px] size-[14px] rounded-full bg-white dark:bg-slate-900 shadow transition-transform ${
+        className={`absolute top-[2px] left-[2px] size-[14px] rounded-full bg-white shadow transition-transform ${
           checked ? 'translate-x-[14px]' : ''
         }`}
       />
@@ -151,13 +152,87 @@ const Toggle: React.FC<{ label: string; checked: boolean; onChange: (v: boolean)
 );
 
 const Title: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="text-[10px] font-semibold text-slate-400 uppercase mb-1.5">{children}</div>
+  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">{children}</div>
 );
 
 /** Per-page writing preferences: font, width, spacing, textured paper backgrounds, custom color & visibility switches */
 export const DocSettingsPopover: React.FC = () => {
-  const { settings, updateSettings, setPresentationMode, setMainView } = useWorkspaceStore();
+  const {
+    settings,
+    updateSettings,
+    setPresentationMode,
+    setMainView,
+    activeDocumentId,
+    documents,
+    updateDocumentPatch,
+  } = useWorkspaceStore();
   const [open, setOpen] = useState(false);
+  const [bgScope, setBgScope] = useState<'doc' | 'global'>('doc');
+
+  const activeDoc = activeDocumentId ? documents.find((d) => d.id === activeDocumentId) : undefined;
+  const effectiveScope: 'doc' | 'global' = activeDoc ? bgScope : 'global';
+  const docBg = effectiveScope === 'doc' ? activeDoc?.customBackground : settings.globalNoteBackground;
+  const previewTileUrl = useMirroredTile(
+    docBg?.image,
+    docBg?.fitMode === 'tile' && Boolean(docBg?.mirrorTile)
+  );
+
+  const updateDocBg = (patch: Partial<DocBackgroundConfig>) => {
+    if (!docBg) return;
+    if (effectiveScope === 'doc' && activeDoc) {
+      updateDocumentPatch(activeDoc.id, {
+        customBackground: { ...docBg, ...patch },
+      });
+    } else {
+      updateSettings({
+        globalNoteBackground: { ...docBg, ...patch },
+      });
+    }
+  };
+
+  const clearDocBg = () => {
+    if (effectiveScope === 'doc' && activeDoc) {
+      updateDocumentPatch(activeDoc.id, { customBackground: undefined });
+    } else {
+      updateSettings({ globalNoteBackground: undefined });
+    }
+  };
+
+  const handlePickDocBgImage = async () => {
+    const applyDataUrl = (dataUrl: string) => {
+      const nextCfg: DocBackgroundConfig = {
+        image: dataUrl,
+        fitMode: docBg?.fitMode ?? 'blur-fill',
+        opacity: docBg?.opacity ?? 0.34,
+        blur: docBg?.blur ?? 0,
+        tileScale: docBg?.tileScale ?? 180,
+        adaptiveTile: docBg?.adaptiveTile ?? true,
+      };
+      if (effectiveScope === 'doc' && activeDoc) {
+        updateDocumentPatch(activeDoc.id, { customBackground: nextCfg });
+      } else {
+        updateSettings({ globalNoteBackground: nextCfg });
+      }
+    };
+    if (window.electronAPI?.pickImage) {
+      const res = await window.electronAPI.pickImage();
+      if (res.ok && res.dataUrl) applyDataUrl(res.dataUrl);
+      return;
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') applyDataUrl(reader.result);
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  };
 
   const backgrounds: { id: PageBg; label: string; style: React.CSSProperties }[] = [
     { id: 'default', label: '纯净', style: { background: '#ffffff' } },
@@ -195,7 +270,8 @@ export const DocSettingsPopover: React.FC = () => {
               <button
                 type="button"
                 title="恢复默认"
-                onClick={() =>
+                onClick={() => {
+                  if (!window.confirm('确定要将页面排版设置恢复为默认值吗？（支持 Ctrl+Z 撤回）')) return;
                   updateSettings({
                     fontSize: 15,
                     lineHeight: 1.65,
@@ -209,11 +285,11 @@ export const DocSettingsPopover: React.FC = () => {
                     titleSize: 'md',
                     showBreadcrumb: true,
                     showMetaBar: true,
-                  })
-                }
-                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  });
+                }}
+                className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
               >
-                <RotateCcw className="size-3" /> 恢复默认
+                <RotateCcw className="size-3.5" /> 恢复默认
               </button>
             </div>
 
@@ -436,6 +512,154 @@ export const DocSettingsPopover: React.FC = () => {
                       />
                     </label>
                   </div>
+                </div>
+
+                {/* Note Background Image (Per-Note or Global + Cover / Blur-Fill / Stretch / Dynamic Texture Tile) */}
+                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-700/80 space-y-2">
+                  <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1 font-semibold">
+                      <ImageIcon className="size-3.5" /> 笔记背景图
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handlePickDocBgImage()}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-600 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                      >
+                        <Upload className="size-3" /> {docBg?.image ? '更换' : '导入图片'}
+                      </button>
+                      {docBg?.image && (
+                        <button
+                          type="button"
+                          title="移除背景图"
+                          onClick={clearDocBg}
+                          className="inline-flex items-center rounded-md p-1 text-slate-400 hover:text-[var(--ui-danger)] hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {activeDoc && (
+                    <Seg
+                      value={effectiveScope}
+                      onChange={(id) => setBgScope(id as 'doc' | 'global')}
+                      options={[
+                        { id: 'doc', label: '本篇笔记' },
+                        { id: 'global', label: '全局笔记' },
+                      ]}
+                    />
+                  )}
+
+                  {docBg?.image && (
+                    <div className="space-y-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 p-2.5">
+                      <div className="relative h-16 w-full overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
+                        {docBg.fitMode === 'blur-fill' && (
+                          <img
+                            src={docBg.image}
+                            alt=""
+                            className="absolute inset-0 h-full w-full object-cover scale-110 blur-md opacity-80"
+                          />
+                        )}
+                        {docBg.fitMode === 'tile' ? (
+                          <div
+                            className="h-full w-full"
+                            style={{
+                              backgroundImage: `url(${previewTileUrl || docBg.image})`,
+                              backgroundRepeat: 'repeat',
+                              backgroundSize: `${Math.max(24, Math.round((docBg.tileScale ?? 180) * (docBg.mirrorTile ? 0.5 : 0.25)))}px`,
+                            }}
+                          />
+                        ) : (
+                          <img
+                            src={docBg.image}
+                            alt="背景预览"
+                            className={`relative h-full w-full ${
+                              docBg.fitMode === 'stretch'
+                                ? 'object-fill'
+                                : docBg.fitMode === 'blur-fill'
+                                  ? 'object-contain'
+                                  : 'object-cover'
+                            }`}
+                          />
+                        )}
+                      </div>
+
+                      <Seg
+                        value={docBg.fitMode}
+                        onChange={(id) => updateDocBg({ fitMode: id as DocBgFitMode })}
+                        options={[
+                          { id: 'cover', label: '智能填充' },
+                          { id: 'blur-fill', label: '模糊衬底' },
+                          { id: 'stretch', label: '拉伸' },
+                          { id: 'tile', label: '材质拼贴' },
+                        ]}
+                      />
+
+                      <div>
+                        <div className="flex justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-0.5">
+                          <span>背景透明度</span>
+                          <span className="tabular-nums">{Math.round((docBg.opacity ?? 0.34) * 100)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.08}
+                          max={0.85}
+                          step={0.02}
+                          value={docBg.opacity ?? 0.34}
+                          onChange={(e) => updateDocBg({ opacity: Number(e.target.value) })}
+                          className="w-full accent-[var(--ui-accent)]"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-0.5">
+                          <span>背景柔化模糊</span>
+                          <span className="tabular-nums">{docBg.blur ?? 0}px</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={20}
+                          step={1}
+                          value={docBg.blur ?? 0}
+                          onChange={(e) => updateDocBg({ blur: Number(e.target.value) })}
+                          className="w-full accent-[var(--ui-accent)]"
+                        />
+                      </div>
+
+                      {docBg.fitMode === 'tile' && (
+                        <>
+                          <div>
+                            <div className="flex justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-0.5">
+                              <span>材质拼贴尺度</span>
+                              <span className="tabular-nums">{docBg.tileScale ?? 180}px</span>
+                            </div>
+                            <input
+                              type="range"
+                              min={60}
+                              max={360}
+                              step={10}
+                              value={docBg.tileScale ?? 180}
+                              onChange={(e) => updateDocBg({ tileScale: Number(e.target.value) })}
+                              className="w-full accent-[var(--ui-accent)]"
+                            />
+                          </div>
+                          <Toggle
+                            label="镜像边缘无缝拼贴"
+                            checked={Boolean(docBg.mirrorTile)}
+                            onChange={(v) => updateDocBg({ mirrorTile: v })}
+                          />
+                          <Toggle
+                            label="随窗口缩放动态适配密度"
+                            checked={docBg.adaptiveTile !== false}
+                            onChange={(v) => updateDocBg({ adaptiveTile: v })}
+                          />
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

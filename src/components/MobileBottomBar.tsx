@@ -9,6 +9,8 @@ import {
   Network,
   Sparkles,
   ArrowLeft,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { findNodePath } from '../utils/tree';
@@ -62,11 +64,12 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
     setViewMode,
   } = useWorkspaceStore();
 
-  const [tapPulse, setTapPulse] = useState<'home' | 'plus' | 'star' | null>(null);
+  const [tapPulse, setTapPulse] = useState<'home' | 'board' | 'plus' | 'ai' | 'star' | null>(null);
+  const [tabletCollapsed, setTabletCollapsed] = useState(false);
   const longPressRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
 
-  const triggerPulse = (key: 'home' | 'plus' | 'star') => {
+  const triggerPulse = (key: 'home' | 'board' | 'plus' | 'ai' | 'star') => {
     setTapPulse(null);
     requestAnimationFrame(() => {
       setTapPulse(key);
@@ -139,6 +142,24 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
         setSidebarFilter(currentFolder.parentId || 'all');
       }
     };
+    if (tabletCollapsed) {
+      return (
+        <div
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+          className="fixed right-4 z-40 pointer-events-none"
+        >
+          <button
+            type="button"
+            aria-label="展开平板底部工具栏"
+            onClick={() => setTabletCollapsed(false)}
+            className="pointer-events-auto mobile-spring-btn h-11 px-3.5 rounded-full border border-slate-200/85 dark:border-slate-700/80 bg-[var(--app-bg)]/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.14)] inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200"
+          >
+            <ChevronUp className="size-4 text-[var(--ui-accent)]" />
+            <span>工具栏</span>
+          </button>
+        </div>
+      );
+    }
     return (
       <div
         style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
@@ -256,6 +277,16 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
               <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-rose-500 ring-2 ring-[var(--app-bg)] dark:ring-slate-900" />
             )}
           </button>
+
+          <button
+            type="button"
+            aria-label="收起底部工具栏"
+            title="收起底部工具栏"
+            onClick={() => setTabletCollapsed(true)}
+            className="mobile-spring-btn size-8 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+          >
+            <ChevronDown className="size-4" />
+          </button>
         </nav>
       </div>
     );
@@ -270,29 +301,34 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
         <button
           type="button"
           onClick={handleHomeTap}
-          className={`mobile-spring-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium ${
+          className={`mobile-spring-btn flex flex-col items-center gap-0.5 min-w-[54px] py-1.5 rounded-xl text-[10px] font-medium active:scale-95 transition ${
             !aiAssistantOpen && mainView === 'home'
               ? 'text-[var(--ui-accent-text)]'
               : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <Home className="size-4" />
+          <Home className={`size-[19px] ${tapPulse === 'home' ? 'animate-nav-bounce' : ''}`} />
           <span>文档</span>
         </button>
 
         <button
           type="button"
           onClick={() => {
+            triggerPulse('board');
             setAiAssistantOpen(false);
             setMainView(mainView === 'kanban' ? 'notes' : 'kanban');
           }}
-          className={`mobile-spring-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium ${
+          className={`mobile-spring-btn flex flex-col items-center gap-0.5 min-w-[54px] py-1.5 rounded-xl text-[10px] font-medium active:scale-95 transition ${
             !aiAssistantOpen && (mainView === 'kanban' || mainView === 'notes')
               ? 'text-[var(--ui-accent-text)]'
               : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          {mainView === 'notes' ? <StickyNote className="size-4" /> : <Kanban className="size-4" />}
+          {mainView === 'notes' ? (
+            <StickyNote className={`size-[19px] ${tapPulse === 'board' ? 'animate-nav-bounce' : ''}`} />
+          ) : (
+            <Kanban className={`size-[19px] ${tapPulse === 'board' ? 'animate-nav-bounce' : ''}`} />
+          )}
           <span>{mainView === 'notes' ? '便利贴' : '看板'}</span>
         </button>
 
@@ -302,22 +338,31 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
           onClick={handlePlusClick}
           onTouchStart={handlePlusTouchStart}
           onTouchEnd={handlePlusTouchEnd}
-          className="mobile-spring-btn h-10 px-5 rounded-full bg-[var(--ui-accent)] text-white flex items-center justify-center shadow-md"
+          className="mobile-spring-btn h-10 px-6 rounded-full bg-[var(--ui-accent)] text-white flex items-center justify-center shadow-md active:scale-95 transition"
         >
-          <Plus className="size-5 stroke-[2.4]" />
+          <Plus
+            className={`size-5 stroke-[2.5] transition-transform duration-300 ${
+              tapPulse === 'plus' ? 'rotate-90 scale-110' : ''
+            }`}
+          />
         </button>
 
         <button
           type="button"
-          onClick={() => setAiAssistantOpen(!aiAssistantOpen)}
-          className={`mobile-spring-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium ${
+          onClick={() => {
+            triggerPulse('ai');
+            setAiAssistantOpen(!aiAssistantOpen);
+          }}
+          className={`mobile-spring-btn flex flex-col items-center gap-0.5 min-w-[54px] py-1.5 rounded-xl text-[10px] font-medium active:scale-95 transition ${
             aiAssistantOpen
               ? 'text-[var(--ui-accent-text)]'
               : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           <CloverAIIcon
-            className={`size-4 ${
+            className={`size-[19px] transition-transform duration-300 ${
+              tapPulse === 'ai' ? 'animate-star-pop' : ''
+            } ${
               aiAssistantOpen ? 'text-[var(--ui-accent)]' : 'text-slate-500 dark:text-slate-400'
             }`}
           />
@@ -331,14 +376,17 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
             setAiAssistantOpen(false);
             setMainView('profile');
           }}
-          className={`relative mobile-spring-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium ${
+          className={`relative mobile-spring-btn flex flex-col items-center gap-0.5 min-w-[54px] py-1.5 rounded-xl text-[10px] font-medium active:scale-95 transition ${
             !aiAssistantOpen && mainView === 'profile'
               ? 'text-[var(--ui-accent-text)]'
               : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           <span className="relative">
-            <CrossStarIcon className="size-[18px]" active={!aiAssistantOpen && mainView === 'profile'} />
+            <CrossStarIcon
+              className={`size-[19px] ${tapPulse === 'star' ? 'animate-star-pop' : ''}`}
+              active={!aiAssistantOpen && mainView === 'profile'}
+            />
             {updateBadgeVisible && (
               <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-rose-500 ring-2 ring-[var(--ui-chrome-bg)] dark:ring-slate-900" />
             )}

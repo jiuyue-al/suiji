@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
+  ArrowLeft,
   MessageSquarePlus,
   ArrowUp,
   Plus,
   AtSign,
   FileText,
   Sparkles,
+  Settings,
   Settings2,
   Loader2,
   CheckCircle2,
@@ -153,6 +155,7 @@ export const AIAssistantDrawer: React.FC = () => {
     autoClassifyDocuments,
     selectDocument,
     setMainView,
+    setSettingsOpen,
   } = useWorkspaceStore();
 
   const [messages, setMessages] = useState<AssistantMsg[]>([]);
@@ -743,19 +746,21 @@ ${workspaceSummary}
         dragOverDrawer ? 'ring-1 ring-inset ring-slate-300 dark:ring-slate-600' : ''
       }`}
     >
-      {/* 左边缘拖拽调整助手面板宽度（双击恢复默认） */}
-      <div
-        onPointerDown={drawerPanel.onPointerDown}
-        onDoubleClick={drawerPanel.reset}
-        title="拖动调整面板宽度，双击恢复默认"
-        className="group/resize absolute top-0 -left-[3px] z-50 h-full w-[6px] cursor-col-resize"
-      >
+      {/* 左边缘拖拽调整助手面板宽度（桌面端，双击恢复默认） */}
+      {!isMobile && (
         <div
-          className={`mx-auto h-full w-[2px] rounded-full transition-colors ${
-            drawerPanel.dragging ? 'bg-slate-400/70' : 'bg-transparent group-hover/resize:bg-slate-300/80'
-          }`}
-        />
-      </div>
+          onPointerDown={drawerPanel.onPointerDown}
+          onDoubleClick={drawerPanel.reset}
+          title="拖动调整面板宽度，双击恢复默认"
+          className="group/resize absolute top-0 -left-[3px] z-50 h-full w-[6px] cursor-col-resize"
+        >
+          <div
+            className={`mx-auto h-full w-[2px] rounded-full transition-colors ${
+              drawerPanel.dragging ? 'bg-slate-400/70' : 'bg-transparent group-hover/resize:bg-slate-300/80'
+            }`}
+          />
+        </div>
+      )}
       {drawerPanel.dragging && <div className="fixed inset-0 z-[60] cursor-col-resize" />}
       {dragOverDrawer && (
         <div className="pointer-events-none absolute inset-3 z-40 rounded-2xl border-[1.5px] border-dashed border-slate-300 dark:border-slate-600 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md flex flex-col items-center justify-center gap-1.5 text-slate-600 dark:text-slate-300">
@@ -765,43 +770,80 @@ ${workspaceSummary}
         </div>
       )}
       {/* Header */}
-      <div className="h-12 px-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1.5 shrink-0">
+      <div
+        className={`${
+          isMobile ? 'h-14 px-2.5 gap-2' : 'h-12 px-3 gap-1.5'
+        } border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0`}
+      >
+        {isMobile && (
+          <button
+            type="button"
+            aria-label="返回"
+            onClick={() => setAiAssistantOpen(false)}
+            className="mobile-spring-btn size-10 -ml-1 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
+          >
+            <ArrowLeft className="size-5" />
+          </button>
+        )}
+
         <div className="min-w-0 flex-1">
           <ModelQuickSwitcher compact onOpenManage={() => setShowApiPanel((v) => !v)} />
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className={`flex items-center ${isMobile ? 'gap-1' : 'gap-0.5'} shrink-0`}>
           <button
             type="button"
+            aria-label="配置多 API 渠道与模型"
             onClick={() => setShowApiPanel((v) => !v)}
             title="配置多 API 渠道与模型"
-            className={`p-1.5 rounded-lg transition ${
+            className={`${
+              isMobile ? 'size-9 rounded-full' : 'p-1.5 rounded-lg'
+            } flex items-center justify-center transition active:scale-95 ${
               showApiPanel
-                ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white'
-                : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            <Settings2 className="w-3.5 h-3.5" />
+            <Settings2 className={isMobile ? 'size-[18px]' : 'w-3.5 h-3.5'} />
           </button>
           <button
             type="button"
+            aria-label="开启新对话"
             onClick={() => {
               setMessages([]);
               setAttachments([]);
             }}
             title="开启新对话"
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className={`${
+              isMobile ? 'size-9 rounded-full' : 'p-1.5 rounded-lg'
+            } flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition`}
           >
-            <MessageSquarePlus className="w-3.5 h-3.5" />
+            <MessageSquarePlus className={isMobile ? 'size-[18px]' : 'w-3.5 h-3.5'} />
           </button>
-          <button
-            type="button"
-            onClick={() => setAiAssistantOpen(false)}
-            title="关闭 AI 助手"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {isMobile ? (
+            <button
+              type="button"
+              aria-label="偏好设置"
+              onClick={() => {
+                setAiAssistantOpen(false);
+                setSettingsOpen(true);
+              }}
+              title="打开偏好设置"
+              className="size-9 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800 active:scale-95 transition"
+            >
+              <Settings className="size-[18px]" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label="关闭 AI 助手"
+              onClick={() => setAiAssistantOpen(false)}
+              title="关闭 AI 助手"
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -834,7 +876,9 @@ ${workspaceSummary}
                   key={qp.text}
                   type="button"
                   onClick={() => void sendMessage(qp.text)}
-                  className="w-full flex items-center gap-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200/80 dark:hover:bg-slate-800 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 dark:text-slate-200 transition"
+                  className={`w-full flex items-center gap-2.5 bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200/80 dark:hover:bg-slate-800 active:scale-[0.99] text-left font-medium text-slate-700 dark:text-slate-200 transition ${
+                    isMobile ? 'rounded-2xl px-4 py-3 text-[13px]' : 'rounded-xl px-3.5 py-2.5 text-xs'
+                  }`}
                 >
                   <span>{qp.icon}</span>
                   <span>{qp.text}</span>
@@ -1137,46 +1181,55 @@ ${workspaceSummary}
               }
             }}
             placeholder="拖入文档/图片/音视频、输入 @ 引用笔记，或描述你想让我帮你做什么..."
-            className="w-full resize-none bg-transparent text-xs leading-relaxed text-slate-800 dark:text-slate-100 outline-none placeholder:text-slate-400"
+            className={`w-full resize-none bg-transparent leading-relaxed text-slate-800 dark:text-slate-100 outline-none placeholder:text-slate-400 ${
+              isMobile ? 'text-[15px]' : 'text-xs'
+            }`}
           />
 
           <div className="mt-1.5 flex items-center justify-between">
-            <div className="flex items-center gap-1">
+            <div className={`flex items-center ${isMobile ? 'gap-1.5' : 'gap-1'}`}>
               <button
                 type="button"
+                aria-label="添加附件"
                 onClick={() => {
                   setMentionOpen(false);
                   setAttachMenuOpen((v) => !v);
                 }}
                 title="上传图片 / 文档 / 音频 / 视频"
-                className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
+                className={`${
+                  isMobile ? 'size-9 rounded-xl' : 'w-7 h-7 rounded-lg'
+                } flex items-center justify-center active:scale-95 transition ${
                   attachMenuOpen
                     ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white'
                     : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                <Plus className="w-4 h-4" />
+                <Plus className={isMobile ? 'size-5' : 'w-4 h-4'} />
               </button>
               <button
                 type="button"
+                aria-label="引用文档"
                 onClick={() => {
                   setMentionOpen((v) => !v);
                   setMentionQuery('');
                 }}
                 title="@ 引用工作区全部文档"
-                className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
+                className={`${
+                  isMobile ? 'size-9 rounded-xl' : 'w-7 h-7 rounded-lg'
+                } flex items-center justify-center active:scale-95 transition ${
                   mentionOpen
                     ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white'
                     : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                <AtSign className="w-3.5 h-3.5" />
+                <AtSign className={isMobile ? 'size-[18px]' : 'w-3.5 h-3.5'} />
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className={`flex items-center ${isMobile ? 'gap-2' : 'gap-1.5'}`}>
               <button
                 type="button"
+                aria-label={voiceActive ? '停止语音输入' : '语音输入'}
                 onClick={() => void toggleAssistantVoice()}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -1185,30 +1238,41 @@ ${workspaceSummary}
                   setVoiceMenu({ x: e.clientX, y: e.clientY });
                 }}
                 title={voiceActive ? '停止语音输入（右键切换模型/麦克风）' : '语音输入需求（右键切换本地模型 / API / 麦克风）'}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
+                className={`${
+                  isMobile ? 'size-9' : 'w-7 h-7'
+                } rounded-full flex items-center justify-center active:scale-95 transition ${
                   voiceActive
                     ? 'bg-rose-500 text-white ring-4 ring-rose-500/20'
                     : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-[var(--ui-accent)]'
                 }`}
               >
-                {voiceActive ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                {voiceActive ? (
+                  <MicOff className={isMobile ? 'size-[18px]' : 'w-3.5 h-3.5'} />
+                ) : (
+                  <Mic className={isMobile ? 'size-[18px]' : 'w-3.5 h-3.5'} />
+                )}
               </button>
               <button
                 type="button"
+                aria-label="发送消息"
                 disabled={(!input.trim() && attachments.length === 0) || loading}
                 onClick={() => {
                   if (voiceActive) stopAssistantVoice();
                   void sendMessage();
                 }}
-                className="w-7 h-7 rounded-full bg-[var(--ui-accent)] text-white hover:opacity-90 flex items-center justify-center disabled:opacity-35 transition"
+                className={`${
+                  isMobile ? 'size-9' : 'w-7 h-7'
+                } rounded-full bg-[var(--ui-accent)] text-white hover:opacity-90 flex items-center justify-center disabled:opacity-35 active:scale-95 transition`}
               >
-                <ArrowUp className="w-4 h-4" />
+                <ArrowUp className={isMobile ? 'size-[18px]' : 'w-4 h-4'} />
               </button>
             </div>
           </div>
         </div>
         <div className="mt-1.5 text-center text-[10px] text-slate-400">
-          当前内容由自定义模型生成，支持直接应用操作并随时 Ctrl+Z 撤销
+          {isMobile
+            ? '由自定义模型生成，支持直接操作文档与随时撤销'
+            : '当前内容由自定义模型生成，支持直接应用操作并随时 Ctrl+Z 撤销'}
         </div>
       </div>
 

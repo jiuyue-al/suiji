@@ -33,7 +33,7 @@ import { DocumentItem, FolderItem, OutlineNode, TagColor } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { createDocumentFromImport } from '../utils/importExport';
 import { countStats, stripHtml } from '../utils/tree';
-import { MORANDI_TAG_COLORS, resolveTagVisual } from '../utils/colors';
+import { getTagColorsForScheme, getTagSchemeLabel, resolveTagVisual } from '../utils/colors';
 import { ConfirmDialog } from './ConfirmDialog';
 import { AnchoredMenu } from './AnchoredMenu';
 import { MobileDocumentsView } from './MobileDocumentsView';
@@ -614,7 +614,7 @@ export const DocumentsOverview: React.FC = () => {
         </div>
       )}
 
-      <div className={`mx-auto max-w-6xl px-4 py-6 @xl:px-7 @3xl:px-10 @3xl:py-8 ${deviceMode === 'tablet' ? 'pb-32' : 'pb-24'}`}>
+      <div className={`mx-auto w-full max-w-[2200px] px-4 py-6 @xl:px-8 @3xl:px-12 @3xl:py-8 ${deviceMode === 'tablet' ? 'pb-32' : 'pb-24'}`}>
         {/* Breadcrumb */}
         <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-3">
           <button
@@ -1563,7 +1563,7 @@ export const DocumentsOverview: React.FC = () => {
 
             {/* Low-saturation Morandi Color Palette + Custom Picker */}
             <div className="px-2.5 py-1 flex items-center justify-between text-[10px] text-slate-400">
-              <span>标注颜色（低饱和美学）</span>
+              <span>标注颜色（{getTagSchemeLabel(settings.tagColorScheme)}）</span>
               <label className="inline-flex items-center gap-1 cursor-pointer text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
                 <Palette className="w-3 h-3" />
                 <input
@@ -1583,7 +1583,7 @@ export const DocumentsOverview: React.FC = () => {
               </label>
             </div>
             <div className="flex items-center gap-1.5 px-2.5 pb-1.5 flex-wrap">
-              {MORANDI_TAG_COLORS.map((c) => (
+              {getTagColorsForScheme(settings.tagColorScheme).map((c) => (
                 <button
                   key={c.id}
                   type="button"

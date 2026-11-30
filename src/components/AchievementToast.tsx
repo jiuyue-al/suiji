@@ -9,6 +9,7 @@ import {
 } from '../data/achievements';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { AchievementIcon } from './AchievementIcon';
+import { useDeviceMode } from '../utils/platform';
 
 /**
  * Steam-inspired bottom-right slide-in achievement toast, unified 100% with
@@ -32,6 +33,10 @@ export const AchievementToast: React.FC = () => {
     unlockedAchievements,
     setSettingsOpen,
   } = useWorkspaceStore();
+
+  const deviceMode = useDeviceMode();
+  const isMobile = deviceMode === 'mobile';
+  const isTablet = deviceMode === 'tablet';
 
   const [current, setCurrent] = useState<AchievementDef | null>(null);
   const [exiting, setExiting] = useState(false);
@@ -71,8 +76,29 @@ export const AchievementToast: React.FC = () => {
   const unlockedCount = Object.keys(unlockedAchievements).length;
   const pct = Math.min(100, Math.round((unlockedCount / TOTAL_ACHIEVEMENTS) * 100));
 
+  const containerStyle: React.CSSProperties | undefined = isMobile
+    ? { top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }
+    : isTablet
+    ? { top: 'calc(env(safe-area-inset-top, 0px) + 56px)' }
+    : undefined;
+
+  const containerPosClass = isMobile
+    ? 'left-1/2 -translate-x-1/2'
+    : isTablet
+    ? 'right-4'
+    : 'right-5 bottom-5';
+
+  const cardSizeClass = isMobile
+    ? 'w-[min(292px,calc(100vw-24px))] rounded-2xl'
+    : isTablet
+    ? 'w-[296px] max-w-[85vw] rounded-2xl'
+    : 'w-[336px] max-w-[90vw] rounded-2xl';
+
   return createPortal(
-    <div className="fixed right-5 bottom-5 z-[1450] pointer-events-none select-none">
+    <div
+      style={containerStyle}
+      className={`fixed ${containerPosClass} z-[1450] pointer-events-none select-none`}
+    >
       <div
         onClick={() => {
           window.dispatchEvent(new CustomEvent('suiji:open-achievements-tab'));
@@ -81,7 +107,7 @@ export const AchievementToast: React.FC = () => {
         }}
         title="点击打开「偏好设置 → 成就与典藏」查看或复制线索"
         style={{ backgroundColor: 'var(--app-bg)' }}
-        className={`pointer-events-auto cursor-pointer relative w-[336px] max-w-[90vw] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222631] text-slate-900 dark:text-slate-100 shadow-[0_14px_38px_rgba(15,23,42,0.14)] dark:shadow-[0_16px_42px_rgba(0,0,0,0.58)] overflow-hidden ${
+        className={`pointer-events-auto cursor-pointer relative ${cardSizeClass} border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222631] text-slate-900 dark:text-slate-100 shadow-[0_14px_38px_rgba(15,23,42,0.14)] dark:shadow-[0_16px_42px_rgba(0,0,0,0.58)] overflow-hidden ${
           exiting ? 'suiji-steam-out' : 'suiji-steam-in'
         }`}
       >
@@ -91,11 +117,18 @@ export const AchievementToast: React.FC = () => {
           className="h-[2px] w-full opacity-85"
         />
 
-        <div className="p-3.5 flex items-center gap-3">
+        <div className={isMobile ? 'p-2.5 flex items-center gap-2.5' : isTablet ? 'p-3 flex items-center gap-2.5' : 'p-3.5 flex items-center gap-3'}>
           {/* Unified Vector Emblem Box */}
-          <div className="relative size-11 shrink-0 rounded-xl bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] text-[var(--ui-accent-text)] flex items-center justify-center overflow-hidden">
+          <div
+            className={`relative ${
+              isMobile ? 'size-9 rounded-lg' : isTablet ? 'size-10 rounded-xl' : 'size-11 rounded-xl'
+            } shrink-0 bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] text-[var(--ui-accent-text)] flex items-center justify-center overflow-hidden`}
+          >
             <div className="suiji-shimmer-sweep pointer-events-none absolute inset-0" />
-            <AchievementIcon iconKey={current.iconKey} className="size-5 relative z-10" />
+            <AchievementIcon
+              iconKey={current.iconKey}
+              className={`${isMobile ? 'size-4' : 'size-5'} relative z-10`}
+            />
           </div>
 
           <div className="flex-1 min-w-0">
@@ -109,17 +142,17 @@ export const AchievementToast: React.FC = () => {
               </span>
             </div>
 
-            <div className="mt-0.5 text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+            <div className={`mt-0.5 ${isMobile ? 'text-[11.5px]' : 'text-xs'} font-bold text-slate-900 dark:text-slate-100 truncate`}>
               {current.title}
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            <div className={`mt-0.5 ${isMobile ? 'text-[10.5px]' : 'text-[11px]'} text-slate-500 dark:text-slate-400 truncate`}>
               {current.description}
             </div>
           </div>
         </div>
 
         {/* Bottom Progress Hairline */}
-        <div className="h-1 w-full bg-slate-100 dark:bg-slate-800">
+        <div className={`${isMobile ? 'h-[3px]' : 'h-1'} w-full bg-slate-100 dark:bg-slate-800`}>
           <div
             style={{ width: `${pct}%`, backgroundColor: meta.dot }}
             className="h-full transition-all duration-500 opacity-80"

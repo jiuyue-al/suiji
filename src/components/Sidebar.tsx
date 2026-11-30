@@ -32,7 +32,7 @@ import {
 import { FolderItem } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { useResizablePanel } from '../utils/useResizablePanel';
-import { MORANDI_TAG_COLORS, resolveTagVisual } from '../utils/colors';
+import { getTagColorsForScheme, getTagSchemeLabel, resolveTagVisual } from '../utils/colors';
 import { AnchoredMenu } from './AnchoredMenu';
 import { CloverAIIcon } from './CloverAIIcon';
 import { createDocumentFromImport } from '../utils/importExport';
@@ -155,32 +155,69 @@ export const Sidebar: React.FC = () => {
   const activeDoc = activeDocs.find((d) => d.id === activeDocumentId);
   const activeDocFolderId = mainView === 'editor' ? activeDoc?.folderId ?? null : null;
 
-  // Automatically expand the folder chain containing the active document & auto-scroll to active doc/folder!
+  const foldersRef = useRef(folders);
+  foldersRef.current = folders;
+  const lastAutoScrollKeyRef = useRef<string | null>(null);
+  const pendingScrollTargetRef = useRef<{ kind: 'doc' | 'folder'; id: string; folderId: string | null } | null>(null);
+
+  // Automatically expand the folder chain containing the active document ONLY when active doc / its folder changes
   useEffect(() => {
     if (!activeDocFolderId) return;
     const toExpand: Record<string, boolean> = {};
     let cur: string | null = activeDocFolderId;
+    const allFolders = foldersRef.current;
     while (cur) {
       toExpand[cur] = true;
-      cur = folders.find((f) => f.id === cur)?.parentId ?? null;
+      cur = allFolders.find((f) => f.id === cur)?.parentId ?? null;
     }
-    setExpandedFolders((prev) => ({ ...prev, ...toExpand }));
-  }, [activeDocFolderId, folders]);
+    setExpandedFolders((prev) => {
+      for (const k of Object.keys(toExpand)) {
+        if (!prev[k]) return { ...prev, ...toExpand };
+      }
+      return prev;
+    });
+  }, [activeDocumentId, activeDocFolderId]);
 
+  // Queue an auto-scroll ONLY when the selected document / folder / mainView actually changes
   useEffect(() => {
+    let key: string | null = null;
+    let target: { kind: 'doc' | 'folder'; id: string; folderId: string | null } | null = null;
+    if (mainView === 'editor' && activeDocumentId) {
+      key = `doc:${activeDocumentId}`;
+      target = { kind: 'doc', id: activeDocumentId, folderId: activeDocFolderId };
+    } else if (
+      mainView === 'home' &&
+      sidebarFilter &&
+      !['all', 'recent', 'starred', 'trash'].includes(sidebarFilter)
+    ) {
+      key = `folder:${sidebarFilter}`;
+      target = { kind: 'folder', id: sidebarFilter, folderId: null };
+    }
+    if (key !== lastAutoScrollKeyRef.current) {
+      lastAutoScrollKeyRef.current = key;
+      pendingScrollTargetRef.current = target;
+    }
+  }, [activeDocumentId, activeDocFolderId, sidebarFilter, mainView]);
+
+  // Run the queued auto-scroll once the target element is mounted, then clear it so
+  // expanding/collapsing other folders never snaps the sidebar back to the active document.
+  useEffect(() => {
+    const target = pendingScrollTargetRef.current;
+    if (!target) return;
     const timer = setTimeout(() => {
       const container = treeScrollRef.current;
       if (!container) return;
-      if (mainView === 'editor' && activeDocumentId) {
-        const el = container.querySelector<HTMLElement>(`[data-sidebar-doc-id="${CSS.escape(activeDocumentId)}"]`);
-        el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      } else if (
-        mainView === 'home' &&
-        sidebarFilter &&
-        !['all', 'recent', 'starred', 'trash'].includes(sidebarFilter)
-      ) {
-        const el = container.querySelector<HTMLElement>(`[data-sidebar-folder-id="${CSS.escape(sidebarFilter)}"]`);
-        el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const selector =
+        target.kind === 'doc'
+          ? `[data-sidebar-doc-id="${CSS.escape(target.id)}"]`
+          : `[data-sidebar-folder-id="${CSS.escape(target.id)}"]`;
+      const el = container.querySelector<HTMLElement>(selector);
+      if (el) {
+        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        pendingScrollTargetRef.current = null;
+      } else if (!target.folderId || expandedFolders[target.folderId]) {
+        // Parent is already expanded (or root) and element still absent: don't linger
+        pendingScrollTargetRef.current = null;
       }
     }, 60);
     return () => clearTimeout(timer);
@@ -275,10 +312,9 @@ export const Sidebar: React.FC = () => {
   const menuFolder = contextMenu?.kind === 'folder' ? folders.find((f) => f.id === contextMenu.id) : null;
   const menuDoc = contextMenu?.kind === 'doc' ? activeDocs.find((d) => d.id === contextMenu.id) : null;
 
-  // Refined soft neutral gray highlight (never harsh pitch-black):
-  // Light mode -> soft cool gray; Dark mode -> clear lighter slate gray
+  // Theme-adaptive sidebar active highlight (follows current palette or custom sidebarHighlight!)
   const activeRowClass =
-    'bg-slate-200/90 text-slate-900 dark:bg-slate-700/85 dark:text-slate-50 font-medium';
+    'bg-[var(--ui-sidebar-active-bg)] text-[var(--ui-sidebar-active-text)] ring-1 ring-inset ring-[var(--ui-sidebar-active-border)] font-semibold';
   const inactiveHoverClass =
     'text-slate-600 dark:text-slate-300 hover:bg-slate-200/55 dark:hover:bg-slate-800/60';
 
@@ -504,7 +540,7 @@ export const Sidebar: React.FC = () => {
                 : isDirectSelected
                 ? activeRowClass
                 : containsActiveDoc
-                ? 'bg-neutral-200/90 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 font-medium'
+                ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-medium'
                 : visual.hasColor
                 ? 'font-medium'
                 : inactiveHoverClass
@@ -972,7 +1008,7 @@ export const Sidebar: React.FC = () => {
       >
             {/* Low-saturation Morandi Color Tagging + Custom Picker */}
             <div className="px-2 py-1 flex items-center justify-between text-[11px] font-medium text-slate-400">
-              <span>标注颜色（低饱和美学）</span>
+              <span>标注颜色（{getTagSchemeLabel(settings.tagColorScheme)}）</span>
               <label
                 title="自定义取色"
                 className="inline-flex items-center gap-1 cursor-pointer text-[10px] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
@@ -995,7 +1031,7 @@ export const Sidebar: React.FC = () => {
               </label>
             </div>
             <div className="flex items-center gap-1.5 px-2 pb-2 flex-wrap">
-              {MORANDI_TAG_COLORS.map((c) => {
+              {getTagColorsForScheme(settings.tagColorScheme).map((c) => {
                 const activeColor = menuFolder
                   ? !menuFolder.customColor && (menuFolder.colorTag ?? 'none') === c.id
                   : !menuDoc?.customColor && (menuDoc?.colorTag ?? 'none') === c.id;

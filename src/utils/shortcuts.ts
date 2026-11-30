@@ -1,4 +1,7 @@
 export type ShortcutActionId =
+  | 'spotlight'
+  | 'screenshot'
+  | 'pinClipboard'
   | 'quickNote'
   | 'toggleMainWindow'
   | 'toggleAlwaysOnTop'
@@ -7,6 +10,7 @@ export type ShortcutActionId =
   | 'openSettings'
   | 'toggleSidebar'
   | 'openStickyNotes'
+  | 'openRefBoard'
   | 'switchOutline'
   | 'switchSplit'
   | 'switchMindMap'
@@ -24,6 +28,27 @@ export interface ShortcutMeta {
 
 export const SHORTCUT_DEFINITIONS: ShortcutMeta[] = [
   {
+    id: 'spotlight',
+    label: '呼出全局智能调板',
+    description: '全局生效，在任意桌面软件中一键呼出 AI 聚光灯调板速记与操控随记',
+    scope: 'global',
+    defaultCombo: 'Ctrl+Space',
+  },
+  {
+    id: 'screenshot',
+    label: '全域自由截图（Snipaste 模式）',
+    description: '全局生效，按快捷键随时框选全电脑屏幕并标注、贴图置顶或存入参考板',
+    scope: 'global',
+    defaultCombo: 'F1',
+  },
+  {
+    id: 'pinClipboard',
+    label: '剪贴板图片贴图置顶',
+    description: '全局生效，将当前剪贴板中的图片一键贴到桌面最前悬浮显示',
+    scope: 'global',
+    defaultCombo: 'F3',
+  },
+  {
     id: 'quickNote',
     label: '呼出浮动速记便利贴',
     description: '全局生效，软件最小化到托盘或在其它软件中均可一键呼出',
@@ -36,6 +61,13 @@ export const SHORTCUT_DEFINITIONS: ShortcutMeta[] = [
     description: '全局生效，快速在桌面唤出或隐藏主窗口',
     scope: 'global',
     defaultCombo: 'Ctrl+Shift+M',
+  },
+  {
+    id: 'openRefBoard',
+    label: '打开自由参考图看板（PureRef）',
+    description: '切换到无限画布参考图看板，支持拖入网页/本地图片与脱离独立窗口置顶',
+    scope: 'app',
+    defaultCombo: 'Ctrl+Shift+R',
   },
   {
     id: 'toggleAlwaysOnTop',

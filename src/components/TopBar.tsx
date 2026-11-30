@@ -34,6 +34,8 @@ import {
   Tag,
   ChevronUp,
   ChevronDown,
+  Scissors,
+  Images,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { CloverAIIcon } from './CloverAIIcon';
@@ -114,6 +116,12 @@ export const TopBar: React.FC = () => {
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const brandClicksRef = useRef<number[]>([]);
   const eggCooldownUntilRef = useRef<number>(0);
+  const lastMobileRootRef = useRef<'home' | 'profile'>('home');
+  useEffect(() => {
+    if (mainView === 'home' || mainView === 'profile') {
+      lastMobileRootRef.current = mainView;
+    }
+  }, [mainView]);
   const doc = documents.find((d) => d.id === activeDocumentId);
 
   const handleBrandClick = () => {
@@ -345,14 +353,25 @@ export const TopBar: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    aria-label="打开侧边栏"
-                    onClick={() => setSidebarOpen(!sidebarOpen)}
-                    className="size-9 -ml-1 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
-                  >
-                    <Menu className="size-5" />
-                  </button>
+                  {mainView !== 'profile' ? (
+                    <button
+                      type="button"
+                      aria-label="返回"
+                      onClick={() => setMainView(lastMobileRootRef.current)}
+                      className="mobile-spring-btn size-9 -ml-1 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
+                    >
+                      <ArrowLeft className="size-5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label="打开侧边栏"
+                      onClick={() => setSidebarOpen(!sidebarOpen)}
+                      className="size-9 -ml-1 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 shrink-0"
+                    >
+                      <Menu className="size-5" />
+                    </button>
+                  )}
                   <span className="text-[17px] font-bold text-slate-900 dark:text-slate-100 truncate">
                     {viewTitles[mainView] || '随记'}
                   </span>
@@ -770,6 +789,41 @@ export const TopBar: React.FC = () => {
             随记
           </span>
         </button>
+
+        {/* Top-Left Quick Studio Tools: PureRef Free Reference Board & Global Screenshot */}
+        <button
+          type="button"
+          onClick={() => setMainView(mainView === 'refboard' ? 'home' : 'refboard')}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            void window.electronAPI?.openRefBoardWindow?.();
+          }}
+          title="自由参考图看板（左键在窗口内打开 · 右键脱离独立悬浮窗 · Ctrl+Shift+R）"
+          className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+            mainView === 'refboard'
+              ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)]'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Images className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden xl:inline">参考板</span>
+        </button>
+
+        {window.electronAPI?.startScreenshot && (
+          <button
+            type="button"
+            onClick={() => void window.electronAPI?.startScreenshot?.()}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              void window.electronAPI?.pinClipboardImage?.();
+            }}
+            title="全域截图与贴图（默认 F1 · 右键可将剪贴板图片直接贴图置顶 F3）"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition"
+          >
+            <Scissors className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden 2xl:inline">截图</span>
+          </button>
+        )}
 
         {mainView === 'editor' && (
           <>

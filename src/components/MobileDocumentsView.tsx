@@ -20,11 +20,16 @@ import {
   Tag,
   ChevronUp,
   ChevronDown,
+  ChevronRight,
+  ArrowLeft,
+  FilePlus2,
+  FolderPlus,
+  Palette,
   SlidersHorizontal,
 } from 'lucide-react';
 import { DocumentItem, FolderItem } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
-import { resolveTagVisual } from '../utils/colors';
+import { MORANDI_TAG_COLORS, resolveTagVisual } from '../utils/colors';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface MobileDocumentsViewProps {
@@ -78,6 +83,10 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
     batchPermanentlyDeleteDocuments,
     emptyTrash,
     renameFolder,
+    updateFolderPatch,
+    moveFolderToParent,
+    createFolder,
+    createDocument,
     deleteFolder,
     setShareDocId,
   } = useWorkspaceStore();
@@ -122,8 +131,16 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
         return !prev;
       });
     };
+    const onMobileToast = (e: Event) => {
+      const msg = (e as CustomEvent<string>).detail;
+      if (msg) flash(msg);
+    };
     window.addEventListener('suiji:toggle-mobile-multiselect', onToggleMulti);
-    return () => window.removeEventListener('suiji:toggle-mobile-multiselect', onToggleMulti);
+    window.addEventListener('suiji:mobile-toast', onMobileToast);
+    return () => {
+      window.removeEventListener('suiji:toggle-mobile-multiselect', onToggleMulti);
+      window.removeEventListener('suiji:mobile-toast', onMobileToast);
+    };
   }, []);
 
   useEffect(() => {
@@ -675,48 +692,69 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
         )}
       </div>
 
-      {/* Mobile Item Action Sheet */}
+      {/* Mobile Item Action Sheet (Block + Row structured UI, pure dim backdrop without blur) */}
       {actionItem &&
         (activeDocForSheet || activeFolderForSheet) &&
         createPortal(
           <div
             data-floating-panel="true"
             onClick={closeSheet}
-            className="fixed inset-0 z-[130] flex flex-col justify-end bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[130] flex flex-col justify-end bg-slate-900/45"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
-              className="w-full rounded-t-3xl bg-[var(--app-bg)] border-t border-slate-200/80 dark:border-slate-700/80 shadow-2xl px-5 pt-3 animate-sheet-up"
+              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)' }}
+              className="w-full rounded-t-3xl bg-[var(--app-bg)] border-t border-slate-200/80 dark:border-slate-700/80 shadow-2xl px-4 pt-3 animate-sheet-up"
             >
               <div className="mx-auto w-10 h-1 rounded-full bg-slate-300/80 dark:bg-slate-600/80 mb-3" />
 
-              <div className="flex items-center justify-between mb-3">
-                <div className="min-w-0 pr-3">
-                  <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                    {activeDocForSheet
-                      ? activeDocForSheet.title || '无标题文档'
-                      : activeFolderForSheet?.name}
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    {activeDocForSheet
-                      ? `编辑于 ${formatMobileTime(activeDocForSheet.updatedAt)}`
-                      : `${getFolderDocCount(activeFolderForSheet!.id)} 篇文档`}
+              <div className="flex items-center justify-between mb-3.5 px-1">
+                <div className="flex items-center gap-2 min-w-0 pr-3">
+                  {sheetSubMode !== 'menu' && (
+                    <button
+                      type="button"
+                      aria-label="返回"
+                      onClick={() => setSheetSubMode('menu')}
+                      className="size-8 -ml-1 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0"
+                    >
+                      <ArrowLeft className="size-4" />
+                    </button>
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                      {sheetSubMode === 'rename'
+                        ? activeDocForSheet
+                          ? '重命名文档'
+                          : '重命名文件夹'
+                        : sheetSubMode === 'move'
+                        ? '移动到文件夹'
+                        : sheetSubMode === 'category'
+                        ? '设置分类标签'
+                        : activeDocForSheet
+                        ? activeDocForSheet.title || '无标题文档'
+                        : activeFolderForSheet?.name}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                      {activeDocForSheet
+                        ? `编辑于 ${formatMobileTime(activeDocForSheet.updatedAt)}`
+                        : `${getFolderDocCount(activeFolderForSheet!.id)} 篇文档`}
+                    </div>
                   </div>
                 </div>
                 <button
                   type="button"
+                  aria-label="关闭操作面板"
                   onClick={closeSheet}
-                  className="size-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500"
+                  className="size-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 shrink-0"
                 >
                   <X className="size-4" />
                 </button>
               </div>
 
               {sheetSubMode === 'menu' && activeDocForSheet && (
-                <div className="space-y-1 text-sm">
+                <div className="space-y-3 text-sm">
                   {isTrash ? (
-                    <>
+                    <div className="rounded-2xl border border-slate-200/75 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/45 divide-y divide-slate-200/60 dark:divide-slate-800 overflow-hidden">
                       <button
                         type="button"
                         onClick={() => {
@@ -724,7 +762,7 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
                           flash('已恢复文档');
                           closeSheet();
                         }}
-                        className="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                        className="w-full flex items-center gap-3 px-4 py-3.5 text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
                       >
                         <RotateCcw className="size-4 text-emerald-500" /> 恢复到我的文档
                       </button>
@@ -745,93 +783,178 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
                             },
                           });
                         }}
-                        className="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-rose-600 dark:text-rose-400 active:bg-rose-50 dark:active:bg-rose-950/30"
+                        className="w-full flex items-center gap-3 px-4 py-3.5 text-rose-600 dark:text-rose-400 active:bg-rose-50 dark:active:bg-rose-950/30"
                       >
                         <Trash2 className="size-4" /> 永久删除
                       </button>
-                    </>
+                    </div>
                   ) : (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setViewMode('mindmap');
-                          selectDocument(activeDocForSheet.id);
-                          closeSheet();
-                        }}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-                      >
-                        <Network className="size-4 text-emerald-500" /> 以思维导图打开
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          toggleStarDocument(activeDocForSheet.id);
-                          flash(activeDocForSheet.starred ? '已取消收藏' : '已添加到收藏');
-                          closeSheet();
-                        }}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-                      >
-                        <Star
-                          className={`size-4 ${
-                            activeDocForSheet.starred ? 'fill-amber-400 text-amber-400' : 'text-slate-400'
-                          }`}
-                        />
-                        {activeDocForSheet.starred ? '取消收藏' : '添加到收藏'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRenameText(activeDocForSheet.title);
-                          setSheetSubMode('rename');
-                        }}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-                      >
-                        <Pencil className="size-4 text-slate-400" /> 重命名
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSheetSubMode('category')}
-                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-                      >
-                        <span className="flex items-center gap-3">
-                          <Tag className="size-4 text-slate-400" /> 设置分类标签
-                        </span>
-                        {activeDocForSheet.category && (
-                          <span className="text-xs text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)] px-2 py-0.5 rounded-full">
-                            {activeDocForSheet.category}
+                      {/* Top Block Grid: High-frequency quick actions */}
+                      <div className="grid grid-cols-4 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenameText(activeDocForSheet.title);
+                            setSheetSubMode('rename');
+                          }}
+                          className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/75 dark:border-slate-700/75 bg-slate-50/85 dark:bg-slate-800/65 py-3 px-1 active:scale-95 transition"
+                        >
+                          <Pencil className="size-[18px] text-slate-700 dark:text-slate-200" />
+                          <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            重命名
                           </span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSheetSubMode('move')}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-                      >
-                        <FolderInput className="size-4 text-slate-400" /> 移动到文件夹
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          duplicateDocument(activeDocForSheet.id);
-                          flash('已创建副本');
-                          closeSheet();
-                        }}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-                      >
-                        <Copy className="size-4 text-slate-400" /> 创建副本
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShareDocId(activeDocForSheet.id);
-                          closeSheet();
-                        }}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-                      >
-                        <Share2 className="size-4 text-slate-400" /> 分享与导出
-                      </button>
-                      <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSheetSubMode('move')}
+                          className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/75 dark:border-slate-700/75 bg-slate-50/85 dark:bg-slate-800/65 py-3 px-1 active:scale-95 transition"
+                        >
+                          <FolderInput className="size-[18px] text-slate-700 dark:text-slate-200" />
+                          <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            移动
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            toggleStarDocument(activeDocForSheet.id);
+                            flash(activeDocForSheet.starred ? '已取消收藏' : '已添加到收藏');
+                            closeSheet();
+                          }}
+                          className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/75 dark:border-slate-700/75 bg-slate-50/85 dark:bg-slate-800/65 py-3 px-1 active:scale-95 transition"
+                        >
+                          <Star
+                            className={`size-[18px] ${
+                              activeDocForSheet.starred
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-slate-700 dark:text-slate-200'
+                            }`}
+                          />
+                          <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            {activeDocForSheet.starred ? '已收藏' : '收藏'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            duplicateDocument(activeDocForSheet.id);
+                            flash('已创建文档副本');
+                            closeSheet();
+                          }}
+                          className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/75 dark:border-slate-700/75 bg-slate-50/85 dark:bg-slate-800/65 py-3 px-1 active:scale-95 transition"
+                        >
+                          <Copy className="size-[18px] text-slate-700 dark:text-slate-200" />
+                          <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            复制副本
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* Middle Row Group: Structured settings & actions */}
+                      <div className="rounded-2xl border border-slate-200/75 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/45 divide-y divide-slate-200/60 dark:divide-slate-800 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setViewMode('mindmap');
+                            selectDocument(activeDocForSheet.id);
+                            closeSheet();
+                          }}
+                          className="w-full flex items-center justify-between px-4 py-3 text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                        >
+                          <span className="flex items-center gap-3">
+                            <Network className="size-4 text-[var(--ui-accent)]" />
+                            <span>以思维导图打开</span>
+                          </span>
+                          <ChevronRight className="size-4 text-slate-400" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSheetSubMode('category')}
+                          className="w-full flex items-center justify-between px-4 py-3 text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                        >
+                          <span className="flex items-center gap-3">
+                            <Tag className="size-4 text-slate-500 dark:text-slate-400" />
+                            <span>设置分类标签</span>
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            {activeDocForSheet.category && (
+                              <span className="text-xs text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)] px-2 py-0.5 rounded-full">
+                                {activeDocForSheet.category}
+                              </span>
+                            )}
+                            <ChevronRight className="size-4 text-slate-400" />
+                          </span>
+                        </button>
+                        <div className="flex items-center justify-between px-4 py-2.5 text-slate-700 dark:text-slate-200">
+                          <span className="flex items-center gap-3">
+                            <Palette className="size-4 text-slate-500 dark:text-slate-400" />
+                            <span>文档色标</span>
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {MORANDI_TAG_COLORS.slice(0, 6).map((meta) => {
+                              const active = !activeDocForSheet.customColor && (activeDocForSheet.colorTag ?? 'none') === meta.id;
+                              return (
+                                <button
+                                  key={meta.id}
+                                  type="button"
+                                  aria-label={`色标：${meta.label}`}
+                                  onClick={() => {
+                                    updateDocumentPatch(activeDocForSheet.id, { colorTag: meta.id, customColor: undefined });
+                                    flash(meta.id === 'none' ? '已清除色标' : `已设为${meta.label}`);
+                                  }}
+                                  style={{ backgroundColor: meta.hex }}
+                                  className={`size-5 rounded-full transition ${
+                                    active ? 'ring-2 ring-slate-700 dark:ring-slate-200 ring-offset-1 dark:ring-offset-slate-900 scale-110' : 'opacity-80'
+                                  }`}
+                                />
+                              );
+                            })}
+                            <label
+                              aria-label="自定义文档色标颜色"
+                              title="自定义取色"
+                              style={{
+                                background: activeDocForSheet.customColor
+                                  ? activeDocForSheet.customColor
+                                  : 'conic-gradient(from 0deg, #e07a7a, #e2b86b, #7ab58d, #6b9ec9, #9c7ec9, #e07a7a)',
+                              }}
+                              className={`relative size-5 rounded-full cursor-pointer transition flex items-center justify-center ${
+                                activeDocForSheet.customColor
+                                  ? 'ring-2 ring-slate-700 dark:ring-slate-200 ring-offset-1 dark:ring-offset-slate-900 scale-110'
+                                  : 'opacity-90'
+                              }`}
+                            >
+                              <input
+                                type="color"
+                                value={activeDocForSheet.customColor || '#637d96'}
+                                onChange={(e) => {
+                                  updateDocumentPatch(activeDocForSheet.id, {
+                                    colorTag: 'none',
+                                    customColor: e.target.value,
+                                  });
+                                }}
+                                className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                              />
+                            </label>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShareDocId(activeDocForSheet.id);
+                            closeSheet();
+                          }}
+                          className="w-full flex items-center justify-between px-4 py-3 text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                        >
+                          <span className="flex items-center gap-3">
+                            <Share2 className="size-4 text-slate-500 dark:text-slate-400" />
+                            <span>分享与导出</span>
+                          </span>
+                          <ChevronRight className="size-4 text-slate-400" />
+                        </button>
+                      </div>
+
+                      {/* Danger Row */}
                       <button
                         type="button"
                         onClick={() => {
@@ -839,7 +962,7 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
                           flash('已移入回收站');
                           closeSheet();
                         }}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-rose-600 dark:text-rose-400 active:bg-rose-50 dark:active:bg-rose-950/30"
+                        className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl border border-rose-200/70 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-950/25 text-rose-600 dark:text-rose-400 font-medium active:bg-rose-100/70 dark:active:bg-rose-950/40"
                       >
                         <Trash2 className="size-4" /> 移入回收站
                       </button>
@@ -849,31 +972,137 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
               )}
 
               {sheetSubMode === 'menu' && activeFolderForSheet && (
-                <div className="space-y-1 text-sm">
-                  <button
-                    type="button"
-                    onClick={() => setSheetSubMode('category')}
-                    className="w-full flex items-center justify-between px-3 py-3 rounded-2xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-                  >
-                    <span className="flex items-center gap-3">
-                      <Tag className="size-4 text-slate-400" /> 设置文件夹分类
-                    </span>
-                    {activeFolderForSheet.category && (
-                      <span className="text-xs text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)] px-2 py-0.5 rounded-full">
-                        {activeFolderForSheet.category}
+                <div className="space-y-3 text-sm">
+                  {/* Top Block Grid: Folder quick actions */}
+                  <div className="grid grid-cols-4 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameText(activeFolderForSheet.name);
+                        setSheetSubMode('rename');
+                      }}
+                      className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/75 dark:border-slate-700/75 bg-slate-50/85 dark:bg-slate-800/65 py-3 px-1 active:scale-95 transition"
+                    >
+                      <Pencil className="size-[18px] text-slate-700 dark:text-slate-200" />
+                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        重命名
                       </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenameText(activeFolderForSheet.name);
-                      setSheetSubMode('rename');
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-                  >
-                    <Pencil className="size-4 text-slate-400" /> 重命名文件夹
-                  </button>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSheetSubMode('move')}
+                      className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/75 dark:border-slate-700/75 bg-slate-50/85 dark:bg-slate-800/65 py-3 px-1 active:scale-95 transition"
+                    >
+                      <FolderInput className="size-[18px] text-slate-700 dark:text-slate-200" />
+                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        移动
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        createDocument('', activeFolderForSheet.id, undefined, false);
+                        flash(`已在「${activeFolderForSheet.name}」内新建文档`);
+                        closeSheet();
+                      }}
+                      className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/75 dark:border-slate-700/75 bg-slate-50/85 dark:bg-slate-800/65 py-3 px-1 active:scale-95 transition"
+                    >
+                      <FilePlus2 className="size-[18px] text-[var(--ui-accent)]" />
+                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        新建文档
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        createFolder('新建子文件夹', activeFolderForSheet.id);
+                        flash(`已在「${activeFolderForSheet.name}」内新建子文件夹`);
+                        closeSheet();
+                      }}
+                      className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/75 dark:border-slate-700/75 bg-slate-50/85 dark:bg-slate-800/65 py-3 px-1 active:scale-95 transition"
+                    >
+                      <FolderPlus className="size-[18px] text-slate-700 dark:text-slate-200" />
+                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        子文件夹
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Middle Row Group: Folder attributes */}
+                  <div className="rounded-2xl border border-slate-200/75 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/45 divide-y divide-slate-200/60 dark:divide-slate-800 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setSheetSubMode('category')}
+                      className="w-full flex items-center justify-between px-4 py-3 text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                    >
+                      <span className="flex items-center gap-3">
+                        <Tag className="size-4 text-slate-500 dark:text-slate-400" />
+                        <span>设置文件夹分类</span>
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        {activeFolderForSheet.category && (
+                          <span className="text-xs text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)] px-2 py-0.5 rounded-full">
+                            {activeFolderForSheet.category}
+                          </span>
+                        )}
+                        <ChevronRight className="size-4 text-slate-400" />
+                      </span>
+                    </button>
+                    <div className="flex items-center justify-between px-4 py-2.5 text-slate-700 dark:text-slate-200">
+                      <span className="flex items-center gap-3">
+                        <Palette className="size-4 text-slate-500 dark:text-slate-400" />
+                        <span>文件夹配色</span>
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {MORANDI_TAG_COLORS.slice(0, 6).map((meta) => {
+                          const active = !activeFolderForSheet.customColor && (activeFolderForSheet.colorTag ?? 'none') === meta.id;
+                          return (
+                            <button
+                              key={meta.id}
+                              type="button"
+                              aria-label={`文件夹颜色：${meta.label}`}
+                              onClick={() => {
+                                updateFolderPatch(activeFolderForSheet.id, { colorTag: meta.id, customColor: undefined });
+                                flash(meta.id === 'none' ? '已恢复默认配色' : `已设为${meta.label}`);
+                              }}
+                              style={{ backgroundColor: meta.hex }}
+                              className={`size-5 rounded-full transition ${
+                                active ? 'ring-2 ring-slate-700 dark:ring-slate-200 ring-offset-1 dark:ring-offset-slate-900 scale-110' : 'opacity-80'
+                              }`}
+                            />
+                          );
+                        })}
+                        <label
+                          aria-label="自定义文件夹颜色"
+                          title="自定义取色"
+                          style={{
+                            background: activeFolderForSheet.customColor
+                              ? activeFolderForSheet.customColor
+                              : 'conic-gradient(from 0deg, #e07a7a, #e2b86b, #7ab58d, #6b9ec9, #9c7ec9, #e07a7a)',
+                          }}
+                          className={`relative size-5 rounded-full cursor-pointer transition flex items-center justify-center ${
+                            activeFolderForSheet.customColor
+                              ? 'ring-2 ring-slate-700 dark:ring-slate-200 ring-offset-1 dark:ring-offset-slate-900 scale-110'
+                              : 'opacity-90'
+                          }`}
+                        >
+                          <input
+                            type="color"
+                            value={activeFolderForSheet.customColor || '#637d96'}
+                            onChange={(e) => {
+                              updateFolderPatch(activeFolderForSheet.id, {
+                                colorTag: 'none',
+                                customColor: e.target.value,
+                              });
+                            }}
+                            className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Danger Row */}
                   <button
                     type="button"
                     onClick={() => {
@@ -891,7 +1120,7 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
                         },
                       });
                     }}
-                    className="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-rose-600 dark:text-rose-400 active:bg-rose-50 dark:active:bg-rose-950/30"
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl border border-rose-200/70 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-950/25 text-rose-600 dark:text-rose-400 font-medium active:bg-rose-100/70 dark:active:bg-rose-950/40"
                   >
                     <Trash2 className="size-4" /> 删除文件夹
                   </button>
@@ -905,7 +1134,19 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
                     autoFocus
                     value={renameText}
                     onChange={(e) => setRenameText(e.target.value)}
-                    className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                      if (e.key === 'Enter') {
+                        const trimmed = renameText.trim();
+                        if (trimmed) {
+                          if (activeDocForSheet) renameDocument(activeDocForSheet.id, trimmed);
+                          if (activeFolderForSheet) renameFolder(activeFolderForSheet.id, trimmed);
+                          flash('已重命名');
+                        }
+                        closeSheet();
+                      }
+                    }}
+                    className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-[15px] text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
                   />
                   <button
                     type="button"
@@ -964,45 +1205,66 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
                 </div>
               )}
 
-              {sheetSubMode === 'move' && activeDocForSheet && (
-                <div className="max-h-64 overflow-y-auto space-y-1 text-sm pb-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      moveDocumentToFolder(activeDocForSheet.id, null);
-                      flash('已移至根目录');
-                      closeSheet();
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-                  >
-                    <span>根目录（我的文档）</span>
-                    {!activeDocForSheet.folderId && <Check className="size-4 text-[var(--ui-accent)]" />}
-                  </button>
-                  {folders.map((f) => (
+              {sheetSubMode === 'move' && (activeDocForSheet || activeFolderForSheet) && (() => {
+                // Prevent moving a folder into itself or any of its descendants
+                const forbiddenIds = new Set<string>();
+                if (activeFolderForSheet) {
+                  const stack = [activeFolderForSheet.id];
+                  while (stack.length > 0) {
+                    const cur = stack.pop()!;
+                    forbiddenIds.add(cur);
+                    folders.forEach((f) => {
+                      if (f.parentId === cur && !forbiddenIds.has(f.id)) stack.push(f.id);
+                    });
+                  }
+                }
+                const targetFolders = folders.filter((f) => !forbiddenIds.has(f.id));
+                const currentParentId = activeDocForSheet
+                  ? activeDocForSheet.folderId ?? null
+                  : activeFolderForSheet?.parentId ?? null;
+
+                return (
+                  <div className="max-h-64 overflow-y-auto space-y-1 text-sm pb-1">
                     <button
-                      key={f.id}
                       type="button"
                       onClick={() => {
-                        moveDocumentToFolder(activeDocForSheet.id, f.id);
-                        flash(`已移至「${f.name}」`);
+                        if (activeDocForSheet) moveDocumentToFolder(activeDocForSheet.id, null);
+                        if (activeFolderForSheet) moveFolderToParent(activeFolderForSheet.id, null);
+                        flash('已移至根目录');
                         closeSheet();
                       }}
                       className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
                     >
-                      <span className="truncate">{f.name}</span>
-                      {activeDocForSheet.folderId === f.id && (
-                        <Check className="size-4 text-[var(--ui-accent)] shrink-0" />
-                      )}
+                      <span>根目录（我的文档）</span>
+                      {!currentParentId && <Check className="size-4 text-[var(--ui-accent)]" />}
                     </button>
-                  ))}
-                </div>
-              )}
+                    {targetFolders.map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => {
+                          if (activeDocForSheet) moveDocumentToFolder(activeDocForSheet.id, f.id);
+                          if (activeFolderForSheet) moveFolderToParent(activeFolderForSheet.id, f.id);
+                          flash(`已移至「${f.name}」`);
+                          closeSheet();
+                        }}
+                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
+                      >
+                        <span className="truncate">{f.name}</span>
+                        {currentParentId === f.id && (
+                          <Check className="size-4 text-[var(--ui-accent)] shrink-0" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           </div>,
           document.body
         )}
 
-      {/* Mobile Category Tag Manager Bottom Sheet (Create / Rename / Delete / Fold) */}
+      {/* Mobile Category Tag Manager Bottom Sheet (pure dim backdrop without blur) */}
       {catManagerOpen &&
         createPortal(
           <div
@@ -1011,7 +1273,7 @@ export const MobileDocumentsView: React.FC<MobileDocumentsViewProps> = ({
               setCatManagerOpen(false);
               setEditingCat(null);
             }}
-            className="fixed inset-0 z-[130] flex flex-col justify-end bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[130] flex flex-col justify-end bg-slate-900/45"
           >
             <div
               onClick={(e) => e.stopPropagation()}

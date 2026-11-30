@@ -8,7 +8,6 @@ import {
   FolderPlus,
   ClipboardPaste,
   StickyNote,
-  Sparkles,
   Upload,
   ChevronRight,
   Check,
@@ -23,11 +22,16 @@ interface MobileCreateSheetProps {
   onClose: () => void;
 }
 
+type DocCreateKind = 'outline' | 'mindmap' | 'whiteboard';
+
+function notifyMobileToast(msg: string) {
+  window.dispatchEvent(new CustomEvent('suiji:mobile-toast', { detail: msg }));
+}
+
 export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onClose }) => {
   const {
     folders,
     sidebarFilter,
-    setSidebarFilter,
     createDocument,
     createFolder,
     importDocument,
@@ -38,7 +42,9 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
     setAiAssistantOpen,
   } = useWorkspaceStore();
 
-  const [subMode, setSubMode] = useState<'grid' | 'folder' | 'paste'>('grid');
+  const [subMode, setSubMode] = useState<'grid' | 'doc' | 'folder' | 'paste'>('grid');
+  const [docKind, setDocKind] = useState<DocCreateKind>('outline');
+  const [docTitle, setDocTitle] = useState('');
   const [folderName, setFolderName] = useState('');
   const [pasteText, setPasteText] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -47,6 +53,8 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
   useEffect(() => {
     if (!open) {
       setSubMode('grid');
+      setDocKind('outline');
+      setDocTitle('');
       setFolderName('');
       setPasteText('');
       setFeedback(null);
@@ -63,28 +71,28 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
     onClose();
   };
 
-  const handleNewOutline = () => {
-    createDocument('', targetFolderId);
-    setViewMode('outline');
-    closeAndReset();
+  const openDocNameModal = (kind: DocCreateKind) => {
+    setDocKind(kind);
+    setDocTitle('');
+    setSubMode('doc');
   };
 
-  const handleNewMindMap = () => {
-    createDocument('', targetFolderId);
-    setViewMode('mindmap');
-    closeAndReset();
-  };
-
-  const handleNewWhiteboard = () => {
-    createDocument('', targetFolderId);
-    setViewMode('whiteboard');
+  const handleConfirmCreateDoc = () => {
+    const trimmed = docTitle.trim();
+    const defaultTitle =
+      docKind === 'mindmap' ? '新建思维导图' : docKind === 'whiteboard' ? '新建自由画板' : '无标题文档';
+    const finalTitle = trimmed || defaultTitle;
+    setViewMode(docKind);
+    // openEditor = false -> stay in current list so the user immediately sees the newly created document
+    createDocument(finalTitle, targetFolderId, undefined, false);
+    setMainView('home');
     closeAndReset();
   };
 
   const handleCreateFolder = () => {
     const trimmed = folderName.trim() || '新建文件夹';
-    const newId = createFolder(trimmed, targetFolderId);
-    setSidebarFilter(newId);
+    createFolder(trimmed, targetFolderId);
+    // Stay in current folder list instead of jumping inside so the user sees the newly created folder
     setMainView('home');
     closeAndReset();
   };
@@ -97,7 +105,8 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
         const inferredTitle = lines[0].replace(/^#+\s*/, '').trim().slice(0, 32) || '剪贴板笔记';
         const parsed = parseMarkdown(clip, inferredTitle);
         setViewMode('outline');
-        createDocument(parsed.title || inferredTitle, targetFolderId, { nodes: parsed.nodes });
+        createDocument(parsed.title || inferredTitle, targetFolderId, { nodes: parsed.nodes }, false);
+        setMainView('home');
         closeAndReset();
         return;
       }
@@ -114,7 +123,8 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
     const inferredTitle = lines[0].replace(/^#+\s*/, '').trim().slice(0, 32) || '粘贴笔记';
     const parsed = parseMarkdown(raw, inferredTitle);
     setViewMode('outline');
-    createDocument(parsed.title || inferredTitle, targetFolderId, { nodes: parsed.nodes });
+    createDocument(parsed.title || inferredTitle, targetFolderId, { nodes: parsed.nodes }, false);
+    setMainView('home');
     closeAndReset();
   };
 
@@ -142,6 +152,7 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
             importSharePackage(parsed.folders ?? [], parsed.documents, targetFolderId);
             setMainView('home');
             closeAndReset();
+            notifyMobileToast('已导入分享包');
             return;
           }
         } catch {
@@ -164,14 +175,14 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
       label: '大纲笔记',
       icon: FileText,
       tone: 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)]/70',
-      onClick: handleNewOutline,
+      onClick: () => openDocNameModal('outline'),
     },
     {
       id: 'mindmap',
       label: '思维导图',
       icon: Network,
       tone: 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)]/70',
-      onClick: handleNewMindMap,
+      onClick: () => openDocNameModal('mindmap'),
     },
     {
       id: 'folder',
@@ -199,7 +210,7 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
       label: '自由画板',
       icon: PenTool,
       tone: 'bg-slate-100/90 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70',
-      onClick: handleNewWhiteboard,
+      onClick: () => openDocNameModal('whiteboard'),
     },
     {
       id: 'sticky',
@@ -217,11 +228,14 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
     },
   ];
 
+  const docModalTitle =
+    docKind === 'mindmap' ? '新建思维导图' : docKind === 'whiteboard' ? '新建自由画板' : '新建大纲笔记';
+
   return createPortal(
     <div
       data-floating-panel="true"
       onClick={onClose}
-      className="fixed inset-0 z-[120] flex flex-col justify-end bg-slate-900/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[120] flex items-center justify-center p-5 bg-slate-900/45"
     >
       <input
         ref={fileInputRef}
@@ -233,18 +247,15 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
 
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
-        className="w-full md:max-w-lg md:mx-auto md:mb-6 rounded-t-3xl md:rounded-3xl bg-[var(--app-bg)] border-t md:border border-slate-200/80 dark:border-slate-700/80 shadow-2xl px-5 pt-3 animate-sheet-up"
+        className="w-full max-w-[368px] rounded-3xl bg-[var(--app-bg)] border border-slate-200/85 dark:border-slate-700/85 shadow-2xl p-5 animate-pop"
       >
-        {/* Drag Handle */}
-        <div className="mx-auto w-10 h-1 rounded-full bg-slate-300/80 dark:bg-slate-600/80 mb-3" />
-
-        {/* Sheet Header */}
+        {/* Modal Header */}
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2 min-w-0">
             {subMode !== 'grid' && (
               <button
                 type="button"
+                aria-label="返回"
                 onClick={() => setSubMode('grid')}
                 className="p-1.5 -ml-1.5 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
@@ -254,11 +265,12 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
             <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 {subMode === 'grid' && '新建'}
+                {subMode === 'doc' && docModalTitle}
                 {subMode === 'folder' && '新建文件夹'}
                 {subMode === 'paste' && '粘贴文字生成大纲'}
               </h3>
-              {currentFolder && subMode === 'grid' && (
-                <p className="text-[11px] text-slate-400 truncate">
+              {currentFolder && (
+                <p className="text-[11px] text-slate-400 truncate mt-0.5">
                   位置：{currentFolder.name}
                 </p>
               )}
@@ -267,9 +279,9 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
 
           <button
             type="button"
-            aria-label="关闭新建面板"
+            aria-label="关闭新建窗口"
             onClick={onClose}
-            className="size-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 active:scale-95 transition"
+            className="size-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 active:scale-95 transition shrink-0"
           >
             <X className="size-4" />
           </button>
@@ -283,7 +295,7 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
 
         {subMode === 'grid' && (
           <>
-            <div className="grid grid-cols-4 gap-y-5 gap-x-2 py-2">
+            <div className="grid grid-cols-4 gap-y-4 gap-x-2 py-1">
               {actions.map((item, idx) => {
                 const Icon = item.icon;
                 return (
@@ -291,15 +303,15 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
                     key={item.id}
                     type="button"
                     onClick={item.onClick}
-                    style={{ animationDelay: `${idx * 28}ms` }}
-                    className="mobile-spring-btn animate-card-in flex flex-col items-center gap-2"
+                    style={{ animationDelay: `${idx * 24}ms` }}
+                    className="mobile-spring-btn animate-card-in flex flex-col items-center gap-1.5"
                   >
                     <div
                       className={`size-12 rounded-2xl flex items-center justify-center shadow-xs ${item.tone}`}
                     >
                       <Icon className="size-5" />
                     </div>
-                    <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                    <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
                       {item.label}
                     </span>
                   </button>
@@ -314,7 +326,7 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
                   setMainView('templates');
                   closeAndReset();
                 }}
-                className="w-full py-2.5 rounded-2xl flex items-center justify-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 active:scale-[0.99] transition"
+                className="w-full py-2.5 rounded-2xl flex items-center justify-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100/80 dark:hover:bg-slate-800 active:scale-[0.99] transition"
               >
                 <span>从模板库创建</span>
                 <ChevronRight className="size-4 text-slate-400" />
@@ -323,45 +335,89 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
           </>
         )}
 
+        {subMode === 'doc' && (
+          <div className="space-y-3.5">
+            <input
+              type="text"
+              autoFocus
+              value={docTitle}
+              onChange={(e) => setDocTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === 'Enter') handleConfirmCreateDoc();
+              }}
+              placeholder={`输入${docModalTitle.replace('新建', '')}名称（可留空）...`}
+              className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-4 py-3 text-[15px] text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSubMode('grid')}
+                className="flex-1 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCreateDoc}
+                className="flex-[1.5] py-2.5 rounded-2xl bg-[var(--ui-accent)] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.99] transition"
+              >
+                <Check className="size-4" />
+                确认创建
+              </button>
+            </div>
+          </div>
+        )}
+
         {subMode === 'folder' && (
-          <div className="space-y-4 pb-2">
+          <div className="space-y-3.5">
             <input
               type="text"
               autoFocus
               value={folderName}
               onChange={(e) => setFolderName(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') handleCreateFolder();
               }}
               placeholder="输入文件夹名称..."
-              className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-4 py-3 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
+              className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-4 py-3 text-[15px] text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
             />
-            <button
-              type="button"
-              onClick={handleCreateFolder}
-              className="w-full py-3 rounded-2xl bg-[var(--ui-accent)] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.99] transition"
-            >
-              <Check className="size-4" />
-              确认创建
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSubMode('grid')}
+                className="flex-1 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateFolder}
+                className="flex-[1.5] py-2.5 rounded-2xl bg-[var(--ui-accent)] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.99] transition"
+              >
+                <Check className="size-4" />
+                确认创建
+              </button>
+            </div>
           </div>
         )}
 
         {subMode === 'paste' && (
-          <div className="space-y-3 pb-2">
+          <div className="space-y-3">
             <textarea
               autoFocus
               rows={5}
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
               placeholder="长按粘贴文章、大纲或 Markdown 内容，随记将自动解析为结构化笔记..."
-              className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-3 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] resize-none"
+              className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-3 text-[15px] text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] resize-none"
             />
             <button
               type="button"
               disabled={!pasteText.trim()}
               onClick={handleCommitPaste}
-              className="w-full py-3 rounded-2xl bg-[var(--ui-accent)] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-40 active:scale-[0.99] transition"
+              className="w-full py-2.5 rounded-2xl bg-[var(--ui-accent)] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-40 active:scale-[0.99] transition"
             >
               <Check className="size-4" />
               生成大纲文档

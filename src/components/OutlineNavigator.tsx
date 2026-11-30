@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, ListTree, Pin, PinOff } from 'lucide-react';
+import { ListTree, Pin, PinOff } from 'lucide-react';
 import { OutlineNode } from '../types';
 import { stripHtml } from '../utils/tree';
 
@@ -10,18 +10,21 @@ interface NavItem {
 }
 
 const MAX_DEPTH = 3;
+const MAX_TICKS = 44;
 const PIN_KEY = 'suiji-outline-nav-pinned';
 
 function collect(nodes: OutlineNode[], depth: number, out: NavItem[]) {
   for (const n of nodes) {
     const text = stripHtml(n.content).replace(/\uFFFC/g, '').trim();
     if (text) out.push({ id: n.id, text, depth });
-    if (depth < MAX_DEPTH - 1 && n.children.length > 0) collect(n.children, depth + 1, out);
+    if (!n.collapsed && depth < MAX_DEPTH - 1 && n.children.length > 0) {
+      collect(n.children, depth + 1, out);
+    }
   }
 }
 
 /**
- * Right-hand document outline: exact 1-to-1 ticks for each outline entry,
+ * Right-hand document outline: stable static ticks (zero layout jitter on scroll),
  * sliding smoothly in from right to left on hover (or pinned open).
  */
 export const OutlineNavigator: React.FC<{
@@ -36,60 +39,60 @@ export const OutlineNavigator: React.FC<{
 
   const [hover, setHover] = useState(false);
   const [pinned, setPinned] = useState(() => localStorage.getItem(PIN_KEY) === '1');
-  const [expanded, setExpanded] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const rafRef = useRef(0);
-  const hoverOpenTimer = useRef<number | null>(null);
-  const hoverCloseTimer = useRef<number | null>(null);
+  const clickLockUntilRef = useRef(0);
+  const listRef = useRef<HTMLUListElement>(null);
 
-  // 悬停展开：进 120ms 后打开、离开 220ms 后收起，避免鼠标掠过时反复开合造成"跳动"
-  const scheduleHoverOpen = () => {
-    if (hoverCloseTimer.current) {
-      window.clearTimeout(hoverCloseTimer.current);
-      hoverCloseTimer.current = null;
+  // Stable sampled ticks (never mutates length on activeId change — eliminates vertical tick jumping!)
+  const { ticks, idToTickIdx } = useMemo(() => {
+    if (items.length <= MAX_TICKS) {
+      const map = new Map<string, number>();
+      items.forEach((it, i) => map.set(it.id, i));
+      return { ticks: items, idToTickIdx: map };
     }
-    if (hover) return;
-    if (hoverOpenTimer.current) window.clearTimeout(hoverOpenTimer.current);
-    hoverOpenTimer.current = window.setTimeout(() => setHover(true), 120);
-  };
-  const scheduleHoverClose = () => {
-    if (hoverOpenTimer.current) {
-      window.clearTimeout(hoverOpenTimer.current);
-      hoverOpenTimer.current = null;
+    const sampled: NavItem[] = [];
+    const sampledIndices: number[] = [];
+    for (let i = 0; i < MAX_TICKS; i++) {
+      const idx = Math.min(items.length - 1, Math.round((i * (items.length - 1)) / (MAX_TICKS - 1)));
+      if (sampledIndices.length === 0 || sampledIndices[sampledIndices.length - 1] !== idx) {
+        sampled.push(items[idx]);
+        sampledIndices.push(idx);
+      }
     }
-    if (hoverCloseTimer.current) window.clearTimeout(hoverCloseTimer.current);
-    hoverCloseTimer.current = window.setTimeout(() => setHover(false), 220);
-  };
-  useEffect(
-    () => () => {
-      if (hoverOpenTimer.current) window.clearTimeout(hoverOpenTimer.current);
-      if (hoverCloseTimer.current) window.clearTimeout(hoverCloseTimer.current);
-    },
-    [],
-  );
+    const map = new Map<string, number>();
+    let ptr = 0;
+    for (let i = 0; i < items.length; i++) {
+      while (
+        ptr + 1 < sampledIndices.length &&
+        Math.abs(sampledIndices[ptr + 1] - i) <= Math.abs(sampledIndices[ptr] - i)
+      ) {
+        ptr++;
+      }
+      map.set(items[i].id, ptr);
+    }
+    return { ticks: sampled, idToTickIdx: map };
+  }, [items]);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const onScroll = () => {
+      if (Date.now() < clickLockUntilRef.current) return;
       cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(() => {
-        // 滚到最底部时，最后一条一定算作"当前"（否则末尾节点永远差一截，导览条跟不上）
-        const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
-        if (atBottom) {
-          const last = [...items].reverse().find((it) => el.querySelector(`[data-outline-node-id="${it.id}"]`));
-          setActiveId(last?.id ?? items[items.length - 1]?.id ?? null);
-          return;
-        }
-        const top = el.getBoundingClientRect().top + 110;
+        if (Date.now() < clickLockUntilRef.current) return;
+        const containerRect = el.getBoundingClientRect();
+        const threshold = containerRect.top + 110;
         let current: string | null = null;
         for (const it of items) {
           const node = el.querySelector<HTMLElement>(`[data-outline-node-id="${it.id}"]`);
           if (!node) continue;
-          if (node.getBoundingClientRect().top <= top) current = it.id;
+          if (node.getBoundingClientRect().top <= threshold) current = it.id;
           else break;
         }
-        setActiveId(current ?? items[0]?.id ?? null);
+        const nextId = current ?? items[0]?.id ?? null;
+        setActiveId((prev) => (prev === nextId ? prev : nextId));
       });
     };
     onScroll();
@@ -100,27 +103,36 @@ export const OutlineNavigator: React.FC<{
     };
   }, [items, scrollRef]);
 
+  const open = hover || pinned;
+
+  // Keep active entry scrolled into view inside the expanded outline panel
+  useEffect(() => {
+    if (!open || !activeId || !listRef.current) return;
+    const btn = listRef.current.querySelector<HTMLElement>(`[data-nav-item-id="${activeId}"]`);
+    btn?.scrollIntoView({ block: 'nearest' });
+  }, [open, activeId]);
+
   if (items.length === 0) return null;
 
-  const open = pinned || expanded || hover;
   const goTo = (id: string) => {
     const el = scrollRef.current;
     const node = el?.querySelector<HTMLElement>(`[data-outline-node-id="${id}"]`);
     if (!el || !node) return;
+    clickLockUntilRef.current = Date.now() + 480;
     const delta = node.getBoundingClientRect().top - el.getBoundingClientRect().top - 80;
     el.scrollTo({ top: el.scrollTop + delta, behavior: 'smooth' });
     setActiveId(id);
   };
 
-  // Exact 1-to-1 ticks matching the document's outline rows (capped cleanly at 60 if very long)
-  const ticks = items.length <= 60 ? items : items.filter((_, i) => i % Math.ceil(items.length / 60) === 0 || items[i].id === activeId);
+  const activeTickIdx = activeId ? (idToTickIdx.get(activeId) ?? 0) : 0;
 
   return (
     <div className="sticky top-0 z-20 h-0 w-full pointer-events-none">
       <div
+        data-floating-panel="true"
         className="pointer-events-auto absolute right-2 top-20"
-        onMouseEnter={scheduleHoverOpen}
-        onMouseLeave={scheduleHoverClose}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {open ? (
@@ -142,21 +154,13 @@ export const OutlineNavigator: React.FC<{
               >
                 {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
               </button>
-              <button
-                type="button"
-                aria-label="收起大纲导航"
-                title="收起"
-                onClick={() => setExpanded(false)}
-                className="rounded p-1 hover:bg-slate-100 dark:hover:bg-slate-700"
-              >
-                <ChevronRight className="size-3.5" />
-              </button>
             </div>
-            <ul className="space-y-px">
+            <ul ref={listRef} className="space-y-px">
               {items.map((it) => (
                 <li key={it.id}>
                   <button
                     type="button"
+                    data-nav-item-id={it.id}
                     title={it.text}
                     onClick={() => goTo(it.id)}
                     style={{ paddingLeft: 8 + it.depth * 14 }}
@@ -174,15 +178,14 @@ export const OutlineNavigator: React.FC<{
           </div>
         ) : (
           <div
-            className="flex w-7 flex-col items-end gap-[6px] py-2 pr-1 cursor-pointer"
-            title="点击展开大纲导航"
-            onClick={() => setExpanded(true)}
+            className="flex w-7 max-h-[calc(100dvh-200px)] overflow-hidden flex-col items-end gap-[5px] py-2 pr-1 cursor-pointer"
+            aria-hidden
           >
-            {ticks.map((it) => (
+            {ticks.map((it, idx) => (
               <span
                 key={it.id}
-                className={`block h-[2px] rounded-full transition-colors ${
-                  activeId === it.id ? 'bg-slate-700 dark:bg-slate-200' : 'bg-slate-300 dark:bg-slate-600'
+                className={`block h-[2px] shrink-0 rounded-full transition-colors ${
+                  idx === activeTickIdx ? 'bg-slate-700 dark:bg-slate-200' : 'bg-slate-300 dark:bg-slate-600'
                 }`}
                 style={{ width: it.depth === 0 ? 16 : it.depth === 1 ? 11 : 7 }}
               />

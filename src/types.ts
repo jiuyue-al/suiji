@@ -72,6 +72,18 @@ export interface TimelineBlock {
   color?: string;
 }
 
+export type DocBgFitMode = 'cover' | 'blur-fill' | 'stretch' | 'tile';
+
+export interface DocBackgroundConfig {
+  image: string; // Data URL or local image path
+  fitMode: DocBgFitMode; // 'cover' 智能填充 | 'blur-fill' 模糊衬底适配 | 'stretch' 拉伸铺满 | 'tile' 材质动态拼贴
+  opacity?: number; // 0.08 .. 0.85
+  blur?: number; // 0 .. 20 px
+  tileScale?: number; // 60 .. 360 px for seamless texture tiling
+  adaptiveTile?: boolean; // Dynamically scale tile size with viewport width
+  mirrorTile?: boolean; // 2x2 mirrored-edge seamless tiling to remove hard seams
+}
+
 export interface DocumentItem {
   id: string;
   title: string;
@@ -88,6 +100,7 @@ export interface DocumentItem {
   timelineColor?: string;
   timelineBlocks?: TimelineBlock[];
   summary?: string; // Quick summary/description editable right inside Kanban card
+  customBackground?: DocBackgroundConfig;
   nodes: OutlineNode[];
   whiteboard?: WhiteboardData;
   sortOrder?: number;
@@ -178,7 +191,7 @@ export interface SavedTemplate {
 
 export interface OpenTab {
   id: string;
-  kind: 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile';
+  kind: 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile' | 'refboard';
   folderFilter?: string;
   docId?: string;
   title: string;
@@ -193,7 +206,7 @@ export interface ViewMemory {
 }
 
 export type ViewMode = 'outline' | 'mindmap' | 'split' | 'whiteboard';
-export type MainView = 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile';
+export type MainView = 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile' | 'refboard';
 export type MindMapLayout =
   | 'logic-right'
   | 'logic-left'
@@ -240,6 +253,7 @@ export interface AppSettings {
   fontSize: number;
   lineHeight: number;
   uiScale: number; // 0.85 .. 1.25 global UI scale
+  uiFontSize?: number; // 13 .. 20 px global software UI base font size (default 16)
   fontFamily: EditorFontFamily;
   fontScope?: 'document' | 'global';
   fontWeight?: 'normal' | 'medium' | 'bold';
@@ -256,6 +270,7 @@ export interface AppSettings {
   paragraphSpacing?: 'compact' | 'normal' | 'loose';
   pageBackground?: 'default' | 'paper' | 'vintage' | 'cream-grid' | 'grid' | 'dots' | 'lines' | 'kraft';
   customBgColor?: string;
+  globalNoteBackground?: DocBackgroundConfig;
   titleSize?: 'sm' | 'md' | 'lg';
   showBreadcrumb?: boolean;
   showMetaBar?: boolean;
@@ -272,6 +287,8 @@ export interface AppSettings {
   trashRetentionDays?: number; // 0 = never auto-delete, default = 7 days
   sidebarSortMode?: 'manual' | 'name-asc' | 'name-desc' | 'updated' | 'created';
   uiPalette?: string;
+  uiSaturation?: number; // 50 .. 180 (%) global UI & tag color saturation (default 100)
+  tagColorScheme?: 'morandi' | 'apple' | 'japanese' | 'editorial';
   uiSurface?: string; // 'pure-white' | 'warm-paper' | 'eye-sage' | 'mist-blue' | 'oat-cream' | 'cool-stone' | 'custom'
   customUiSurface?: {
     appBg: string;
@@ -280,9 +297,14 @@ export interface AppSettings {
   spotlightStyle?: SpotlightStyleSettings;
   customUiPalette?: {
     accent: string;
+    secondary?: string;
+    danger?: string;
     softBg?: string;
     surfaceBg?: string;
+    sidebarHighlight?: string;
   };
+  templateTags?: string[];
+  templateTagOverrides?: Record<string, string>;
   shortcuts?: Record<string, string>;
   // Mobile layout & touch adaptation preferences
   mobileNavStyle?: 'floating' | 'docked';
@@ -354,10 +376,123 @@ declare global {
       ) => () => void;
       broadcastStickyNotes?: (notes: StickyNote[]) => Promise<void>;
       onStickyNotesSynced?: (cb: (notes: StickyNote[]) => void) => () => void;
-      syncGlobalShortcuts?: (map: { quickNote?: string; toggleMainWindow?: string }) => Promise<{
+      syncGlobalShortcuts?: (map: {
+        spotlight?: string;
+        quickNote?: string;
+        toggleMainWindow?: string;
+        screenshot?: string;
+        pinClipboard?: string;
+      }) => Promise<{
         ok: boolean;
         registered?: Record<string, boolean>;
       }>;
+      startScreenshot?: (options?: { isDark?: boolean }) => Promise<{ ok: boolean; error?: string }>;
+      getSnipCapture?: () => Promise<{
+        ok: boolean;
+        dataUrl?: string;
+        width?: number;
+        height?: number;
+        scaleFactor?: number;
+        displayX?: number;
+        displayY?: number;
+        isDark?: boolean;
+        bitmap?: Uint8Array | ArrayBuffer;
+        pxWidth?: number;
+        pxHeight?: number;
+        rgba?: boolean;
+        initialCursor?: { x: number; y: number };
+        windows?: Array<{ x: number; y: number; w: number; h: number }>;
+      }>;
+      onSnipCaptureUpdated?: (
+        cb: (payload: {
+          dataUrl: string;
+          width: number;
+          height: number;
+          scaleFactor: number;
+          displayX: number;
+          displayY: number;
+          isDark: boolean;
+          bitmap?: Uint8Array | ArrayBuffer;
+          pxWidth?: number;
+          pxHeight?: number;
+          rgba?: boolean;
+          initialCursor?: { x: number; y: number };
+          windows?: Array<{ x: number; y: number; w: number; h: number }>;
+        }) => void
+      ) => () => void;
+      onSnipWindows?: (
+        cb: (windows: Array<{ x: number; y: number; w: number; h: number }>) => void
+      ) => () => void;
+      closeSnipOverlay?: () => Promise<void>;
+      notifySnipOverlayReady?: () => Promise<void>;
+      notifySnipPainted?: () => Promise<void>;
+      onSnipShown?: (cb: () => void) => () => void;
+      finishSnip?: (payload: {
+        action: 'copy' | 'pin' | 'save' | 'refboard' | 'doc' | 'ocr';
+        bgra: Uint8Array;
+        pxWidth: number;
+        pxHeight: number;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+      }) => Promise<{ ok: boolean; error?: string }>;
+      pinImageWindow?: (payload: {
+        dataUrl: string;
+        x?: number;
+        y?: number;
+        width: number;
+        height: number;
+      }) => Promise<{ ok: boolean; id?: string }>;
+      pinClipboardImage?: () => Promise<{ ok: boolean; error?: string }>;
+      getPinData?: (id: string) => Promise<{
+        ok: boolean;
+        dataUrl?: string;
+        width?: number;
+        height?: number;
+        alwaysOnTop?: boolean;
+        opacity?: number;
+      }>;
+      updatePinWindow?: (payload: {
+        id: string;
+        width?: number;
+        height?: number;
+        x?: number;
+        y?: number;
+        zoomBy?: number;
+        opacity?: number;
+        alwaysOnTop?: boolean;
+        close?: boolean;
+      }) => Promise<{ ok: boolean; width?: number; height?: number; opacity?: number; alwaysOnTop?: boolean }>;
+      movePinWindowBy?: (payload: { id: string; dx: number; dy: number }) => Promise<void>;
+      showPinContextMenu?: (payload: {
+        id: string;
+        alwaysOnTop: boolean;
+        opacity: number;
+        grayscale: boolean;
+        scalePct: number;
+      }) => Promise<void>;
+      onPinMenuAction?: (cb: (payload: { action: string; value?: number }) => void) => () => void;
+      sendImageToMain?: (payload: {
+        target: 'refboard' | 'active-doc';
+        dataUrl: string;
+        name?: string;
+      }) => Promise<{ ok: boolean }>;
+      onIncomingImage?: (
+        cb: (payload: { target: 'refboard' | 'active-doc'; dataUrl: string; name?: string }) => void
+      ) => () => void;
+      openRefBoardWindow?: () => Promise<{ ok: boolean }>;
+      closeRefBoardWindow?: () => Promise<void>;
+      setRefBoardWindowProps?: (payload: {
+        alwaysOnTop?: boolean;
+        opacity?: number;
+        minimize?: boolean;
+        maximizeToggle?: boolean;
+      }) => Promise<{ ok: boolean; alwaysOnTop?: boolean }>;
+      fetchImageAsDataUrl?: (url: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
+      loadRefBoards?: () => Promise<{ ok: boolean; data?: unknown }>;
+      saveRefBoards?: (data: unknown) => Promise<{ ok: boolean }>;
+      onRefBoardsSynced?: (cb: (data: unknown) => void) => () => void;
       setZoomFactor?: (factor: number) => void;
       loadWorkspace: () => Promise<{ ok: boolean; data?: WorkspaceData | null; path?: string; error?: string }>;
       saveWorkspace: (payload: WorkspaceData) => Promise<{ ok: boolean; path?: string; error?: string }>;
