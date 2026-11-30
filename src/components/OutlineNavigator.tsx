@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ListTree, Pin, PinOff } from 'lucide-react';
+import { ChevronRight, ListTree, Pin, PinOff } from 'lucide-react';
 import { OutlineNode } from '../types';
 import { stripHtml } from '../utils/tree';
 
@@ -36,6 +36,7 @@ export const OutlineNavigator: React.FC<{
 
   const [hover, setHover] = useState(false);
   const [pinned, setPinned] = useState(() => localStorage.getItem(PIN_KEY) === '1');
+  const [expanded, setExpanded] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const rafRef = useRef(0);
 
@@ -66,7 +67,7 @@ export const OutlineNavigator: React.FC<{
 
   if (items.length === 0) return null;
 
-  const open = hover || pinned;
+  const open = pinned || expanded;
   const goTo = (id: string) => {
     const el = scrollRef.current;
     const node = el?.querySelector<HTMLElement>(`[data-outline-node-id="${id}"]`);
@@ -106,6 +107,15 @@ export const OutlineNavigator: React.FC<{
               >
                 {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
               </button>
+              <button
+                type="button"
+                aria-label="收起大纲导航"
+                title="收起"
+                onClick={() => setExpanded(false)}
+                className="rounded p-1 hover:bg-slate-100 dark:hover:bg-slate-700"
+              >
+                <ChevronRight className="size-3.5" />
+              </button>
             </div>
             <ul className="space-y-px">
               {items.map((it) => (
@@ -128,7 +138,11 @@ export const OutlineNavigator: React.FC<{
             </ul>
           </div>
         ) : (
-          <div className="flex w-7 flex-col items-end gap-[6px] py-2 pr-1 cursor-pointer" aria-hidden>
+          <div
+            className="flex w-7 flex-col items-end gap-[6px] py-2 pr-1 cursor-pointer"
+            title="点击展开大纲导航"
+            onClick={() => setExpanded(true)}
+          >
             {ticks.map((it) => (
               <span
                 key={it.id}

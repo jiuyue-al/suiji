@@ -85,6 +85,8 @@ export const TopBar: React.FC = () => {
     setCommandPaletteOpen,
     setSettingsOpen,
     setAboutOpen,
+  availableUpdate,
+  updateBadgeVisible,
     setShareDocId,
     easterEggOpen,
     triggerEasterEgg,
@@ -985,10 +987,17 @@ export const TopBar: React.FC = () => {
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
-            title="偏好设置 (Ctrl+,)"
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+            title={
+              availableUpdate && updateBadgeVisible
+                ? `发现新版本 v${availableUpdate.latest}，点这里去「软件更新」下载`
+                : '偏好设置 (Ctrl+,)'
+            }
+            className="relative p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
           >
             <Settings className="w-4 h-4" />
+            {availableUpdate && updateBadgeVisible && (
+              <span className="absolute right-1 top-1 size-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" />
+            )}
           </button>
 
           <button

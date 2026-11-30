@@ -762,8 +762,8 @@ export const SettingsModal: React.FC = () => {
             {tab === 'about' && (
               <div className="space-y-4">
                 <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-4 flex items-center gap-3.5">
-                  <div className="size-12 shrink-0 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center shadow-xs">
-                    <Sparkles className="size-6 text-[var(--ui-accent)]" />
+                  <div className="size-12 shrink-0 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center shadow-xs overflow-hidden">
+                    <img src="./icon.png" alt="随记 SuiJi" className="size-9 object-contain" draggable={false} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">

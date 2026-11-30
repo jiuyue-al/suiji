@@ -72,25 +72,12 @@ export const AboutModal: React.FC = () => {
               title="随记 SuiJi（连点 5 次试试？）"
               className="group relative size-14 shrink-0 rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center hover:border-[var(--ui-accent-border)] transition"
             >
-              <svg viewBox="0 0 32 32" className="size-9" fill="none">
-                <circle cx="8.5" cy="9.5" r="2" className="fill-slate-900 dark:fill-slate-100" />
-                <rect x="12.5" y="8" width="12.5" height="3" rx="1.5" className="fill-slate-900 dark:fill-slate-100" />
-                <path
-                  d="M8.5 12.5V22.5"
-                  className="stroke-slate-300 dark:stroke-slate-600"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-                <circle cx="13.5" cy="16.2" r="1.6" className="fill-slate-600 dark:fill-slate-300" />
-                <rect x="17" y="15" width="8" height="2.4" rx="1.2" className="fill-slate-500 dark:fill-slate-400" />
-                <circle cx="13.5" cy="22.2" r="1.6" fill="var(--ui-accent)" />
-                <rect x="17" y="21" width="6.2" height="2.4" rx="1.2" className="fill-slate-400 dark:fill-slate-500" />
-                <path
-                  d="M25 4.2L25.7 6L27.5 6.7L25.7 7.4L25 9.2L24.3 7.4L22.5 6.7L24.3 6Z"
-                  fill="var(--ui-accent)"
-                  className="group-hover:scale-110 origin-center transition-transform"
-                />
-              </svg>
+              <img
+                src="./icon.png"
+                alt="随记 SuiJi"
+                className="size-9 rounded-[10px] object-contain group-hover:scale-105 origin-center transition-transform"
+                draggable={false}
+              />
             </button>
 
             <div className="min-w-0 flex-1">
