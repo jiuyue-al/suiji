@@ -96,6 +96,7 @@ import { useMirroredTile } from '../utils/mirrorTile';
 import { CloverAIIcon } from './CloverAIIcon';
 import { confirmDialog } from './ConfirmDialog';
 import { compressImageBySetting } from '../utils/imageCompress';
+import { ThemedSelect } from './ThemedSelect';
 import { openInAppSpotlight } from '../utils/spotlightExecutor';
 
 const BATCH_COLORS: { id: BlockBgColor; dot: string }[] = [
@@ -3041,49 +3042,45 @@ export const OutlineEditor: React.FC = () => {
             {voiceEngine === 'whisper' && (
               <div>
                 <div className="text-[10px] text-slate-400 mb-1">模型规格</div>
-                <select
+                <ThemedSelect
+                  size="xs"
                   value={voiceSize}
-                  onChange={(e) => {
-                    setVoiceSize(e.target.value);
+                  className="w-full"
+                  onChange={(val) => {
+                    setVoiceSize(val);
                     try {
-                      localStorage.setItem('suiji-asr-size', e.target.value);
+                      localStorage.setItem('suiji-asr-size', val);
                     } catch {
                       // ignore
                     }
                   }}
-                  className="w-full rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-1 text-[11px] outline-none"
-                >
-                  {['tiny', 'base', 'small', 'medium', 'large-v3'].map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+                  options={['tiny', 'base', 'small', 'medium', 'large-v3'].map((s) => ({ value: s, label: s }))}
+                />
               </div>
             )}
 
-            <div>
+            <div onMouseDown={() => void refreshVoiceMics()}>
               <div className="text-[10px] text-slate-400 mb-1">麦克风</div>
-              <select
+              <ThemedSelect
+                size="xs"
                 value={voiceMicId}
-                onFocus={() => void refreshVoiceMics()}
-                onChange={(e) => {
-                  setVoiceMicId(e.target.value);
+                className="w-full"
+                onChange={(val) => {
+                  setVoiceMicId(val);
                   try {
-                    localStorage.setItem('suiji-voice-mic', e.target.value);
+                    localStorage.setItem('suiji-voice-mic', val);
                   } catch {
                     // ignore
                   }
                 }}
-                className="w-full rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-1 text-[11px] outline-none"
-              >
-                <option value="">系统默认麦克风</option>
-                {voiceMics.map((d, idx) => (
-                  <option key={d.deviceId || idx} value={d.deviceId}>
-                    {d.label || `麦克风 ${idx + 1}`}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: '系统默认麦克风' },
+                  ...voiceMics.map((d, idx) => ({
+                    value: d.deviceId,
+                    label: d.label || `麦克风 ${idx + 1}`,
+                  })),
+                ]}
+              />
             </div>
 
             <label className="flex items-center justify-between gap-2 cursor-pointer">

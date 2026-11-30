@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { BlockBgColor, HeadingLevel, OutlineNode } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
+import { ThemedSelect } from './ThemedSelect';
 import {
   createNode,
   findNodeLocation,
@@ -492,23 +493,20 @@ export const SidePreviewDrawer: React.FC = () => {
         />
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 pb-3 border-b border-slate-100 dark:border-slate-800">
-          <select
+          <ThemedSelect
+            size="xs"
             value={doc.category || ''}
-            onChange={(e) => updateDocumentPatch(doc.id, { category: e.target.value || undefined })}
-            className="rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] text-slate-600 dark:text-slate-300 outline-none"
-          >
-            <option value="">未分类</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => updateDocumentPatch(doc.id, { category: val || undefined })}
+            options={[
+              { value: '', label: '未分类' },
+              ...categories.map((c) => ({ value: c, label: c })),
+            ]}
+          />
 
-          <select
+          <ThemedSelect
+            size="xs"
             value={doc.projectStatus || 'none'}
-            onChange={(e) => {
-              const next = e.target.value;
+            onChange={(next) => {
               const today = new Date().toISOString().slice(0, 10);
               updateDocumentPatch(doc.id, {
                 projectStatus: next,
@@ -516,15 +514,11 @@ export const SidePreviewDrawer: React.FC = () => {
                 endDate: next !== 'none' ? doc.endDate ?? today : doc.endDate,
               });
             }}
-            className="rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] text-slate-600 dark:text-slate-300 outline-none"
-          >
-            <option value="none">未排期</option>
-            {kanbanColumns.map((col) => (
-              <option key={col.id} value={col.id}>
-                {col.label}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: 'none', label: '未排期' },
+              ...kanbanColumns.map((col) => ({ value: col.id, label: col.label })),
+            ]}
+          />
 
           <span className="ml-auto text-[10px]">
             Tab 缩进 · Shift+Tab 升级

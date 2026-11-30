@@ -1073,7 +1073,7 @@ export const TopBar: React.FC = () => {
               title={alwaysOnTop ? '取消窗口置顶' : '窗口置顶'}
               className={`hidden sm:inline-flex p-1.5 rounded-lg transition ${
                 alwaysOnTop
-                  ? 'bg-[#e6edf4] dark:bg-slate-700 text-[#456280] dark:text-slate-100'
+                  ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] ring-1 ring-[var(--ui-accent-border)]'
                   : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100'
               }`}
             >

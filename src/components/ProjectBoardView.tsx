@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { DocumentItem } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
+import { ThemedSelect } from './ThemedSelect';
 import { createNode } from '../utils/tree';
 import { computePopupPosition, MORANDI_KANBAN_SWATCHES } from '../utils/colors';
 import { getChineseDayMeta } from '../utils/chineseCalendar';
@@ -525,9 +526,9 @@ export const ProjectBoardView: React.FC = () => {
           nextStart = diffDays(candidate, nextEnd) >= 0 ? candidate : nextEnd;
         }
 
-        // Cross-row drop detection for daily task blocks when dragging vertically to another project row
+        // Cross-row drop detection for BOTH main project bars and daily task blocks when dragging vertically to another row
         let targetDocId: string | undefined = dragBar.docId;
-        if (dragBar.kind === 'block' && dragBar.mode === 'move') {
+        if (dragBar.mode === 'move') {
           const elUnder = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
           const rowEl = elUnder?.closest('[data-timeline-row-doc-id]') as HTMLElement | null;
           const hoveredId = rowEl?.getAttribute('data-timeline-row-doc-id');
@@ -550,7 +551,31 @@ export const ProjectBoardView: React.FC = () => {
         const preview = previewDatesRef.current[key];
         if (preview && dragMovedRef.current) {
           if (dragBar.kind === 'doc') {
-            updateDocumentPatch(dragBar.docId, { startDate: preview.start, endDate: preview.end });
+            const targetId = preview.targetDocId || dragBar.docId;
+            if (targetId === dragBar.docId) {
+              updateDocumentPatch(dragBar.docId, { startDate: preview.start, endDate: preview.end });
+            } else {
+              const allDocs = useWorkspaceStore.getState().documents;
+              const srcDoc = allDocs.find((d) => d.id === dragBar.docId);
+              const dstDoc = allDocs.find((d) => d.id === targetId);
+              if (srcDoc && dstDoc) {
+                const colColor =
+                  srcDoc.timelineColor ||
+                  useWorkspaceStore.getState().kanbanColumns.find((c) => c.id === srcDoc.projectStatus)?.color ||
+                  MORANDI_KANBAN_SWATCHES[1];
+                const movedBlock = {
+                  id: `blk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+                  title: srcDoc.title || '未命名日程',
+                  startDate: preview.start,
+                  endDate: preview.end,
+                  color: colColor,
+                };
+                updateDocumentPatch(srcDoc.id, { startDate: undefined, endDate: undefined });
+                updateDocumentPatch(dstDoc.id, {
+                  timelineBlocks: [...(dstDoc.timelineBlocks ?? []), movedBlock],
+                });
+              }
+            }
           } else if (dragBar.kind === 'block' && dragBar.blockId) {
             const srcDoc = useWorkspaceStore.getState().documents.find((d) => d.id === dragBar.docId);
             const targetId = preview.targetDocId || dragBar.docId;
@@ -1244,11 +1269,14 @@ export const ProjectBoardView: React.FC = () => {
                   kanbanColumns.find((c) => c.id === doc.projectStatus)?.color ||
                   MORANDI_KANBAN_SWATCHES[1];
 
+                const activeDragKey =
+                  dragBar?.kind === 'block' && dragBar.blockId
+                    ? `blk:${dragBar.blockId}`
+                    : dragBar?.docId;
                 const isCrossRowTarget =
-                  dragBar?.kind === 'block' &&
-                  dragBar.mode === 'move' &&
-                  dragBar.blockId &&
-                  previewDates[`blk:${dragBar.blockId}`]?.targetDocId === doc.id &&
+                  Boolean(activeDragKey) &&
+                  dragBar?.mode === 'move' &&
+                  previewDates[activeDragKey!]?.targetDocId === doc.id &&
                   dragBar.docId !== doc.id;
 
                 return (
@@ -2326,17 +2354,15 @@ export const ProjectBoardView: React.FC = () => {
               placeholder="输入项目 / 选题 / 日程标题..."
               className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs outline-none focus:border-slate-500"
             />
-            <select
+            <ThemedSelect
               value={quickDateCreate.colId}
-              onChange={(e) => setQuickDateCreate({ ...quickDateCreate, colId: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs outline-none"
-            >
-              {kanbanColumns.map((c) => (
-                <option key={c.id} value={c.id}>
-                  同步到看板板块：{c.label}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setQuickDateCreate({ ...quickDateCreate, colId: val })}
+              className="w-full"
+              options={kanbanColumns.map((c) => ({
+                value: c.id,
+                label: `同步到看板板块：${c.label}`,
+              }))}
+            />
             <div className="flex justify-end gap-2 text-xs">
               <button
                 type="button"

@@ -5,6 +5,7 @@ import { parseMarkdown } from '../utils/importExport';
 import { createNode } from '../utils/tree';
 import { callAIChat } from '../utils/aiClient';
 import { AIProviderManager, ModelQuickSwitcher } from './AIProviderManager';
+import { ThemedSelect } from './ThemedSelect';
 
 const TEMPLATE_ACCENTS = [
   { id: 'slate', label: '极简岩灰', cls: 'from-slate-600 to-slate-800', tag: 'gray' as const },
@@ -227,17 +228,12 @@ export const AICreateModal: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 px-3.5 py-2.5 text-xs">
               <div className="flex items-center gap-2">
                 <span className="text-slate-400 text-[11px]">模板分类</span>
-                <select
+                <ThemedSelect
+                  size="xs"
                   value={tplCategory}
-                  onChange={(e) => setTplCategory(e.target.value)}
-                  className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1 text-xs outline-none"
-                >
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setTplCategory}
+                  options={categories.map((c) => ({ value: c, label: c }))}
+                />
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="text-slate-400 text-[11px]">封面色调</span>

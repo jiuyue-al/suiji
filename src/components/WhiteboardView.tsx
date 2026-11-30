@@ -40,6 +40,7 @@ import { MediaEmbedCard } from './MediaEmbedCard';
 import { CloverAIIcon } from './CloverAIIcon';
 import { confirmDialog } from './ConfirmDialog';
 import { WhiteboardBrushCanvas } from './WhiteboardBrushCanvas';
+import { ThemedSelect } from './ThemedSelect';
 
 type BrushId = 'selection' | 'pencil' | 'pen' | 'marker' | 'highlighter' | 'crayon' | 'eraser';
 
@@ -1662,46 +1663,34 @@ export const WhiteboardView: React.FC = () => {
         </div>
 
         {/* 5 Aesthetic Themes */}
-        <div className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-700/70 px-1.5 py-0.5">
-          <Layout className="w-3 h-3 text-slate-400" />
-          <select
-            value={journalTheme}
-            onChange={(e) => {
-              const nextT = e.target.value as JournalTheme;
-              setJournalTheme(nextT);
-              const randV = Math.floor(Math.random() * 5);
-              const randP = pickPalette();
-              setVariantIdx(randV);
-              setPaletteIdx(randP);
-              applyBoardLayout(nodesToSections(doc.nodes), nextT, randV, randP);
-            }}
-            className="bg-transparent text-[11px] font-medium text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
-          >
-            {JOURNAL_THEMES.map((s) => (
-              <option key={s.id} value={s.id} className="dark:bg-slate-800">
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <ThemedSelect
+          size="xs"
+          value={journalTheme}
+          prefix={<Layout className="w-3 h-3 text-slate-400 shrink-0" />}
+          onChange={(val) => {
+            const nextT = val as JournalTheme;
+            setJournalTheme(nextT);
+            const randV = Math.floor(Math.random() * 5);
+            const randP = pickPalette();
+            setVariantIdx(randV);
+            setPaletteIdx(randP);
+            applyBoardLayout(nodesToSections(doc.nodes), nextT, randV, randP);
+          }}
+          options={JOURNAL_THEMES.map((s) => ({ value: s.id, label: s.label }))}
+        />
 
         {/* 5 Sub-styles per Theme */}
-        <select
-          value={variantIdx}
-          onChange={(e) => {
-            const v = Number(e.target.value);
+        <ThemedSelect
+          size="xs"
+          value={String(variantIdx)}
+          title="当前主题下的 5 种细分样式"
+          onChange={(val) => {
+            const v = Number(val);
             setVariantIdx(v);
             applyBoardLayout(nodesToSections(doc.nodes), journalTheme, v, paletteIdx);
           }}
-          title="当前主题下的 5 种细分样式"
-          className="rounded-lg bg-slate-100 dark:bg-slate-700/70 px-1.5 py-1 text-[11px] text-slate-600 dark:text-slate-200 outline-none cursor-pointer"
-        >
-          {curThemeDef.variants.map((label, i) => (
-            <option key={label} value={i} className="dark:bg-slate-800">
-              {label}
-            </option>
-          ))}
-        </select>
+          options={curThemeDef.variants.map((label, i) => ({ value: String(i), label }))}
+        />
 
         {/* Keep / Remove Auto-Generated Layout Doodle Decorations Toggle (NEVER erases user drawings!) */}
         <button

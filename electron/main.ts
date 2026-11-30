@@ -316,9 +316,22 @@ function createWindow(): void {
 
   mainWindow.on('maximize', () => {
     mainWindow?.webContents.send('window:maximized-changed', true);
+    if (mainAlwaysOnTop) applyWindowAlwaysOnTop(mainWindow, true);
   });
   mainWindow.on('unmaximize', () => {
     mainWindow?.webContents.send('window:maximized-changed', false);
+    if (mainAlwaysOnTop) applyWindowAlwaysOnTop(mainWindow, true);
+  });
+  mainWindow.on('restore', () => {
+    if (mainAlwaysOnTop) applyWindowAlwaysOnTop(mainWindow, true);
+  });
+  mainWindow.on('show', () => {
+    if (mainAlwaysOnTop) applyWindowAlwaysOnTop(mainWindow, true);
+  });
+  mainWindow.on('blur', () => {
+    if (mainAlwaysOnTop && mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+      mainWindow.setAlwaysOnTop(true, process.platform === 'win32' ? 'screen-saver' : 'floating');
+    }
   });
 
   mainWindow.on('close', (e) => {
@@ -360,10 +373,25 @@ function sendTrayAction(action: string): void {
   }, 60);
 }
 
+function applyWindowAlwaysOnTop(win: BrowserWindow | null | undefined, on: boolean): boolean {
+  if (!win || win.isDestroyed()) return false;
+  const flag = Boolean(on);
+  if (flag) {
+    // On Windows 10/11, frameless + thickFrame/acrylic windows require 'screen-saver' + moveTop()
+    // so DWM never silently demotes HWND_TOPMOST when clicking other desktop apps.
+    win.setAlwaysOnTop(true, process.platform === 'win32' ? 'screen-saver' : 'floating');
+    win.moveTop();
+  } else {
+    // Passing NO level argument cleanly restores HWND_NOTOPMOST on Windows.
+    win.setAlwaysOnTop(false);
+  }
+  return flag;
+}
+
 function setMainWindowAlwaysOnTop(on: boolean): boolean {
   mainAlwaysOnTop = Boolean(on);
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.setAlwaysOnTop(mainAlwaysOnTop, 'floating');
+    applyWindowAlwaysOnTop(mainWindow, mainAlwaysOnTop);
     mainWindow.webContents.send('window:always-on-top-changed', mainAlwaysOnTop);
   }
   refreshTrayMenu();
@@ -467,7 +495,7 @@ function toggleQuickNoteWindow(): void {
       }
     }
     win.setPosition(nx, ny, false);
-    win.setAlwaysOnTop(quickNotePinned, 'floating');
+    applyWindowAlwaysOnTop(win, quickNotePinned);
     win.show();
     win.focus();
   };
@@ -919,9 +947,9 @@ ipcMain.handle('quicknote:set-pinned', (event, on: boolean) => {
   quickNotePinned = pinned;
   const senderWin = BrowserWindow.fromWebContents(event.sender);
   if (senderWin && !senderWin.isDestroyed()) {
-    senderWin.setAlwaysOnTop(pinned, 'floating');
+    applyWindowAlwaysOnTop(senderWin, pinned);
   } else if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
-    quickNoteWindow.setAlwaysOnTop(pinned, 'floating');
+    applyWindowAlwaysOnTop(quickNoteWindow, pinned);
   }
   return pinned;
 });
@@ -3209,7 +3237,7 @@ ipcMain.handle('layer-nav:open', (_event, initialState?: unknown) => {
   win.setPosition(Math.round(cursorPt.x - w / 2), Math.max(20, Math.round(cursorPt.y - 24)));
   const showIt = () => {
     if (win.isDestroyed()) return;
-    win.setAlwaysOnTop(true, 'floating');
+    applyWindowAlwaysOnTop(win, true);
     win.show();
     win.focus();
     if (initialState) win.webContents.send('layer-nav:synced', initialState);
@@ -3672,7 +3700,7 @@ async function openOcrWindowFor(img: Electron.NativeImage, near?: Electron.Recta
         sandbox: false,
       },
     });
-    ocrWindow.setAlwaysOnTop(true, 'floating');
+    applyWindowAlwaysOnTop(ocrWindow, true);
     const w = ocrWindow;
     w.on('closed', () => {
       if (ocrWindow === w) ocrWindow = null;
@@ -3756,7 +3784,7 @@ function createPinShell(): { win: BrowserWindow; loaded: Promise<void> } {
       backgroundThrottling: false,
     },
   });
-  win.setAlwaysOnTop(true, 'floating');
+  applyWindowAlwaysOnTop(win, true);
   const loaded = new Promise<void>((resolve) => {
     win.webContents.once('did-finish-load', () => {
       if (!win.isDestroyed()) win.webContents.setZoomFactor(1);
@@ -4196,7 +4224,7 @@ async function runPinAction(id: string, action: string, value?: number): Promise
     sendPinHud(entry, `透明度 ${Math.round(entry.opacity * 100)}%`);
   } else if (action === 'toggle-top') {
     entry.alwaysOnTop = !entry.alwaysOnTop;
-    entry.win.setAlwaysOnTop(entry.alwaysOnTop, entry.alwaysOnTop ? 'floating' : 'normal');
+    applyWindowAlwaysOnTop(entry.win, entry.alwaysOnTop);
     sendPinHud(entry, entry.alwaysOnTop ? '已保持置顶' : '已取消置顶');
   } else if (action === 'close') {
     entry.win.close();
@@ -4259,7 +4287,7 @@ ipcMain.handle(
     }
     if (typeof payload.alwaysOnTop === 'boolean') {
       entry.alwaysOnTop = payload.alwaysOnTop;
-      entry.win.setAlwaysOnTop(entry.alwaysOnTop, entry.alwaysOnTop ? 'floating' : 'normal');
+      applyWindowAlwaysOnTop(entry.win, entry.alwaysOnTop);
     }
     const s = entry.targetScale ?? entry.scale;
     return {
@@ -4360,10 +4388,7 @@ ipcMain.handle(
       else vinylDesktopWindow.maximize();
     }
     if (typeof payload.alwaysOnTop === 'boolean') {
-      vinylDesktopWindow.setAlwaysOnTop(
-        payload.alwaysOnTop,
-        payload.alwaysOnTop ? 'floating' : 'normal'
-      );
+      applyWindowAlwaysOnTop(vinylDesktopWindow, payload.alwaysOnTop);
     }
     return { ok: true, alwaysOnTop: vinylDesktopWindow.isAlwaysOnTop() };
   }
@@ -4385,7 +4410,7 @@ ipcMain.handle(
       else refBoardWindow.maximize();
     }
     if (typeof payload.alwaysOnTop === 'boolean') {
-      refBoardWindow.setAlwaysOnTop(payload.alwaysOnTop, payload.alwaysOnTop ? 'floating' : 'normal');
+      applyWindowAlwaysOnTop(refBoardWindow, payload.alwaysOnTop);
     }
     if (typeof payload.opacity === 'number') {
       refBoardWindow.setOpacity(Math.max(0.25, Math.min(1, payload.opacity)));

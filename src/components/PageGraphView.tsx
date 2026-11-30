@@ -17,6 +17,7 @@ import {
   Focus,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
+import { ThemedSelect } from './ThemedSelect';
 import { extractTags, stripHtml } from '../utils/tree';
 import { MORANDI_KANBAN_SWATCHES } from '../utils/colors';
 
@@ -1203,18 +1204,15 @@ export const PageGraphView: React.FC = () => {
         )}
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur px-2.5 py-1.5 shadow-sm text-xs">
-          <select
+          <ThemedSelect
+            size="xs"
             value={filterFolderId}
-            onChange={(e) => setFilterFolderId(e.target.value)}
-            className="bg-slate-100 dark:bg-slate-800 rounded-lg px-2 py-1 text-xs outline-none cursor-pointer text-slate-700 dark:text-slate-200"
-          >
-            <option value="all">全部文件夹</option>
-            {folders.map((f) => (
-              <option key={f.id} value={f.id}>
-                📁 {f.name}
-              </option>
-            ))}
-          </select>
+            onChange={setFilterFolderId}
+            options={[
+              { value: 'all', label: '全部文件夹' },
+              ...folders.map((f) => ({ value: f.id, label: f.name })),
+            ]}
+          />
 
           <div className="relative flex items-center">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2" />

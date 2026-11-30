@@ -25,6 +25,7 @@ import { blobToWav16kBase64 } from '../utils/audioWav';
 import { exportToHtml, exportToMarkdown, exportToWord, parseMarkdown } from '../utils/importExport';
 import { createId, createNode } from '../utils/tree';
 import { ImageConvertCompressPanel } from './ImageConvertCompressPanel';
+import { ThemedSelect } from './ThemedSelect';
 
 export type AIToolTab = 'audio' | 'image' | 'doc';
 
@@ -1432,20 +1433,21 @@ export const AIToolsPanel: React.FC<AIToolsPanelProps> = ({
                 {/* System Microphone + Language Selectors */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   <div className="flex items-center gap-1">
-                    <select
+                    <ThemedSelect
+                      size="xs"
                       value={selectedMicId}
                       disabled={recording}
-                      onChange={(e) => setSelectedMicId(e.target.value)}
+                      onChange={setSelectedMicId}
                       title="选择系统麦克风设备"
-                      className="flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] text-slate-700 dark:text-slate-200 outline-none disabled:opacity-50"
-                    >
-                      <option value="">系统默认麦克风</option>
-                      {micDevices.map((d, idx) => (
-                        <option key={d.deviceId || idx} value={d.deviceId}>
-                          {d.label || `麦克风设备 ${idx + 1}`}
-                        </option>
-                      ))}
-                    </select>
+                      className="flex-1 min-w-0"
+                      options={[
+                        { value: '', label: '系统默认麦克风' },
+                        ...micDevices.map((d, idx) => ({
+                          value: d.deviceId,
+                          label: d.label || `麦克风设备 ${idx + 1}`,
+                        })),
+                      ]}
+                    />
                     <button
                       type="button"
                       disabled={recording}
@@ -1457,19 +1459,14 @@ export const AIToolsPanel: React.FC<AIToolsPanelProps> = ({
                     </button>
                   </div>
 
-                  <select
+                  <ThemedSelect
+                    size="xs"
                     value={speechLang}
                     disabled={recording}
-                    onChange={(e) => setSpeechLang(e.target.value)}
+                    onChange={setSpeechLang}
                     title="切换语音识别语言"
-                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] text-slate-700 dark:text-slate-200 outline-none disabled:opacity-50"
-                  >
-                    {SPEECH_LANGUAGES.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={SPEECH_LANGUAGES.map((l) => ({ value: l.id, label: l.label }))}
+                  />
                 </div>
 
                 {/* 转写引擎：本地模型 / 系统识别 / 渠道 API */}
@@ -1498,19 +1495,15 @@ export const AIToolsPanel: React.FC<AIToolsPanelProps> = ({
                       </button>
                     ))}
                     {asrEngine === 'whisper' && (
-                      <select
+                      <ThemedSelect
+                        size="xs"
                         value={asrSize}
                         disabled={recording || asrSettingUp}
-                        onChange={(e) => changeAsrSize(e.target.value as AsrModelSize)}
+                        onChange={(v) => changeAsrSize(v as AsrModelSize)}
                         title="本地模型规格：越大越准也越慢"
-                        className="ml-auto rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-[10px] outline-none disabled:opacity-50"
-                      >
-                        {ASR_MODEL_SIZES.map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
+                        className="ml-auto w-24"
+                        options={ASR_MODEL_SIZES.map((s) => ({ value: s, label: s }))}
+                      />
                     )}
                   </div>
 
@@ -1684,18 +1677,19 @@ export const AIToolsPanel: React.FC<AIToolsPanelProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] text-slate-400">单文件转存</span>
-                      <select
+                      <ThemedSelect
+                        size="xs"
                         value={audioTargetFmt}
-                        onChange={(e) => setAudioTargetFmt(e.target.value as typeof audioTargetFmt)}
-                        className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] outline-none"
-                      >
-                        <option value="mp3">MP3</option>
-                        <option value="wav">WAV</option>
-                        <option value="auto">原格式直出</option>
-                        <option value="flac">FLAC</option>
-                        <option value="m4a">M4A</option>
-                        <option value="ogg">OGG</option>
-                      </select>
+                        onChange={(v) => setAudioTargetFmt(v as typeof audioTargetFmt)}
+                        options={[
+                          { value: 'mp3', label: 'MP3' },
+                          { value: 'wav', label: 'WAV' },
+                          { value: 'auto', label: '原格式直出' },
+                          { value: 'flac', label: 'FLAC' },
+                          { value: 'm4a', label: 'M4A' },
+                          { value: 'ogg', label: 'OGG' },
+                        ]}
+                      />
                       <button
                         type="button"
                         disabled={busy}
@@ -1959,28 +1953,30 @@ export const AIToolsPanel: React.FC<AIToolsPanelProps> = ({
 
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="text-[11px] text-slate-400">音频导出：</span>
-                <select
+                <ThemedSelect
+                  size="xs"
                   value={audioTargetFmt}
-                  onChange={(e) => setAudioTargetFmt(e.target.value as typeof audioTargetFmt)}
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] outline-none"
-                >
-                  <option value="mp3">MP3（通用）</option>
-                  <option value="wav">WAV（无损PCM）</option>
-                  <option value="auto">原格式无损直出</option>
-                  <option value="flac">FLAC</option>
-                  <option value="m4a">M4A</option>
-                  <option value="ogg">OGG</option>
-                </select>
+                  onChange={(v) => setAudioTargetFmt(v as typeof audioTargetFmt)}
+                  options={[
+                    { value: 'mp3', label: 'MP3（通用）' },
+                    { value: 'wav', label: 'WAV（无损PCM）' },
+                    { value: 'auto', label: '原格式无损直出' },
+                    { value: 'flac', label: 'FLAC' },
+                    { value: 'm4a', label: 'M4A' },
+                    { value: 'ogg', label: 'OGG' },
+                  ]}
+                />
                 <span className="text-[11px] text-slate-400 ml-1">歌词格式：</span>
-                <select
+                <ThemedSelect
+                  size="xs"
                   value={lrcTargetFmt}
-                  onChange={(e) => setLrcTargetFmt(e.target.value as 'txt' | 'srt' | 'lrc')}
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] outline-none"
-                >
-                  <option value="txt">纯文本 (.txt)</option>
-                  <option value="srt">字幕 (.srt)</option>
-                  <option value="lrc">原歌词 (.lrc)</option>
-                </select>
+                  onChange={(v) => setLrcTargetFmt(v as 'txt' | 'srt' | 'lrc')}
+                  options={[
+                    { value: 'txt', label: '纯文本 (.txt)' },
+                    { value: 'srt', label: '字幕 (.srt)' },
+                    { value: 'lrc', label: '原歌词 (.lrc)' },
+                  ]}
+                />
                 <label className="inline-flex items-center gap-1 ml-1 cursor-pointer select-none text-[11px] text-slate-600 dark:text-slate-300">
                   <input
                     type="checkbox"
@@ -2395,17 +2391,18 @@ export const AIToolsPanel: React.FC<AIToolsPanelProps> = ({
 
               <div className="flex items-center gap-1.5 text-xs">
                 <span className="text-[11px] text-slate-400">转换为：</span>
-                <select
+                <ThemedSelect
+                  size="xs"
                   value={docTargetFmt}
-                  onChange={(e) => setDocTargetFmt(e.target.value as typeof docTargetFmt)}
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 outline-none"
-                >
-                  <option value="pdf">PDF 文档 (.pdf)</option>
-                  <option value="doc">Word 文档 (.doc)</option>
-                  <option value="md">Markdown (.md)</option>
-                  <option value="html">HTML 网页 (.html)</option>
-                  <option value="txt">纯文本 (.txt)</option>
-                </select>
+                  onChange={(v) => setDocTargetFmt(v as typeof docTargetFmt)}
+                  options={[
+                    { value: 'pdf', label: 'PDF 文档 (.pdf)' },
+                    { value: 'doc', label: 'Word 文档 (.doc)' },
+                    { value: 'md', label: 'Markdown (.md)' },
+                    { value: 'html', label: 'HTML 网页 (.html)' },
+                    { value: 'txt', label: '纯文本 (.txt)' },
+                  ]}
+                />
               </div>
             </div>
 
