@@ -257,6 +257,12 @@ export const SettingsModal: React.FC = () => {
     activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }, [tab, isMobile, settingsOpen]);
 
+  useEffect(() => {
+    if (settingsOpen && tab === 'data' && updateBadgeVisible) {
+      dismissUpdateBadge();
+    }
+  }, [settingsOpen, tab, updateBadgeVisible, dismissUpdateBadge]);
+
   if (!settingsOpen) return null;
 
   const handleBackupAll = async () => {
@@ -3177,16 +3183,16 @@ export const SettingsModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setPreviewQrSrc('./contact-wechat.jpg')}
-                      title="点击放大查看作者微信二维码"
+                      title="作者九月微信二维码"
                       className="group shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-white p-1.5 shadow-2xs hover:border-[var(--ui-accent)] hover:shadow-md transition cursor-zoom-in flex flex-col items-center gap-1"
                     >
                       <img
                         src="./contact-wechat.jpg"
                         alt="作者九月微信二维码"
-                        className="w-24 h-24 object-cover object-center rounded-lg group-hover:scale-[1.03] transition-transform"
+                        className="w-24 h-28 object-contain rounded-lg bg-white group-hover:scale-[1.03] transition-transform"
                       />
                       <span className="text-[10px] font-medium text-slate-500 group-hover:text-[var(--ui-accent-text)]">
-                        点击放大扫码
+                        微信联系九月
                       </span>
                     </button>
                   </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ZoomIn, ZoomOut, RotateCw, Copy, Download, Check, Maximize2, Crop } from 'lucide-react';
 import { AnchoredMenu } from './AnchoredMenu';
+import { useDeviceMode } from '../utils/platform';
 import {
   copyImageToClipboard,
   ImageCropModal,
@@ -16,6 +17,8 @@ interface ImageLightboxProps {
 }
 
 export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, onReplace, onClose }) => {
+  const deviceMode = useDeviceMode();
+  const isMobile = deviceMode === 'mobile';
   const [currentSrc, setCurrentSrc] = useState<string | null>(src);
   const [scale, setScale] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -336,81 +339,127 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, onReplace, on
           isPanning ? 'cursor-grabbing' : spacePressed ? 'cursor-grab' : ''
         }`}
       >
-        {/* Top Floating Controls */}
-        <div
-          data-lightbox-control="true"
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="fixed top-5 left-1/2 -translate-x-1/2 z-[9995] flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900/95 px-2.5 py-1.5 text-xs text-slate-200 shadow-xl"
-        >
-          <button
-            type="button"
-            aria-label="缩小"
-            onClick={() => setScale((s) => Math.max(0.2, Number((s - 0.25).toFixed(2))))}
-            className="p-1.5 rounded-lg hover:bg-slate-800"
+        {/* Top Floating Controls: Mobile native top bar vs Desktop full toolbar */}
+        {isMobile ? (
+          <div
+            data-lightbox-control="true"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
+            className="fixed inset-x-3 z-[9995] flex items-center justify-between gap-2"
           >
-            <ZoomOut className="size-4" />
-          </button>
-          <span className="w-12 text-center tabular-nums text-[11px]">{Math.round(scale * 100)}%</span>
-          <button
-            type="button"
-            aria-label="放大"
-            onClick={() => setScale((s) => Math.min(5, Number((s + 0.25).toFixed(2))))}
-            className="p-1.5 rounded-lg hover:bg-slate-800"
+            <div className="inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-slate-900/90 px-1.5 py-1 text-xs text-slate-200 shadow-lg">
+              <button
+                type="button"
+                aria-label="缩小"
+                onClick={() => setScale((s) => Math.max(0.2, Number((s - 0.25).toFixed(2))))}
+                className="size-8 rounded-full flex items-center justify-center active:bg-white/10"
+              >
+                <ZoomOut className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="重置缩放"
+                onClick={handleResetView}
+                className="px-2 h-8 rounded-full text-[11px] font-medium tabular-nums active:bg-white/10"
+              >
+                {Math.round(scale * 100)}%
+              </button>
+              <button
+                type="button"
+                aria-label="放大"
+                onClick={() => setScale((s) => Math.min(5, Number((s + 0.25).toFixed(2))))}
+                className="size-8 rounded-full flex items-center justify-center active:bg-white/10"
+              >
+                <ZoomIn className="size-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              aria-label="关闭大图预览"
+              onClick={onClose}
+              className="size-10 rounded-full border border-white/15 bg-slate-900/90 flex items-center justify-center text-slate-200 shadow-lg active:scale-95 transition"
+            >
+              <X className="size-5" />
+            </button>
+          </div>
+        ) : (
+          <div
+            data-lightbox-control="true"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="fixed top-5 left-1/2 -translate-x-1/2 z-[9995] flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900/95 px-2.5 py-1.5 text-xs text-slate-200 shadow-xl whitespace-nowrap max-w-[94vw]"
           >
-            <ZoomIn className="size-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="重置视图"
-            title="重置缩放与位置 (0)"
-            onClick={handleResetView}
-            className="p-1.5 rounded-lg hover:bg-slate-800"
-          >
-            <Maximize2 className="size-3.5" />
-          </button>
-          <div className="w-px h-4 bg-slate-700 mx-1" />
-          <button
-            type="button"
-            aria-label="旋转 90 度"
-            title="顺时针旋转 90°"
-            onClick={() => void handleCommitRotate()}
-            className="p-1.5 rounded-lg hover:bg-slate-800"
-          >
-            <RotateCw className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setCropOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-slate-800"
-          >
-            <Crop className="size-3.5" /> 裁剪
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleCopy()}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-slate-800"
-          >
-            {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
-            {copied ? '已复制' : '复制图片'}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSave()}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-slate-800"
-          >
-            <Download className="size-3.5" /> 保存
-          </button>
-          <div className="w-px h-4 bg-slate-700 mx-1" />
-          <button
-            type="button"
-            aria-label="关闭大图预览"
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
+            <button
+              type="button"
+              aria-label="缩小"
+              onClick={() => setScale((s) => Math.max(0.2, Number((s - 0.25).toFixed(2))))}
+              className="p-1.5 rounded-lg hover:bg-slate-800 shrink-0"
+            >
+              <ZoomOut className="size-4" />
+            </button>
+            <span className="w-12 text-center tabular-nums text-[11px] shrink-0">{Math.round(scale * 100)}%</span>
+            <button
+              type="button"
+              aria-label="放大"
+              onClick={() => setScale((s) => Math.min(5, Number((s + 0.25).toFixed(2))))}
+              className="p-1.5 rounded-lg hover:bg-slate-800 shrink-0"
+            >
+              <ZoomIn className="size-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="重置视图"
+              title="重置缩放与位置 (0)"
+              onClick={handleResetView}
+              className="p-1.5 rounded-lg hover:bg-slate-800 shrink-0"
+            >
+              <Maximize2 className="size-3.5" />
+            </button>
+            <div className="w-px h-4 bg-slate-700 mx-1 shrink-0" />
+            <button
+              type="button"
+              aria-label="旋转 90 度"
+              title="顺时针旋转 90°"
+              onClick={() => void handleCommitRotate()}
+              className="p-1.5 rounded-lg hover:bg-slate-800 shrink-0"
+            >
+              <RotateCw className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCropOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              <Crop className="size-3.5" /> 裁剪
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopy()}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
+              {copied ? '已复制' : '复制图片'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              <Download className="size-3.5" /> 保存
+            </button>
+            <div className="w-px h-4 bg-slate-700 mx-1 shrink-0" />
+            <button
+              type="button"
+              aria-label="关闭大图预览"
+              onClick={onClose}
+              className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white shrink-0"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        )}
 
         {/* Zoomable & Pannable Image with Right-Click Context Menu */}
         <img
@@ -426,19 +475,69 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, onReplace, on
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            setMenuPos({ x: e.clientX, y: e.clientY });
+            if (!isMobile) setMenuPos({ x: e.clientX, y: e.clientY });
           }}
           style={{
             transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale}) rotate(${rotation}deg)`,
             transition: isPanning ? 'none' : 'transform 140ms ease-out',
           }}
-          className={`max-w-[88vw] max-h-[82dvh] object-contain rounded-lg shadow-2xl ${
+          className={`${isMobile ? 'max-w-[92vw] max-h-[68dvh]' : 'max-w-[88vw] max-h-[82dvh]'} object-contain rounded-lg shadow-2xl ${
             isPanning ? 'cursor-grabbing' : spacePressed || scale > 1 ? 'cursor-grab' : ''
           }`}
         />
-        <div className="fixed bottom-4 text-[11px] text-slate-400 pointer-events-none">
-          滚轮缩放 · 鼠标中键或按住空格拖拽移动 · 右键图片可复制 / 裁剪 / 旋转 / 另存 · Esc 关闭
-        </div>
+
+        {/* Bottom Controls / Hint */}
+        {isMobile ? (
+          <div
+            data-lightbox-control="true"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+            className="fixed inset-x-3 z-[9995] flex flex-col items-center gap-2"
+          >
+            <div className="text-[11px] text-slate-300/80 text-center pointer-events-none">
+              双指捏合缩放 · 单指拖动 · 轻触空白关闭
+            </div>
+            <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/15 bg-slate-900/92 px-2 py-1.5 text-slate-200 shadow-2xl w-full max-w-[320px]">
+              <button
+                type="button"
+                onClick={() => void handleCommitRotate()}
+                className="flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl active:bg-white/10 transition whitespace-nowrap"
+              >
+                <RotateCw className="size-4" />
+                <span className="text-[11px]">旋转</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCropOpen(true)}
+                className="flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl active:bg-white/10 transition whitespace-nowrap"
+              >
+                <Crop className="size-4" />
+                <span className="text-[11px]">裁剪</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopy()}
+                className="flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl active:bg-white/10 transition whitespace-nowrap"
+              >
+                {copied ? <Check className="size-4 text-emerald-400" /> : <Copy className="size-4" />}
+                <span className="text-[11px]">{copied ? '已复制' : '复制'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSave()}
+                className="flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl active:bg-white/10 transition whitespace-nowrap"
+              >
+                <Download className="size-4" />
+                <span className="text-[11px]">保存</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="fixed bottom-4 text-[11px] text-slate-400 pointer-events-none">
+            滚轮缩放 · 鼠标中键或按住空格拖拽移动 · 右键图片可复制 / 裁剪 / 旋转 / 另存 · Esc 关闭
+          </div>
+        )}
       </div>
 
       {/* Right-click menu inside Lightbox */}
