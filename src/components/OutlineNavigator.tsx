@@ -39,6 +39,34 @@ export const OutlineNavigator: React.FC<{
   const [expanded, setExpanded] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const rafRef = useRef(0);
+  const hoverOpenTimer = useRef<number | null>(null);
+  const hoverCloseTimer = useRef<number | null>(null);
+
+  // 悬停展开：进 120ms 后打开、离开 220ms 后收起，避免鼠标掠过时反复开合造成"跳动"
+  const scheduleHoverOpen = () => {
+    if (hoverCloseTimer.current) {
+      window.clearTimeout(hoverCloseTimer.current);
+      hoverCloseTimer.current = null;
+    }
+    if (hover) return;
+    if (hoverOpenTimer.current) window.clearTimeout(hoverOpenTimer.current);
+    hoverOpenTimer.current = window.setTimeout(() => setHover(true), 120);
+  };
+  const scheduleHoverClose = () => {
+    if (hoverOpenTimer.current) {
+      window.clearTimeout(hoverOpenTimer.current);
+      hoverOpenTimer.current = null;
+    }
+    if (hoverCloseTimer.current) window.clearTimeout(hoverCloseTimer.current);
+    hoverCloseTimer.current = window.setTimeout(() => setHover(false), 220);
+  };
+  useEffect(
+    () => () => {
+      if (hoverOpenTimer.current) window.clearTimeout(hoverOpenTimer.current);
+      if (hoverCloseTimer.current) window.clearTimeout(hoverCloseTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -46,6 +74,13 @@ export const OutlineNavigator: React.FC<{
     const onScroll = () => {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(() => {
+        // 滚到最底部时，最后一条一定算作"当前"（否则末尾节点永远差一截，导览条跟不上）
+        const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+        if (atBottom) {
+          const last = [...items].reverse().find((it) => el.querySelector(`[data-outline-node-id="${it.id}"]`));
+          setActiveId(last?.id ?? items[items.length - 1]?.id ?? null);
+          return;
+        }
         const top = el.getBoundingClientRect().top + 110;
         let current: string | null = null;
         for (const it of items) {
@@ -67,7 +102,7 @@ export const OutlineNavigator: React.FC<{
 
   if (items.length === 0) return null;
 
-  const open = pinned || expanded;
+  const open = pinned || expanded || hover;
   const goTo = (id: string) => {
     const el = scrollRef.current;
     const node = el?.querySelector<HTMLElement>(`[data-outline-node-id="${id}"]`);
@@ -84,8 +119,8 @@ export const OutlineNavigator: React.FC<{
     <div className="sticky top-0 z-20 h-0 w-full pointer-events-none">
       <div
         className="pointer-events-auto absolute right-2 top-20"
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
+        onMouseEnter={scheduleHoverOpen}
+        onMouseLeave={scheduleHoverClose}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {open ? (
