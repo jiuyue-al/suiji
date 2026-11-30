@@ -180,7 +180,19 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          # Maven Central 偶发超时（Could not GET error_prone_annotations…）→ 最多重试 3 次
+          for attempt in 1 2 3; do
+            echo "::group::gradle assembleDebug attempt $attempt"
+            if ./gradlew assembleDebug --no-daemon; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "attempt $attempt failed, retrying in 20s…"
+            sleep 20
+          done
+          echo "assembleDebug failed after 3 attempts"
+          exit 1
 
       - name: Assemble release APK (配置了签名才执行)
         if: env.ANDROID_KEYSTORE_BASE64 != ''
