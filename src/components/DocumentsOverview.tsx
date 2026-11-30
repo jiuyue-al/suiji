@@ -33,6 +33,7 @@ import { DocumentItem, FolderItem, OutlineNode, TagColor } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { createDocumentFromImport } from '../utils/importExport';
 import { countStats, stripHtml } from '../utils/tree';
+import { CloverAIIcon } from './CloverAIIcon';
 import { getTagColorsForScheme, getTagSchemeLabel, resolveTagVisual } from '../utils/colors';
 import { ConfirmDialog } from './ConfirmDialog';
 import { AnchoredMenu } from './AnchoredMenu';
@@ -710,7 +711,7 @@ export const DocumentsOverview: React.FC = () => {
                   onClick={() => setAiModalOpen(true, 'document')}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700 px-3 py-2 text-xs font-medium"
                 >
-                  <Sparkles className="size-3.5 text-slate-500 dark:text-slate-400" /> AI 创建
+                  <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" /> AI 创建
                 </button>
                 {(sidebarFilter === 'all' || currentFolder) && (
                   <button

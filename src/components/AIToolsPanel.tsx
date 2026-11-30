@@ -24,6 +24,7 @@ import { callAIChat, normalizeBaseUrl, resolveSpeechCapability } from '../utils/
 import { blobToWav16kBase64 } from '../utils/audioWav';
 import { exportToHtml, exportToMarkdown, exportToWord, parseMarkdown } from '../utils/importExport';
 import { createId, createNode } from '../utils/tree';
+import { ImageConvertCompressPanel } from './ImageConvertCompressPanel';
 
 export type AIToolTab = 'audio' | 'image' | 'doc';
 
@@ -498,6 +499,7 @@ export const AIToolsPanel: React.FC<AIToolsPanelProps> = ({
   }, [recordedUrl]);
 
   // Image OCR state
+  const [imgSubTab, setImgSubTab] = useState<'ocr' | 'compress'>('ocr');
   const [imgDataUrl, setImgDataUrl] = useState<string | null>(null);
   const [imgName, setImgName] = useState('');
   const [imgInstruction, setImgInstruction] = useState('精准识别图片中的所有文字与结构层级，整理成清晰的 Markdown 大纲');
@@ -2143,8 +2145,37 @@ export const AIToolsPanel: React.FC<AIToolsPanelProps> = ({
         </div>
       )}
 
-      {/* 2. IMAGE OCR / VISION TAB */}
+      {/* 2. IMAGE OCR / VISION & FORMAT CONVERSION TAB */}
       {tab === 'image' && (
+        <div className="space-y-4">
+          <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setImgSubTab('ocr')}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                imgSubTab === 'ocr'
+                  ? 'bg-white dark:bg-slate-900 text-[var(--ui-accent-text)] shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+            >
+              AI 识图转大纲
+            </button>
+            <button
+              type="button"
+              onClick={() => setImgSubTab('compress')}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                imgSubTab === 'compress'
+                  ? 'bg-white dark:bg-slate-900 text-[var(--ui-accent-text)] shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+            >
+              图片格式转换与无损压缩
+            </button>
+          </div>
+
+          {imgSubTab === 'compress' ? (
+            <ImageConvertCompressPanel />
+          ) : (
         <div
           className="space-y-4"
           onPaste={(e) => {
@@ -2235,6 +2266,8 @@ export const AIToolsPanel: React.FC<AIToolsPanelProps> = ({
                 <Check className="size-3.5" /> 导入为大纲文档（含原图）
               </button>
             </div>
+          )}
+        </div>
           )}
         </div>
       )}

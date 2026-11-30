@@ -792,6 +792,15 @@ export const MindMapView: React.FC = () => {
   } | null>(null);
   const [liveOffsets, setLiveOffsets] = useState<Record<string, { dx: number; dy: number }>>({});
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [wireConnect, setWireConnect] = useState<{
+    sourceId: string;
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+    moved: boolean;
+    hoverTargetId: string | null;
+  } | null>(null);
 
   const basePalette = THEMES[mindMapTheme] ?? THEMES.ocean;
   const customTheme = settings.mindMapCustomTheme;
@@ -1448,6 +1457,38 @@ export const MindMapView: React.FC = () => {
   };
 
   const handleCanvasMouseMove = (e: React.MouseEvent) => {
+    if (wireConnect && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const worldX = (e.clientX - rect.left - pan.x) / scale;
+      const worldY = (e.clientY - rect.top - pan.y) / scale;
+      const dist = Math.hypot(worldX - wireConnect.startX, worldY - wireConnect.startY);
+      const moved = wireConnect.moved || dist > 8;
+      const hit = moved
+        ? allNodes.find(
+            (n) =>
+              n.id !== wireConnect.sourceId &&
+              n.id !== '__root__' &&
+              worldX >= n.x - 6 &&
+              worldX <= n.x + n.w + 6 &&
+              worldY >= n.y - 6 &&
+              worldY <= n.y + n.h + 6
+          )
+        : undefined;
+      setWireConnect((prev) =>
+        prev
+          ? {
+              ...prev,
+              curX: worldX,
+              curY: worldY,
+              moved,
+              hoverTargetId: hit?.id ?? null,
+            }
+          : null
+      );
+      setDropTargetId(hit?.id ?? null);
+      return;
+    }
+
     if (draggingNodes) {
       const deltaX = (e.clientX - draggingNodes.startClientX) / scale;
       const deltaY = (e.clientY - draggingNodes.startClientY) / scale;
@@ -1512,6 +1553,56 @@ export const MindMapView: React.FC = () => {
   };
 
   const handleCanvasMouseUp = () => {
+    if (wireConnect) {
+      const { sourceId, moved, hoverTargetId, curX, curY } = wireConnect;
+      setWireConnect(null);
+      setDropTargetId(null);
+      if (moved && hoverTargetId && sourceId !== '__root__') {
+        // Node-based wire connect: attach target node as child of source node
+        moveNodeByDrag(hoverTargetId, sourceId, 'inside');
+        updateNodeOffset(hoverTargetId, 0, 0);
+        setSelectedIds([hoverTargetId]);
+      } else {
+        const targetParentId = sourceId === '__root__' ? zoomNodeId ?? doc?.nodes[0]?.id : sourceId;
+        if (targetParentId) {
+          const created = insertChildNode(targetParentId, '新节点');
+          if (created) {
+            if (moved) {
+              const srcNode = allNodes.find((n) => n.id === sourceId);
+              if (srcNode) {
+                const isDown = mindMapLayout === 'org-down';
+                const isUp = mindMapLayout === 'org-up';
+                const isLeft = !isDown && !isUp && srcNode.side === 'left';
+                const approxNewW = 92;
+                const approxNewH = 38;
+                const defaultX = isDown || isUp
+                  ? srcNode.x + srcNode.w / 2 - approxNewW / 2
+                  : isLeft
+                  ? srcNode.x - 68 - approxNewW
+                  : srcNode.x + srcNode.w + 68;
+                const defaultY = isDown
+                  ? srcNode.y + srcNode.h + 56
+                  : isUp
+                  ? srcNode.y - 56 - approxNewH
+                  : srcNode.y + srcNode.h / 2 - approxNewH / 2;
+                const desiredX = isLeft ? curX - approxNewW : curX;
+                const desiredY = curY - approxNewH / 2;
+                updateNodeOffset(
+                  created,
+                  Math.round(desiredX - defaultX),
+                  Math.round(desiredY - defaultY)
+                );
+              }
+            }
+            setSelectedIds([created]);
+            setEditingId(created);
+            setEditingText('新节点');
+          }
+        }
+      }
+      return;
+    }
+
     if (draggingNodes) {
       if (draggingNodes.moved) {
         if (dropTargetId && draggingNodes.items.length === 1) {
@@ -3092,28 +3183,137 @@ export const MindMapView: React.FC = () => {
 
                 {isSelected &&
                   selectedIds.length === 1 &&
-                  n.id !== '__root__' &&
                   !draggingNodes &&
                   !mindMapLocked &&
-                  !isEditing && (
-                  <g
-                    data-mindmap-action="true"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const created = insertChildNode(n.id, '新节点');
-                      if (created) setSelectedIds([created]);
-                    }}
-                  >
-                    <circle cx={n.x + n.w - 4} cy={n.y - 6} r={9} fill="#5a7d9e" />
-                    <foreignObject x={n.x + n.w - 10} y={n.y - 12} width={12} height={12}>
-                      <Plus className="w-3 h-3 text-white" />
-                    </foreignObject>
+                  !isEditing &&
+                  (() => {
+                    const isDown = mindMapLayout === 'org-down';
+                    const isUp = mindMapLayout === 'org-up';
+                    const isLeft = !isDown && !isUp && n.side === 'left';
+                    const gap = n.hasChildren && n.id !== '__root__' ? 26 : 12;
+                    const portX =
+                      isDown || isUp
+                        ? n.x + n.w / 2
+                        : isLeft
+                        ? n.x - gap
+                        : n.x + n.w + gap;
+                    const portY = isDown
+                      ? n.y + n.h + gap
+                      : isUp
+                      ? n.y - gap
+                      : n.y + n.h / 2;
+                    const stubStartX =
+                      isDown || isUp ? n.x + n.w / 2 : isLeft ? n.x : n.x + n.w;
+                    const stubStartY = isDown ? n.y + n.h : isUp ? n.y : n.y + n.h / 2;
+
+                    return (
+                      <g
+                        data-mindmap-action="true"
+                        className="cursor-crosshair"
+                        onMouseDown={(e) => {
+                          if (e.button !== 0) return;
+                          e.stopPropagation();
+                          e.preventDefault();
+                          setWireConnect({
+                            sourceId: n.id,
+                            startX: portX,
+                            startY: portY,
+                            curX: portX,
+                            curY: portY,
+                            moved: false,
+                            hoverTargetId: null,
+                          });
+                        }}
+                      >
+                        <title>单击快速新建子节点 · 按住拖拽拉出连线新建或连接节点</title>
+                        {/* Short connector stub from node edge to center-side + socket */}
+                        <line
+                          x1={stubStartX}
+                          y1={stubStartY}
+                          x2={portX}
+                          y2={portY}
+                          stroke={branchColor}
+                          strokeWidth={1.6}
+                          opacity={0.75}
+                        />
+                        {/* Generous invisible hit area for effortless clicking & wire-dragging */}
+                        <circle cx={portX} cy={portY} r={14} fill="transparent" />
+                        <circle
+                          cx={portX}
+                          cy={portY}
+                          r={9.5}
+                          fill={branchColor}
+                          stroke={palette.nodeFill}
+                          strokeWidth={1.8}
+                        />
+                        <path
+                          d={`M ${portX - 4} ${portY} H ${portX + 4} M ${portX} ${portY - 4} V ${portY + 4}`}
+                          stroke="#ffffff"
+                          strokeWidth={1.7}
+                          strokeLinecap="round"
+                        />
+                      </g>
+                    );
+                  })()}
+              </g>
+            );
+          })}
+
+          {/* Live Node-Style Drag Wire Preview */}
+          {wireConnect && wireConnect.moved && (() => {
+            const dx = wireConnect.curX - wireConnect.startX;
+            const dy = wireConnect.curY - wireConnect.startY;
+            const cOff = Math.max(36, Math.abs(dx) * 0.45);
+            const pathD =
+              Math.abs(dy) > Math.abs(dx) * 1.4
+                ? `M ${wireConnect.startX} ${wireConnect.startY} C ${wireConnect.startX} ${wireConnect.startY + dy * 0.5}, ${wireConnect.curX} ${wireConnect.curY - dy * 0.5}, ${wireConnect.curX} ${wireConnect.curY}`
+                : `M ${wireConnect.startX} ${wireConnect.startY} C ${wireConnect.startX + (dx >= 0 ? cOff : -cOff)} ${wireConnect.startY}, ${wireConnect.curX - (dx >= 0 ? cOff : -cOff)} ${wireConnect.curY}, ${wireConnect.curX} ${wireConnect.curY}`;
+            return (
+              <g className="pointer-events-none">
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke="var(--ui-accent, #5a7d9e)"
+                  strokeWidth={2.4}
+                  strokeDasharray={wireConnect.hoverTargetId ? undefined : '6 4'}
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx={wireConnect.curX}
+                  cy={wireConnect.curY}
+                  r={wireConnect.hoverTargetId ? 6 : 4.5}
+                  fill="var(--ui-accent, #5a7d9e)"
+                  stroke="#ffffff"
+                  strokeWidth={1.5}
+                />
+                {!wireConnect.hoverTargetId && (
+                  <g transform={`translate(${wireConnect.curX + 12}, ${wireConnect.curY - 14})`}>
+                    <rect
+                      x={0}
+                      y={0}
+                      width={74}
+                      height={28}
+                      rx={8}
+                      fill={palette.nodeFill}
+                      stroke="var(--ui-accent, #5a7d9e)"
+                      strokeWidth={1.4}
+                      strokeDasharray="4 3"
+                    />
+                    <text
+                      x={37}
+                      y={18}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontWeight="600"
+                      fill={palette.nodeText}
+                    >
+                      + 新节点
+                    </text>
                   </g>
                 )}
               </g>
             );
-          })}
+          })()}
         </g>
       </svg>
     </div>

@@ -31,8 +31,10 @@ import {
 import { ACHIEVEMENTS } from '../data/achievements';
 import {
   createInitialWorkspace,
+  createMobileManualDocument,
   createSuijiAdvantagesDocument,
   createSuijiGuideDocument,
+  createTabletManualDocument,
 } from '../data/defaultData';
 import {
   cloneTree,
@@ -168,6 +170,7 @@ function getTabTitleForMainView(
   if (view === 'templates') return '模板中心';
   if (view === 'ai-create') return 'AI 智能创建';
   if (view === 'refboard') return '自由参考板';
+  if (view === 'vinyl') return '黑胶唱片工坊';
   if (sidebarFilter === 'recent') return '最近编辑';
   if (sidebarFilter === 'starred') return '星标收藏';
   if (sidebarFilter === 'trash') return '回收站';
@@ -354,6 +357,7 @@ interface WorkspaceState extends WorkspaceData {
     appState?: Record<string, unknown>
   ) => void;
   updateDocumentWhiteboardMedia: (docId: string, mediaItems: WhiteboardMediaItem[]) => void;
+  updateDocumentWhiteboardStrokes: (docId: string, strokes: import('../types').ArtisticStroke[]) => void;
 
   // Sticky Notes
   addStickyNote: (
@@ -721,6 +725,27 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           needsPersistAfterMigrate = true;
         }
 
+        // One-time v1.6 multi-platform illustrated manual refresh (Desktop / Mobile / Tablet)
+        if (!loaded.settings?.guideMigratedV6) {
+          const guideFolder =
+            (loaded.folders ?? []).find((f) => /入门指南|用户手册/.test(f.name)) ?? null;
+          const targetFolderId = guideFolder ? guideFolder.id : null;
+          const upsertBuiltInGuide = (freshDoc: DocumentItem, titleMatcher: RegExp) => {
+            const idx = migratedDocs.findIndex((d) => !d.deleted && titleMatcher.test(d.title || ''));
+            if (idx >= 0) {
+              migratedDocs = migratedDocs.map((d, i) =>
+                i === idx ? { ...d, title: freshDoc.title, nodes: freshDoc.nodes, updatedAt: Date.now() } : d
+              );
+            } else {
+              migratedDocs = [...migratedDocs, freshDoc];
+            }
+          };
+          upsertBuiltInGuide(createSuijiGuideDocument(targetFolderId), /^欢迎使用随记\s*[｜|]\s*入门指南$/);
+          upsertBuiltInGuide(createMobileManualDocument(targetFolderId), /手机端专属操作手册/);
+          upsertBuiltInGuide(createTabletManualDocument(targetFolderId), /平板端专属操作手册/);
+          needsPersistAfterMigrate = true;
+        }
+
         // One-time copy polish: replace legacy "比原版好用" wording in any existing workspace guide doc
         const rewriteGuideCopyNodes = (nodes: OutlineNode[]): { nodes: OutlineNode[]; changed: boolean } => {
           let changed = false;
@@ -786,7 +811,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
             ...DEFAULT_SETTINGS,
             ...(loaded.settings ?? {}),
             guideMigratedV2: true,
-          guideMigratedV3: true,
+            guideMigratedV3: true,
+            guideMigratedV4: true,
+            guideMigratedV5: true,
+            guideMigratedV6: true,
             onboardingCompleted:
               loaded.settings?.onboardingCompleted !== undefined
                 ? loaded.settings.onboardingCompleted
@@ -1187,6 +1215,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           onboardingCompleted: s.settings.onboardingCompleted ?? true,
           guideMigratedV2: s.settings.guideMigratedV2,
           guideMigratedV3: s.settings.guideMigratedV3,
+          guideMigratedV4: s.settings.guideMigratedV4,
+          guideMigratedV5: s.settings.guideMigratedV5,
+          guideMigratedV6: s.settings.guideMigratedV6,
           aiConfig: s.settings.aiConfig,
           aiProviders: s.settings.aiProviders,
           activeProviderId: s.settings.activeProviderId,
@@ -2212,6 +2243,25 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
                 whiteboard: {
                   ...(d.whiteboard ?? { elements: [] }),
                   mediaItems,
+                },
+                updatedAt: Date.now(),
+              }
+            : d
+        ),
+        saveStatus: 'saving',
+      }));
+      scheduleSave(get().persist);
+    },
+
+    updateDocumentWhiteboardStrokes: (docId, strokes) => {
+      set((s) => ({
+        documents: s.documents.map((d) =>
+          d.id === docId
+            ? {
+                ...d,
+                whiteboard: {
+                  ...(d.whiteboard ?? { elements: [] }),
+                  strokes,
                 },
                 updatedAt: Date.now(),
               }

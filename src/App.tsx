@@ -36,12 +36,16 @@ import { LayerNavPopup } from './components/LayerNavPopup';
 import { SnipOverlay } from './components/SnipOverlay';
 import { PinImageWindow } from './components/PinImageWindow';
 import { RefBoardView } from './components/RefBoardView';
+import { VinylStudioView } from './components/VinylStudioView';
 import { CloverAIIcon } from './components/CloverAIIcon';
 import { GlobalVoiceButton } from './components/GlobalVoiceButton';
 import { getEffectiveShortcut, matchesShortcut, toElectronAccelerator } from './utils/shortcuts';
-import { applyUiThemePalette, setActiveTagColorScheme, setActiveUiSaturation } from './utils/colors';
+import { applyUiThemePalette, setActiveCustomTagColors, setActiveTagColorScheme, setActiveUiSaturation } from './utils/colors';
 import { applyGlobalFontSettings } from './utils/fonts';
 import { DEFAULT_AI_PROVIDERS } from './store/useWorkspaceStore';
+import { createDocumentFromImport } from './utils/importExport';
+import { stripHtml } from './utils/tree';
+import type { OutlineNode } from './types';
 import { callAIChat } from './utils/aiClient';
 import { exportToMarkdown, parseMarkdown } from './utils/importExport';
 import { createNode } from './utils/tree';
@@ -289,6 +293,7 @@ const MainApp: React.FC = () => {
 
   // Keep module-level tag scheme & saturation in sync before child components render
   setActiveTagColorScheme(settings.tagColorScheme);
+  setActiveCustomTagColors(settings.customTagColors);
   setActiveUiSaturation(settings.uiSaturation);
 
   // Apply UI theme palette, global color saturation & overall surface shell CSS variables globally
@@ -308,10 +313,11 @@ const MainApp: React.FC = () => {
     settings.customUiSurface,
     settings.uiSaturation,
     settings.tagColorScheme,
+    settings.customTagColors,
     theme,
   ]);
 
-  // Apply global software UI scale (Electron webFrame zoom) & global UI base font size cleanly
+  // Apply global software UI scale (Electron webFrame zoom), UI base font size & global small-text customizer
   useEffect(() => {
     const scale = Math.max(0.85, Math.min(1.25, settings.uiScale ?? 1));
     const uiFont = Math.max(13, Math.min(20, settings.uiFontSize ?? 16));
@@ -322,7 +328,24 @@ const MainApp: React.FC = () => {
       // Browser/PWA fallback: combine uiScale with uiFont cleanly on root rem size
       document.documentElement.style.fontSize = `${(uiFont * scale).toFixed(2)}px`;
     }
-  }, [settings.uiScale, settings.uiFontSize]);
+
+    const smallSize = settings.uiSmallTextSize;
+    const smallWeight = settings.uiSmallTextWeight;
+    const hasSmallCustom =
+      (typeof smallSize === 'number' && smallSize !== 12) ||
+      (smallWeight !== undefined && smallWeight !== 'normal');
+    if (hasSmallCustom) {
+      const sz = Math.max(11, Math.min(15, smallSize ?? 12));
+      const wt = smallWeight === 'semibold' ? '600' : smallWeight === 'medium' ? '500' : '400';
+      document.documentElement.style.setProperty('--ui-small-text-size', `${sz}px`);
+      document.documentElement.style.setProperty('--ui-small-text-weight', wt);
+      document.documentElement.setAttribute('data-small-text-custom', '1');
+    } else {
+      document.documentElement.removeAttribute('data-small-text-custom');
+      document.documentElement.style.removeProperty('--ui-small-text-size');
+      document.documentElement.style.removeProperty('--ui-small-text-weight');
+    }
+  }, [settings.uiScale, settings.uiFontSize, settings.uiSmallTextSize, settings.uiSmallTextWeight]);
 
   // Register user-imported custom fonts (with safe ASCII alias so names like "【岚】芊柔体" always work!)
   // & apply chosen font family / weight globally across html, body, #root, buttons, inputs & portals when fontScope === 'global'.
@@ -788,6 +811,153 @@ const MainApp: React.FC = () => {
     setPresentationMode,
   ]);
 
+  const [dropImportToast, setDropImportToast] = useState<string | null>(null);
+  const dropToastTimerRef = useRef<number | null>(null);
+  const showDropImportToast = React.useCallback((msg: string) => {
+    setDropImportToast(msg);
+    if (dropToastTimerRef.current) window.clearTimeout(dropToastTimerRef.current);
+    dropToastTimerRef.current = window.setTimeout(() => {
+      setDropImportToast(null);
+      dropToastTimerRef.current = null;
+    }, 3200);
+  }, []);
+
+  // Global drag-and-drop import for shared .suiji / .md / .opml note files:
+  // If a document is currently open, import directly into it; otherwise create/open a new document.
+  useEffect(() => {
+    const isNoteFile = (name: string) => /\.(suiji|md|markdown|opml)$/i.test(name);
+    const rekeyNodes = (nodes: OutlineNode[]): OutlineNode[] =>
+      nodes.map((n) => ({
+        ...n,
+        id: `n_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+        children: Array.isArray(n.children) ? rekeyNodes(n.children) : [],
+      }));
+
+    const onDragOver = (e: DragEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.dataTransfer?.types?.includes('Files')) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      }
+    };
+
+    const onDrop = (e: DragEvent) => {
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      const noteFiles = files.filter((f) => isNoteFile(f.name));
+      if (noteFiles.length === 0) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      void (async () => {
+        for (const file of noteFiles) {
+          try {
+            const text = await file.text();
+            const extMatch = file.name.toLowerCase().match(/\.(suiji|md|markdown|opml)$/);
+            const ext = extMatch ? `.${extMatch[1]}` : '.md';
+            const state = useWorkspaceStore.getState();
+            const openDoc =
+              state.mainView === 'editor' && state.activeDocumentId
+                ? state.documents.find((d) => d.id === state.activeDocumentId && !d.deleted) ?? null
+                : null;
+
+            const mergeIntoOpenDoc = (incomingTitle: string, incomingNodes: OutlineNode[]) => {
+              if (!openDoc) return;
+              const freshNodes = rekeyNodes(incomingNodes);
+              const isBlankDoc =
+                openDoc.nodes.length === 1 &&
+                !stripHtml(openDoc.nodes[0].content || '').trim() &&
+                openDoc.nodes[0].children.length === 0 &&
+                !openDoc.nodes[0].image &&
+                !openDoc.nodes[0].tableData &&
+                !openDoc.nodes[0].inlineMindMapData &&
+                !(openDoc.nodes[0].embeds && openDoc.nodes[0].embeds.length > 0);
+              const nextNodes = isBlankDoc ? freshNodes : [...openDoc.nodes, ...freshNodes];
+              state.updateDocumentNodes(openDoc.id, nextNodes, true);
+              if (
+                incomingTitle &&
+                (!openDoc.title?.trim() || openDoc.title.trim() === '无标题文档')
+              ) {
+                state.renameDocument(openDoc.id, incomingTitle);
+              }
+              showDropImportToast(`已导入「${incomingTitle || file.name}」到当前文档`);
+            };
+
+            if (ext === '.suiji') {
+              const data = JSON.parse(text);
+              if (
+                data &&
+                (data.type === 'suiji-share' || data.kind === 'suiji-share' || data.kind === 'suiji-share-v1') &&
+                Array.isArray(data.documents) &&
+                data.documents.length > 0
+              ) {
+                if (openDoc && data.documents.length === 1 && Array.isArray(data.documents[0].nodes)) {
+                  mergeIntoOpenDoc(
+                    data.documents[0].title || file.name.replace(/\.suiji$/i, ''),
+                    data.documents[0].nodes
+                  );
+                } else {
+                  const count = state.importSharePackage(
+                    Array.isArray(data.folders) ? data.folders : [],
+                    data.documents,
+                    openDoc?.folderId ?? null
+                  );
+                  showDropImportToast(`已导入随记分享包（共 ${count} 篇文档）`);
+                }
+                continue;
+              }
+              if (data && Array.isArray(data.nodes)) {
+                const docTitle =
+                  typeof data.title === 'string' && data.title.trim()
+                    ? data.title.trim()
+                    : file.name.replace(/\.suiji$/i, '');
+                if (openDoc) {
+                  mergeIntoOpenDoc(docTitle, data.nodes);
+                } else {
+                  const now = Date.now();
+                  state.importDocument({
+                    id: `doc_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+                    title: docTitle,
+                    folderId: null,
+                    nodes: rekeyNodes(data.nodes),
+                    createdAt: now,
+                    updatedAt: now,
+                  });
+                  showDropImportToast(`已导入新文档「${docTitle}」`);
+                }
+                continue;
+              }
+            }
+
+            // Markdown / OPML
+            const parsedDoc = createDocumentFromImport(
+              file.name,
+              ext === '.markdown' ? '.md' : ext,
+              text,
+              openDoc?.folderId ?? null
+            );
+            if (openDoc) {
+              mergeIntoOpenDoc(parsedDoc.title, parsedDoc.nodes);
+            } else {
+              state.importDocument(parsedDoc);
+              showDropImportToast(`已导入新文档「${parsedDoc.title}」`);
+            }
+          } catch (err) {
+            console.error('[App] Drag-drop note import failed:', err);
+            showDropImportToast(`导入「${file.name}」失败，请确认文件格式有效`);
+          }
+        }
+      })();
+    };
+
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop, true);
+    return () => {
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop, true);
+    };
+  }, [showDropImportToast]);
+
   if (!hydrated) {
     return (
       <div className="h-full w-full flex items-center justify-center bg-white dark:bg-slate-900 text-slate-400 text-sm">
@@ -834,6 +1004,7 @@ const MainApp: React.FC = () => {
             {mainView === 'templates' && <TemplateGalleryView />}
             {mainView === 'ai-create' && <AICreateView />}
             {mainView === 'refboard' && <RefBoardView />}
+            {mainView === 'vinyl' && <VinylStudioView />}
             {mainView === 'profile' && <MobileProfileView />}
             {mainView === 'editor' && (
               <>
@@ -1006,6 +1177,12 @@ const MainApp: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {dropImportToast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[120] rounded-full bg-slate-900/90 dark:bg-slate-100/95 text-white dark:text-slate-900 px-4 py-2 text-xs font-medium shadow-xl backdrop-blur-md pointer-events-none">
+          {dropImportToast}
         </div>
       )}
     </div>

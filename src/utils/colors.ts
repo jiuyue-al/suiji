@@ -272,6 +272,14 @@ export function adjustColorSaturation(colorStr: string, saturationPct = activeUi
   return colorStr;
 }
 
+let activeCustomTagColors: Partial<Record<Exclude<TagColor, 'none'>, string>> | undefined = undefined;
+
+export function setActiveCustomTagColors(
+  custom?: Partial<Record<Exclude<TagColor, 'none'>, string>>
+): void {
+  activeCustomTagColors = custom;
+}
+
 export function setActiveTagColorScheme(scheme?: string): void {
   if (scheme === 'apple' || scheme === 'japanese' || scheme === 'editorial' || scheme === 'morandi') {
     activeTagColorSchemeId = scheme;
@@ -283,20 +291,35 @@ export function setActiveTagColorScheme(scheme?: string): void {
 export function getTagColorsForScheme(scheme?: string, saturationPct = activeUiSaturation): AestheticColorOption[] {
   const id = (scheme as TagColorSchemeId) || activeTagColorSchemeId;
   const base = TAG_COLOR_SCHEMES.find((s) => s.id === id)?.colors ?? MORANDI_TAG_COLORS;
-  if (saturationPct === 100) return base;
-  return base.map((c) =>
-    c.id === 'none'
-      ? c
-      : {
+  return base.map((c) => {
+    if (c.id === 'none') return c;
+    const customHex = activeCustomTagColors?.[c.id];
+    let item = c;
+    if (customHex && /^#[0-9a-f]{6}$/i.test(customHex)) {
+      const rgb = hexToRgb(customHex);
+      if (rgb) {
+        item = {
           ...c,
-          hex: adjustColorSaturation(c.hex, saturationPct),
-          folderFill: adjustColorSaturation(c.folderFill, saturationPct),
-          lightBg: adjustColorSaturation(c.lightBg, saturationPct),
-          lightText: adjustColorSaturation(c.lightText, saturationPct),
-          darkBg: adjustColorSaturation(c.darkBg, saturationPct),
-          darkText: adjustColorSaturation(c.darkText, saturationPct),
-        }
-  );
+          hex: customHex,
+          folderFill: customHex,
+          lightBg: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.14)`,
+          lightText: `rgb(${Math.max(25, Math.round(rgb.r * 0.55))}, ${Math.max(25, Math.round(rgb.g * 0.55))}, ${Math.max(25, Math.round(rgb.b * 0.55))})`,
+          darkBg: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.22)`,
+          darkText: `rgb(${Math.min(255, Math.round(rgb.r * 0.55 + 120))}, ${Math.min(255, Math.round(rgb.g * 0.55 + 120))}, ${Math.min(255, Math.round(rgb.b * 0.55 + 120))})`,
+        };
+      }
+    }
+    if (saturationPct === 100) return item;
+    return {
+      ...item,
+      hex: adjustColorSaturation(item.hex, saturationPct),
+      folderFill: adjustColorSaturation(item.folderFill, saturationPct),
+      lightBg: adjustColorSaturation(item.lightBg, saturationPct),
+      lightText: adjustColorSaturation(item.lightText, saturationPct),
+      darkBg: adjustColorSaturation(item.darkBg, saturationPct),
+      darkText: adjustColorSaturation(item.darkText, saturationPct),
+    };
+  });
 }
 
 export function getTagSchemeLabel(scheme?: string): string {

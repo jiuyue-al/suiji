@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { confirmDialog } from './ConfirmDialog';
 import {
   Sparkles,
   Check,
@@ -294,8 +295,14 @@ export const TemplateGalleryView: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (!window.confirm('确定要恢复默认模板标签与归类吗？（按 Ctrl+Z 可撤回）')) return;
+                onClick={async () => {
+                  const ok = await confirmDialog({
+                    title: '恢复默认模板标签',
+                    message: '确定要恢复默认模板标签与归类吗？（按 Ctrl+Z 可撤回）',
+                    confirmText: '恢复默认',
+                    tone: 'accent',
+                  });
+                  if (!ok) return;
                   updateSettings({ templateTags: undefined, templateTagOverrides: undefined });
                   setSelectedCat('全部');
                 }}

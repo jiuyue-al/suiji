@@ -53,7 +53,8 @@ export function resolveFontFamilyStack(fontFamily?: string): string {
     return '"Cascadia Code", "JetBrains Mono", Consolas, "NSimSun", "FangSong", "Microsoft YaHei UI", monospace';
   }
   if (fontFamily === 'modern-sans') {
-    return '"HarmonyOS Sans SC", "MiSans", "Segoe UI Variable", "DengXian", "PingFang SC", "Microsoft YaHei UI", sans-serif';
+    // Avoid Windows DengXian (poor screen hinting / fuzzy CJK strokes); prefer crisp HarmonyOS/MiSans/PingFang/YaHei UI
+    return '"HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
   }
   const alias = getSafeFontAlias(fontFamily);
   const escaped = fontFamily.replace(/"/g, '\\"');

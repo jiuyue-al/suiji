@@ -41,6 +41,7 @@ import { parseMediaEmbed } from '../utils/mediaEmbed';
 import { isElectronEnv } from '../utils/platform';
 import { computePopupPosition } from '../utils/colors';
 import { InlineMindMapBlock } from './InlineMindMapBlock';
+import { InlineTableBlock } from './InlineTableBlock';
 import { MediaEmbedCard } from './MediaEmbedCard';
 
 const NODE_TEXT_COLORS = [
@@ -337,10 +338,16 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
   const handleInsertTable = () => {
     closeLeftMenu();
     setInsertMenuOpen(false);
-    const tableHtml =
-      '<table style="width:100%;border-collapse:collapse;margin:6px 0;font-size:0.9em;"><thead><tr><th style="border:1px solid #d5dbe3;padding:4px 8px;background:#f4f5f7;text-align:left;">列 1</th><th style="border:1px solid #d5dbe3;padding:4px 8px;background:#f4f5f7;text-align:left;">列 2</th><th style="border:1px solid #d5dbe3;padding:4px 8px;background:#f4f5f7;text-align:left;">列 3</th></tr></thead><tbody><tr><td style="border:1px solid #d5dbe3;padding:4px 8px;">内容</td><td style="border:1px solid #d5dbe3;padding:4px 8px;">内容</td><td style="border:1px solid #d5dbe3;padding:4px 8px;">内容</td></tr></tbody></table>';
-    const next = node.content ? `${node.content}<br/>${tableHtml}` : tableHtml;
-    updateNodeContent(node.id, next);
+    updateNodePatch(node.id, {
+      tableData: node.tableData ?? {
+        headers: ['', '', ''],
+        rows: [
+          ['', '', ''],
+          ['', '', ''],
+        ],
+      },
+      collapsed: false,
+    });
   };
 
   const serializeNodeMarkdown = (n: OutlineNode, indent = 0): string => {
@@ -1268,6 +1275,13 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
           )}
         </div>
       </div>
+
+      {/* Interactive Table Block */}
+      {node.tableData && !node.collapsed && (
+        <div className="ml-8">
+          <InlineTableBlock nodeId={node.id} table={node.tableData} />
+        </div>
+      )}
 
       {/* Inline Embedded Mind Map */}
       {node.embedMindMap && !node.collapsed && (

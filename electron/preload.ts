@@ -132,6 +132,14 @@ export interface ElectronAPI {
     cb: (payload: { target: 'refboard' | 'active-doc'; dataUrl: string; name?: string }) => void
   ) => () => void;
   openRefBoardWindow: () => Promise<{ ok: boolean }>;
+  openVinylDesktopWindow: () => Promise<{ ok: boolean }>;
+  setVinylDesktopProps: (payload: {
+    alwaysOnTop?: boolean;
+    minimize?: boolean;
+    maximizeToggle?: boolean;
+    close?: boolean;
+  }) => Promise<{ ok: boolean; alwaysOnTop?: boolean }>;
+  openNeteaseLoginWindow: () => Promise<{ ok: boolean }>;
   closeRefBoardWindow: () => Promise<void>;
   setRefBoardWindowProps: (payload: {
     alwaysOnTop?: boolean;
@@ -491,6 +499,9 @@ const api: ElectronAPI = {
     return () => ipcRenderer.removeListener('image:incoming', listener);
   },
   openRefBoardWindow: () => ipcRenderer.invoke('refboard:open'),
+  openVinylDesktopWindow: () => ipcRenderer.invoke('vinyl-desktop:open'),
+  setVinylDesktopProps: (payload) => ipcRenderer.invoke('vinyl-desktop:set-props', payload),
+  openNeteaseLoginWindow: () => ipcRenderer.invoke('vinyl:open-netease-login'),
   closeRefBoardWindow: () => ipcRenderer.invoke('refboard:close'),
   setRefBoardWindowProps: (payload) => ipcRenderer.invoke('refboard:set-props', payload),
   fetchImageAsDataUrl: (url) => ipcRenderer.invoke('refboard:fetch-image', url),

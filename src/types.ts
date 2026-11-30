@@ -35,6 +35,14 @@ export interface WhiteboardMediaItem extends MediaEmbed {
   canvasBound?: boolean;
 }
 
+export interface InlineMindMapNode {
+  id: string;
+  text: string;
+  children: InlineMindMapNode[];
+  dx?: number;
+  dy?: number;
+}
+
 export interface OutlineNode {
   id: string;
   content: string; // HTML rich text
@@ -48,6 +56,8 @@ export interface OutlineNode {
   blockBg?: BlockBgColor;
   customBlockBg?: string;
   embedMindMap?: boolean;
+  inlineMindMapData?: InlineMindMapNode;
+  tableData?: { headers: string[]; rows: string[][] };
   image?: string;
   images?: string[];
   imageWidths?: Record<number, number>;
@@ -58,10 +68,29 @@ export interface OutlineNode {
   updatedAt: number;
 }
 
+export type ArtisticBrushType = 'pencil' | 'pen' | 'marker' | 'highlighter' | 'crayon';
+
+export interface ArtisticStrokePoint {
+  x: number;
+  y: number;
+  p: number; // 0.2 .. 1.0 velocity/pressure
+}
+
+export interface ArtisticStroke {
+  id: string;
+  brush: ArtisticBrushType;
+  color: string;
+  size: number;
+  opacity: number; // 0.1 .. 1.0
+  seed: number;
+  points: ArtisticStrokePoint[];
+}
+
 export interface WhiteboardData {
   elements: readonly Record<string, unknown>[];
   appState?: Record<string, unknown>;
   mediaItems?: WhiteboardMediaItem[];
+  strokes?: ArtisticStroke[];
 }
 
 export interface TimelineBlock {
@@ -191,7 +220,7 @@ export interface SavedTemplate {
 
 export interface OpenTab {
   id: string;
-  kind: 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile' | 'refboard';
+  kind: 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile' | 'refboard' | 'vinyl';
   folderFilter?: string;
   docId?: string;
   title: string;
@@ -206,7 +235,7 @@ export interface ViewMemory {
 }
 
 export type ViewMode = 'outline' | 'mindmap' | 'split' | 'whiteboard';
-export type MainView = 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile' | 'refboard';
+export type MainView = 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile' | 'refboard' | 'vinyl';
 export type MindMapLayout =
   | 'logic-right'
   | 'logic-left'
@@ -254,11 +283,14 @@ export interface AppSettings {
   lineHeight: number;
   uiScale: number; // 0.85 .. 1.25 global UI scale
   uiFontSize?: number; // 13 .. 20 px global software UI base font size (default 16)
+  uiSmallTextSize?: number; // 11 .. 15 px global small/caption label size (default 12)
+  uiSmallTextWeight?: 'normal' | 'medium' | 'semibold'; // global small/caption label weight
   fontFamily: EditorFontFamily;
   fontScope?: 'document' | 'global';
   fontWeight?: 'normal' | 'medium' | 'bold';
   customFonts?: CustomFontItem[];
   editorWidth: EditorWidthMode;
+  editorMaxWidth?: number; // Custom document container max-width in px (640-1800) when editorWidth !== 'full'
   showGuideLines: boolean;
   showBottomStats: boolean;
   accentColor: AccentColor;
@@ -283,12 +315,17 @@ export interface AppSettings {
   onboardingCompleted?: boolean;
   guideMigratedV2?: boolean;
   guideMigratedV3?: boolean;
+  guideMigratedV4?: boolean;
+  guideMigratedV5?: boolean;
+  guideMigratedV6?: boolean;
   closeBehavior?: 'ask' | 'tray' | 'quit';
   trashRetentionDays?: number; // 0 = never auto-delete, default = 7 days
+  imageCompressLevel?: 'off' | 'lossless' | 'balanced' | 'compact';
   sidebarSortMode?: 'manual' | 'name-asc' | 'name-desc' | 'updated' | 'created';
   uiPalette?: string;
   uiSaturation?: number; // 50 .. 180 (%) global UI & tag color saturation (default 100)
   tagColorScheme?: 'morandi' | 'apple' | 'japanese' | 'editorial';
+  customTagColors?: Partial<Record<Exclude<TagColor, 'none'>, string>>;
   uiSurface?: string; // 'pure-white' | 'warm-paper' | 'eye-sage' | 'mist-blue' | 'oat-cream' | 'cool-stone' | 'custom'
   customUiSurface?: {
     appBg: string;
@@ -724,6 +761,14 @@ declare global {
       onLayerNavSynced?: (cb: (state: unknown) => void) => () => void;
       onLayerNavRequestSync?: (cb: () => void) => () => void;
       onLayerNavSelect?: (cb: (payload: { nodeId: string | null; focusOnly?: boolean }) => void) => () => void;
+      openVinylDesktopWindow?: () => Promise<{ ok: boolean }>;
+      setVinylDesktopProps?: (payload: {
+        alwaysOnTop?: boolean;
+        minimize?: boolean;
+        maximizeToggle?: boolean;
+        close?: boolean;
+      }) => Promise<{ ok: boolean; alwaysOnTop?: boolean }>;
+      openNeteaseLoginWindow?: () => Promise<{ ok: boolean }>;
     };
   }
 }

@@ -31,40 +31,71 @@ export const FloatingFormatBar: React.FC = () => {
   const [isHighlighted, setIsHighlighted] = useState(false);
 
   useEffect(() => {
+    const clearBar = () => {
+      setPos(null);
+      setShowColors(false);
+      setIsHighlighted(false);
+    };
+
+    const getEditableHost = (node: Node | null): HTMLElement | null => {
+      if (!node) return null;
+      const el = node instanceof HTMLElement ? node : node.parentElement;
+      if (!el) return null;
+      const editable = el.closest('.outline-editable') as HTMLElement | null;
+      if (!editable || !editable.isContentEditable) return null;
+      return editable;
+    };
+
     const updatePosition = () => {
       const sel = window.getSelection();
-      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-        setPos(null);
-        setShowColors(false);
-        setIsHighlighted(false);
-        return;
-      }
-      const anchorEl =
-        sel.anchorNode instanceof HTMLElement ? sel.anchorNode : sel.anchorNode?.parentElement;
-      if (!anchorEl?.closest('.outline-editable')) {
-        setPos(null);
-        setIsHighlighted(false);
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0 || !sel.toString().trim()) {
+        clearBar();
         return;
       }
       const range = sel.getRangeAt(0);
+      const anchorEditable = getEditableHost(sel.anchorNode);
+      const focusEditable = getEditableHost(sel.focusNode);
+      const commonEditable = getEditableHost(range.commonAncestorContainer);
+      // Only show format bar when the entire selection stays strictly inside an editable outline node
+      if (!anchorEditable || !focusEditable || !commonEditable || anchorEditable !== focusEditable) {
+        clearBar();
+        return;
+      }
       const rect = range.getBoundingClientRect();
-      if (rect.width < 2) {
-        setPos(null);
-        setIsHighlighted(false);
+      if (rect.width < 2 || rect.height < 2) {
+        clearBar();
         return;
       }
       setIsHighlighted(isSelectionHighlighted(sel));
       setPos({
-        top: Math.max(52, rect.top - 48),
-        left: Math.min(window.innerWidth - 220, Math.max(120, rect.left + rect.width / 2)),
+        top: Math.max(52, Math.round(rect.top - 48)),
+        left: Math.round(Math.min(window.innerWidth - 220, Math.max(120, rect.left + rect.width / 2))),
       });
     };
 
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-floating-format-bar="true"]')) return;
+      clearBar();
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        clearBar();
+      }
+    };
+
     document.addEventListener('selectionchange', updatePosition);
+    document.addEventListener('mousedown', onMouseDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('blur', clearBar);
     return () => {
       document.removeEventListener('selectionchange', updatePosition);
+      document.removeEventListener('mousedown', onMouseDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('blur', clearBar);
     };
   }, []);
 
@@ -114,6 +145,7 @@ export const FloatingFormatBar: React.FC = () => {
 
   return (
     <div
+      data-floating-format-bar="true"
       style={{ top: pos.top, left: pos.left }}
       onMouseDown={(e) => e.preventDefault()}
       className="fixed z-50 -translate-x-1/2 flex items-center gap-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#252933] px-1.5 py-1 shadow-xl"
@@ -181,7 +213,7 @@ export const FloatingFormatBar: React.FC = () => {
           A
         </button>
         {showColors && (
-          <div className="absolute left-1/2 -translate-x-1/2 top-9 flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-1.5 shadow-lg">
+          <div className="absolute left-1/2 -translate-x-1/2 top-9 flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1.5 shadow-lg">
             {TEXT_COLORS.map((c) => (
               <button
                 key={c.label}
@@ -195,7 +227,7 @@ export const FloatingFormatBar: React.FC = () => {
                   }
                   setShowColors(false);
                 }}
-                className="w-5 h-5 rounded-full border border-slate-300 dark:border-slate-600 flex items-center justify-center text-[10px]"
+                className="w-5 h-5 shrink-0 rounded-full border border-slate-300 dark:border-slate-600 flex items-center justify-center leading-none text-[11px]"
                 style={{ backgroundColor: c.value || 'transparent' }}
               >
                 {!c.value && '×'}
@@ -203,7 +235,7 @@ export const FloatingFormatBar: React.FC = () => {
             ))}
             <label
               title="自定义文字颜色"
-              className="inline-flex items-center h-5 px-1.5 rounded-full border border-dashed border-slate-300 dark:border-slate-600 text-[10px] text-slate-500 hover:border-slate-500 cursor-pointer"
+              className="inline-flex items-center justify-center shrink-0 whitespace-nowrap h-6 px-2.5 rounded-full border border-dashed border-slate-300 dark:border-slate-600 text-[11px] leading-none text-slate-600 dark:text-slate-300 hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent-text)] cursor-pointer transition"
             >
               调色
               <input

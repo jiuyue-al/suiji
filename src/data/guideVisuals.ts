@@ -71,7 +71,8 @@ export const GUIDE_IMG_VOICE_AND_SPOTLIGHT = svgToDataUrl(`
   <text x="36" y="38" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="700" fill="#334155">① 全局智能工具栏（电脑任意位置按 Ctrl + Space 随鼠标呼出）</text>
   <rect x="36" y="54" width="768" height="118" rx="22" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3" filter="url(#sh2)"/>
   <circle cx="72" cy="94" r="14" fill="#eef2ff"/>
-  <text x="72" y="99" text-anchor="middle" font-size="15">🍀</text>
+  <path d="M72 83.5C72.4 90.2 73.9 93.2 82.5 93.8C73.9 94.4 72.4 97.4 72 104.2C71.6 97.4 70.1 94.4 61.5 93.8C70.1 93.2 71.6 90.2 72 83.5Z" fill="#4f46e5"/>
+  <circle cx="79.5" cy="86.5" r="1.4" fill="#6366f1" opacity="0.8"/>
   <text x="98" y="99" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#1e293b">帮我把刚才的《拉片指南》补充一节“声音与配乐分析”</text>
   <!-- Right mic & send -->
   <circle cx="724" cy="94" r="16" fill="#f1f5f9"/>
@@ -316,7 +317,7 @@ export const GUIDE_IMG_MOBILE_GUIDE = svgToDataUrl(`
   <circle cx="504" cy="252" r="6.5" fill="#a855f7" stroke="#334155" stroke-width="1.2"/>
   <rect x="315" y="282" width="210" height="32" rx="12" fill="#fff1f2" stroke="#fecdd3"/>
   <text x="420" y="302" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="11" font-weight="600" fill="#be123c">删除 / 移入回收站</text>
-  <text x="420" y="346" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="10" fill="#94a3b8">四叶草 AI 助手 · 顶栏返回+设置大热区</text>
+  <text x="420" y="346" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="10" fill="#94a3b8">随记星芒 AI 助手 · 顶栏返回+设置大热区</text>
 
   <!-- Phone 3: MindMap Touch + Node Bar -->
   <rect x="566" y="56" width="246" height="320" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shm)"/>
@@ -410,7 +411,112 @@ export const GUIDE_IMG_TABLET_GUIDE = svgToDataUrl(`
   <text x="360" y="342" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">导图</text>
   <rect x="394" y="325" width="68" height="26" rx="13" fill="#637d96"/>
   <text x="428" y="342" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="11" font-weight="600" fill="#ffffff">+ 新建</text>
-  <text x="498" y="342" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">🍀 AI</text>
+  <text x="498" y="342" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">✦ AI</text>
   <text x="580" y="342" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">⚙ 设置</text>
+</svg>
+`);
+
+export const GUIDE_IMG_SNIP_PIN_REFBOARD = svgToDataUrl(`
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="360" viewBox="0 0 840 360">
+  <defs>
+    <filter id="shs" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+  <rect width="840" height="360" rx="18" fill="#f8fafc"/>
+  <!-- Left: Snipaste-style Global Screenshot & OCR -->
+  <rect x="20" y="20" width="388" height="320" rx="14" fill="#ffffff" stroke="#e2e8f0" filter="url(#shs)"/>
+  <text x="38" y="48" font-family="Microsoft YaHei, sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">① 桌面全域截图 · 离线 OCR 识字 · 屏幕贴图</text>
+  <rect x="38" y="64" width="352" height="162" rx="10" fill="#eef2f6" stroke="#cbd5e1"/>
+  <!-- Highlighted selection box -->
+  <rect x="64" y="84" width="224" height="106" rx="4" fill="#ffffff" stroke="#00a8ff" stroke-width="2.5"/>
+  <circle cx="64" cy="84" r="4" fill="#ffffff" stroke="#00a8ff" stroke-width="2"/>
+  <circle cx="288" cy="84" r="4" fill="#ffffff" stroke="#00a8ff" stroke-width="2"/>
+  <circle cx="64" cy="190" r="4" fill="#ffffff" stroke="#00a8ff" stroke-width="2"/>
+  <circle cx="288" cy="190" r="4" fill="#ffffff" stroke="#00a8ff" stroke-width="2"/>
+  <rect x="64" y="68" width="84" height="16" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="106" y="79.5" text-anchor="middle" font-family="Consolas, monospace" font-size="9.5" fill="#1e293b">1280 × 720</text>
+  <text x="80" y="116" font-family="Microsoft YaHei, sans-serif" font-size="12" font-weight="600" fill="#1e293b">原生秒开 · 自动识别窗口边界</text>
+  <text x="80" y="138" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• F1 截图 / F3 剪贴板贴图</text>
+  <text x="80" y="156" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• Ctrl+O 本地离线识字并复制</text>
+  <text x="80" y="174" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 按 C 复制放大镜色值</text>
+  <!-- Magnifier HUD -->
+  <rect x="300" y="90" width="78" height="82" rx="8" fill="#ffffff" stroke="#cbd5e1" filter="url(#shs)"/>
+  <rect x="308" y="98" width="62" height="44" rx="4" fill="#1e293b"/>
+  <line x1="339" y1="98" x2="339" y2="142" stroke="#38bdf8" stroke-width="1"/>
+  <line x1="308" y1="120" x2="370" y2="120" stroke="#38bdf8" stroke-width="1"/>
+  <rect x="308" y="148" width="10" height="10" rx="2" fill="#00a8ff"/>
+  <text x="322" y="157" font-family="Consolas, monospace" font-size="9" font-weight="600" fill="#1e293b">#00A8FF</text>
+  <!-- Action toolbar -->
+  <rect x="48" y="198" width="332" height="24" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="214" y="213.5" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="10" fill="#334155">□ ○ ↗ ✎ ⊞ T   |   📌 贴图   ⊞ 参考板   识字   ✓ 复制</text>
+  <!-- Bottom tips -->
+  <text x="38" y="256" font-family="Microsoft YaHei, sans-serif" font-size="11.5" font-weight="600" fill="#334155">贴图置顶快捷操作：</text>
+  <text x="38" y="278" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 滚轮左上角锚点平滑缩放 · Ctrl+滚轮调透明度</text>
+  <text x="38" y="298" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• R 旋转 / H·V 翻转 / G 灰度 / 空格恢复 100%</text>
+  <text x="38" y="318" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 右键支持 OCR 识字、放入参考板或插入当前笔记</text>
+
+  <!-- Right: PureRef-style Reference Board -->
+  <rect x="428" y="20" width="392" height="320" rx="14" fill="#ffffff" stroke="#e2e8f0" filter="url(#shs)"/>
+  <text x="446" y="48" font-family="Microsoft YaHei, sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">② 自由参考图看板（PureRef 风格无限画布）</text>
+  <!-- Top mini bar -->
+  <rect x="446" y="62" width="356" height="26" rx="8" fill="#f1f5f9" stroke="#e2e8f0"/>
+  <text x="460" y="79" font-family="Microsoft YaHei, sans-serif" font-size="10" font-weight="600" fill="#334155">默认参考板 +   |   添图  T文字  整理排版  ☀/☾  棋盘格  置顶</text>
+  <!-- Infinite canvas with checkerboard/dots -->
+  <rect x="446" y="96" width="356" height="176" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <rect x="466" y="114" width="136" height="96" rx="8" fill="#dbeafe" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="534" y="158" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="11" font-weight="600" fill="#1e40af">高清原图无损显示</text>
+  <text x="534" y="176" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="9.5" fill="#3b82f6">支持自由裁剪 / 翻转 / 灰度</text>
+  <rect x="618" y="122" width="164" height="72" rx="10" fill="#ffffff" stroke="#94a3b8" filter="url(#shs)"/>
+  <text x="634" y="148" font-family="Microsoft YaHei, sans-serif" font-size="11.5" font-weight="600" fill="#1e293b">分镜参考分组标题</text>
+  <text x="634" y="168" font-family="Microsoft YaHei, sans-serif" font-size="10" fill="#64748b">双击编辑 · 底部字号/配色栏</text>
+  <rect x="520" y="232" width="212" height="28" rx="9" fill="#ffffff" stroke="#cbd5e1" filter="url(#shs)"/>
+  <text x="626" y="250" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="10" fill="#334155">裁剪  |  灰度  |  1:1  |  贴图  |  🗑 删除</text>
+  <text x="446" y="298" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 支持脱离独立置顶窗口、透明棋盘格、网页直接拖图</text>
+  <text x="446" y="318" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• Ctrl+Shift+R 秒开参考板 · 全部删除带确认且 Ctrl+Z 可撤回</text>
+</svg>
+`);
+
+export const GUIDE_IMG_THEME_AND_BG = svgToDataUrl(`
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="320" viewBox="0 0 840 320">
+  <defs>
+    <filter id="sht2" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="840" height="320" rx="18" fill="#f8fafc"/>
+  <!-- Left: Global Theme & Saturation -->
+  <rect x="20" y="20" width="400" height="280" rx="14" fill="#ffffff" stroke="#e2e8f0" filter="url(#sht2)"/>
+  <text x="38" y="48" font-family="Microsoft YaHei, sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">① 12 套美学配色 × 全局色彩饱和度 × 侧栏高亮</text>
+  <!-- Color swatches row -->
+  <rect x="38" y="64" width="84" height="36" rx="9" fill="#5e6ad2"/>
+  <text x="80" y="86" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="10.5" font-weight="600" fill="#ffffff">极客靛蓝</text>
+  <rect x="130" y="64" width="84" height="36" rx="9" fill="#5f7d6b"/>
+  <text x="172" y="86" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="10.5" font-weight="600" fill="#ffffff">森系抹茶</text>
+  <rect x="222" y="64" width="84" height="36" rx="9" fill="#c9785d"/>
+  <text x="264" y="86" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="10.5" font-weight="600" fill="#ffffff">珊瑚晚霞</text>
+  <rect x="314" y="64" width="88" height="36" rx="9" fill="#111111"/>
+  <text x="358" y="86" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="10.5" font-weight="600" fill="#ffffff">苹果极简</text>
+  <!-- Saturation slider -->
+  <text x="38" y="128" font-family="Microsoft YaHei, sans-serif" font-size="11.5" font-weight="600" fill="#334155">全局色彩饱和度（50% – 180%，不影响图片原色）</text>
+  <rect x="38" y="140" width="364" height="6" rx="3" fill="#e2e8f0"/>
+  <rect x="38" y="140" width="224" height="6" rx="3" fill="#5e6ad2"/>
+  <circle cx="262" cy="143" r="7" fill="#5e6ad2" stroke="#ffffff" stroke-width="2"/>
+  <text x="38" y="176" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 柔和低饱和 70%  ·  默认 100%  ·  清透鲜明 135%  ·  活力 170%</text>
+  <text x="38" y="204" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 自定义配色自动同步当前色卡，支持独立微调「侧栏高亮」</text>
+  <text x="38" y="232" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 4 套文件标注色板：莫兰迪 / 苹果鲜明 / 马卡龙 / 复古墨色</text>
+  <text x="38" y="260" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 全部外观修改纳入 30 步 Ctrl+Z 全局撤回，重置均有确认</text>
+
+  <!-- Right: Note Background Image & Seamless Mirror Tile -->
+  <rect x="436" y="20" width="384" height="280" rx="14" fill="#ffffff" stroke="#e2e8f0" filter="url(#sht2)"/>
+  <text x="454" y="48" font-family="Microsoft YaHei, sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">② 单篇 / 全局笔记背景图与无缝镜像拼贴</text>
+  <rect x="454" y="64" width="348" height="122" rx="12" fill="#e8f1f8" stroke="#bfdbfe"/>
+  <rect x="478" y="82" width="300" height="86" rx="10" fill="#ffffff" fill-opacity="0.88" stroke="#cbd5e1"/>
+  <text x="496" y="110" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="700" fill="#0f172a">自定义纸张与氛围背景</text>
+  <text x="496" y="132" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 智能填充 / 双层模糊补边 / 拉伸 / 材质拼贴</text>
+  <text x="496" y="152" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 支持「镜像边缘无缝拼贴」+ 透明度/柔化调节</text>
+  <text x="454" y="216" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 文档右上角外观按钮可一键切换「仅本篇」或「全局默认」</text>
+  <text x="454" y="244" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 纸张纹理内置：纯净 / 米白纸 / 奶油格 / 复古格 / 牛皮纸 / 点阵</text>
+  <text x="454" y="272" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#475569">• 深色模式自动柔和护眼，正文始终清晰易读</text>
 </svg>
 `);

@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Sparkles,
   Settings2,
   Loader2,
   Plus,
@@ -8,13 +7,14 @@ import {
   Check,
   X,
   FileText,
-  Wand2,
   ArrowRight,
   Folder,
   Mic,
   Image as ImageIcon,
   FileUp,
   FolderOutput,
+  ChevronDown,
+  Tag,
 } from 'lucide-react';
 import {
   DEFAULT_AI_OUTLINE_PRESETS,
@@ -110,6 +110,35 @@ export const AICreateView: React.FC = () => {
   const [showApiConfig, setShowApiConfig] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [folderMenuOpen, setFolderMenuOpen] = useState(false);
+  const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
+  const folderMenuRef = useRef<HTMLDivElement>(null);
+  const categoryMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!folderMenuOpen && !categoryMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (folderMenuOpen && folderMenuRef.current && !folderMenuRef.current.contains(t)) {
+        setFolderMenuOpen(false);
+      }
+      if (categoryMenuOpen && categoryMenuRef.current && !categoryMenuRef.current.contains(t)) {
+        setCategoryMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFolderMenuOpen(false);
+        setCategoryMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [folderMenuOpen, categoryMenuOpen]);
 
   // Sync if user jumped here specifically for template mode
   React.useEffect(() => {
@@ -308,17 +337,17 @@ export const AICreateView: React.FC = () => {
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs space-y-5">
           {/* Mode Switcher & Target Controls */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-            <div className="inline-flex flex-wrap items-center rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-medium">
+            <div className="inline-flex flex-wrap items-center rounded-xl bg-slate-100/90 dark:bg-slate-800/90 p-1 text-xs font-medium gap-0.5">
               <button
                 type="button"
                 onClick={() => {
                   setMode('document');
                   setAiModalOpen(true, 'document');
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                   mode === 'document'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-slate-700 text-[var(--ui-accent-text)] shadow-xs ring-1 ring-[var(--ui-accent-border)]'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <FileText className="size-3.5" /> 生成大纲
@@ -329,10 +358,10 @@ export const AICreateView: React.FC = () => {
                   setMode('template');
                   setAiModalOpen(true, 'template');
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                   mode === 'template'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-slate-700 text-[var(--ui-accent-text)] shadow-xs ring-1 ring-[var(--ui-accent-border)]'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <LayoutTemplate className="size-3.5" /> 创建模板
@@ -340,10 +369,10 @@ export const AICreateView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setMode('audio')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                   mode === 'audio'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-slate-700 text-[var(--ui-accent-text)] shadow-xs ring-1 ring-[var(--ui-accent-border)]'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <Mic className="size-3.5" /> 语音/音频
@@ -351,21 +380,21 @@ export const AICreateView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setMode('image')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                   mode === 'image'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-slate-700 text-[var(--ui-accent-text)] shadow-xs ring-1 ring-[var(--ui-accent-border)]'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <ImageIcon className="size-3.5" /> 图片识别
+                <ImageIcon className="size-3.5" /> 图片识别 / 压缩
               </button>
               <button
                 type="button"
                 onClick={() => setMode('doc')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                   mode === 'doc'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-slate-700 text-[var(--ui-accent-text)] shadow-xs ring-1 ring-[var(--ui-accent-border)]'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <FileUp className="size-3.5" /> 文档提取/转换
@@ -374,34 +403,119 @@ export const AICreateView: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {!isTemplateMode && (
-                <div className="flex items-center gap-1.5">
-                  <Folder className="w-3.5 h-3.5 text-slate-400" />
-                  <select
-                    value={targetFolderId}
-                    onChange={(e) => setTargetFolderId(e.target.value)}
-                    className="rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 text-xs outline-none text-slate-700 dark:text-slate-200"
+                <div ref={folderMenuRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFolderMenuOpen((v) => !v);
+                      setCategoryMenuOpen(false);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                      folderMenuOpen
+                        ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-[var(--ui-accent-border)]'
+                    }`}
                   >
-                    <option value="">保存到根目录</option>
-                    {folders.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        📁 {f.name}
-                      </option>
-                    ))}
-                  </select>
+                    <Folder className="w-3.5 h-3.5 text-[var(--ui-accent)] shrink-0" />
+                    <span className="max-w-[130px] truncate">
+                      {targetFolderId
+                        ? folders.find((f) => f.id === targetFolderId)?.name || '保存到根目录'
+                        : '保存到根目录'}
+                    </span>
+                    <ChevronDown className={`w-3.5 h-3.5 opacity-60 transition-transform ${folderMenuOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {folderMenuOpen && (
+                    <div className="absolute left-0 top-full mt-1.5 z-40 w-52 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl space-y-0.5 animate-pop">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTargetFolderId('');
+                          setFolderMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                          targetFolderId === ''
+                            ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-semibold'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <Folder className="w-3.5 h-3.5 opacity-70 shrink-0" />
+                          <span className="truncate">保存到根目录</span>
+                        </span>
+                        {targetFolderId === '' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                      {folders.map((f) => {
+                        const active = targetFolderId === f.id;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => {
+                              setTargetFolderId(f.id);
+                              setFolderMenuOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                              active
+                                ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-semibold'
+                                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 truncate">
+                              <Folder className="w-3.5 h-3.5 text-[var(--ui-accent)] opacity-80 shrink-0" />
+                              <span className="truncate">{f.name}</span>
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
-              <select
-                value={targetCategory}
-                onChange={(e) => setTargetCategory(e.target.value)}
-                className="rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 text-xs outline-none text-slate-700 dark:text-slate-200"
-              >
-                {categories.map((c) => (
-                  <option key={c} value={c}>
-                    分类：{c}
-                  </option>
-                ))}
-              </select>
+              <div ref={categoryMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategoryMenuOpen((v) => !v);
+                    setFolderMenuOpen(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                    categoryMenuOpen
+                      ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-[var(--ui-accent-border)]'
+                  }`}
+                >
+                  <Tag className="w-3.5 h-3.5 text-[var(--ui-accent)] shrink-0" />
+                  <span className="max-w-[110px] truncate">分类：{targetCategory}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 opacity-60 transition-transform ${categoryMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {categoryMenuOpen && (
+                  <div className="absolute left-0 top-full mt-1.5 z-40 w-44 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl space-y-0.5 animate-pop">
+                    {categories.map((c) => {
+                      const active = targetCategory === c;
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => {
+                            setTargetCategory(c);
+                            setCategoryMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                            active
+                              ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-semibold'
+                              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <span className="truncate">{c}</span>
+                          {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               {addingCat ? (
                 <div className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-1">
@@ -525,8 +639,8 @@ export const AICreateView: React.FC = () => {
                     title={s.instruction}
                     className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium border cursor-pointer transition ${
                       isSelected
-                        ? 'border-slate-300 dark:border-slate-600 bg-slate-200/90 dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] shadow-xs'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[var(--ui-accent-border)] hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     {isSelected && <Check className="w-3 h-3" />}
@@ -570,7 +684,7 @@ export const AICreateView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleAddCustomPreset}
-                    className="rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white px-3 py-1.5 font-semibold hover:bg-slate-300 dark:hover:bg-slate-600"
+                    className="rounded-lg bg-[var(--ui-accent)] text-white px-3 py-1.5 font-semibold hover:brightness-95 transition"
                   >
                     保存
                   </button>
@@ -604,7 +718,7 @@ export const AICreateView: React.FC = () => {
                 ? '描述你想定制的可复用模板，例如：「一套用于每期 B 站影视特效教程的脚本与工程检查模板」...(Ctrl+Enter 生成)'
                 : '输入你的主题、视频选题或零散想法，不选上方风格也可完全自由发挥...(Ctrl+Enter 生成)'
             }
-            className="w-full resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100 outline-none focus:border-slate-400 dark:focus:border-slate-500 focus:bg-white dark:focus:bg-slate-800 transition-colors"
+            className="w-full resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] focus:bg-white dark:focus:bg-slate-800 transition-colors"
           />
 
           {/* Quick Inspiration Pills */}
@@ -636,9 +750,9 @@ export const AICreateView: React.FC = () => {
               type="button"
               disabled={loading || !prompt.trim()}
               onClick={handleGenerate}
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900 px-5 py-2 text-xs font-medium shadow-xs hover:bg-slate-700 dark:hover:bg-slate-200 disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-xl bg-[var(--ui-accent)] text-white px-5 py-2 text-xs font-semibold shadow-sm hover:brightness-95 disabled:opacity-45 transition"
             >
-              {loading ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />}
+              {loading ? <Loader2 className="size-3.5 animate-spin" /> : <CloverAIIcon className="size-3.5" />}
               {loading
                 ? isTemplateMode
                   ? '正在生成模板...'

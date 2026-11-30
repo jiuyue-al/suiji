@@ -9,6 +9,7 @@ import {
   Sparkles,
   Plus,
   X,
+  Disc3,
 } from 'lucide-react';
 import { OpenTab } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
@@ -21,6 +22,7 @@ const TabIcon: React.FC<{ kind: OpenTab['kind'] }> = ({ kind }) => {
   if (kind === 'graph') return <Share2 className="size-3.5 shrink-0 opacity-70" />;
   if (kind === 'templates') return <LayoutTemplate className="size-3.5 shrink-0 opacity-70" />;
   if (kind === 'ai-create') return <CloverAIIcon className="size-3.5 shrink-0 text-[var(--ui-accent)]" />;
+  if (kind === 'vinyl') return <Disc3 className="size-3.5 shrink-0 text-[var(--ui-accent)]" />;
   return <Folder className="size-3.5 shrink-0 opacity-70" />;
 };
 

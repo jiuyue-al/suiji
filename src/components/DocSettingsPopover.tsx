@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { confirmDialog } from './ConfirmDialog';
 import { SlidersHorizontal, Printer, Presentation, Network, RotateCcw, Upload, X, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { AppSettings, DocBackgroundConfig, DocBgFitMode } from '../types';
@@ -270,13 +271,20 @@ export const DocSettingsPopover: React.FC = () => {
               <button
                 type="button"
                 title="恢复默认"
-                onClick={() => {
-                  if (!window.confirm('确定要将页面排版设置恢复为默认值吗？（支持 Ctrl+Z 撤回）')) return;
+                onClick={async () => {
+                  const ok = await confirmDialog({
+                    title: '恢复默认排版',
+                    message: '确定要将页面排版设置恢复为默认值吗？（支持 Ctrl+Z 撤回）',
+                    confirmText: '恢复默认',
+                    tone: 'accent',
+                  });
+                  if (!ok) return;
                   updateSettings({
                     fontSize: 15,
                     lineHeight: 1.65,
                     fontFamily: 'sans',
                     editorWidth: 'medium',
+                    editorMaxWidth: undefined,
                     showGuideLines: true,
                     showBottomStats: true,
                     paragraphSpacing: 'normal',
@@ -428,7 +436,12 @@ export const DocSettingsPopover: React.FC = () => {
               <div className="space-y-2.5">
                 <Seg
                   value={settings.editorWidth}
-                  onChange={(id) => updateSettings({ editorWidth: id as AppSettings['editorWidth'] })}
+                  onChange={(id) =>
+                    updateSettings({
+                      editorWidth: id as AppSettings['editorWidth'],
+                      editorMaxWidth: undefined,
+                    })
+                  }
                   options={[
                     { id: 'narrow', label: '窄' },
                     { id: 'medium', label: '中' },
@@ -436,6 +449,38 @@ export const DocSettingsPopover: React.FC = () => {
                     { id: 'full', label: '全宽' },
                   ]}
                 />
+                {settings.editorWidth !== 'full' && (
+                  <div className="rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 px-2.5 py-2">
+                    <div className="flex items-center justify-between text-[11px] mb-1">
+                      <span className="text-slate-500 dark:text-slate-400">自定义版心宽度</span>
+                      <span className="font-mono font-medium text-[var(--ui-accent-text)]">
+                        {settings.editorMaxWidth ??
+                          (settings.editorWidth === 'narrow'
+                            ? 720
+                            : settings.editorWidth === 'wide'
+                            ? 1280
+                            : 960)}{' '}
+                        px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={640}
+                      max={1800}
+                      step={20}
+                      value={
+                        settings.editorMaxWidth ??
+                        (settings.editorWidth === 'narrow'
+                          ? 720
+                          : settings.editorWidth === 'wide'
+                          ? 1280
+                          : 960)
+                      }
+                      onChange={(e) => updateSettings({ editorMaxWidth: Number(e.target.value) })}
+                      className="w-full accent-[var(--ui-accent)]"
+                    />
+                  </div>
+                )}
                 <Seg
                   value={settings.paragraphSpacing ?? 'normal'}
                   onChange={(id) => updateSettings({ paragraphSpacing: id as AppSettings['paragraphSpacing'] })}

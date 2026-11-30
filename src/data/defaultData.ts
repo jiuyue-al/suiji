@@ -4,7 +4,9 @@ import {
   GUIDE_IMG_KANBAN_AND_AI,
   GUIDE_IMG_MINDMAP_SIX_MODES,
   GUIDE_IMG_OUTLINE_AND_NAV,
+  GUIDE_IMG_SNIP_PIN_REFBOARD,
   GUIDE_IMG_TABLET_GUIDE,
+  GUIDE_IMG_THEME_AND_BG,
   GUIDE_IMG_VOICE_AND_SPOTLIGHT,
 } from './guideVisuals';
 import mobileHomeCreateImg from '../assets/guide/mobile-home-create.jpg';
@@ -59,9 +61,13 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
             isTodo: true,
             completed: false,
           }),
+          createNode('<b>互动表格、现代书签与独立内嵌导图</b>：任意行输入 <code>/</code> 即可插入<b>互动表格</b>（支持暗色标题/内容占位提示、一键加行加列、删除行列与复制 Markdown）、<b>现代网址书签卡片</b>（自动提取站点图标与标题），以及<b>独立内嵌思维导图</b>（自带独立节点树，支持中键平移、滚轮缩放、拖线新建与一键进入全屏专注制作）。', {
+            isTodo: true,
+            completed: false,
+          }),
         ],
       }),
-      createNode('二、6 套思维导图模式与全端丝滑触控 #思维导图', {
+      createNode('二、6 套思维导图、拖线新建与多笔刷自由画板 #思维导图', {
         heading: 1,
         blockBg: 'blue',
         image: GUIDE_IMG_MINDMAP_SIX_MODES,
@@ -70,7 +76,15 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
             isTodo: true,
             completed: false,
           }),
+          createNode('<b>右侧端口拖线新建与自由连线</b>：悬停或选中节点，右侧居中的 <code>+</code> 端口支持<b>单击新建子节点</b>、<b>按住拖到空白处按落点精准生成节点</b>，或<b>直接拖到另一节点上连线挂载</b>，构思发散如同白板连线般直观。', {
+            isTodo: true,
+            completed: false,
+          }),
           createNode('<b>全端自然缩放与原地无毛刺编辑</b>：桌面端支持滚轮缩放与中键/空格平移；手机与平板支持<b>双指捏合缩放、单指任意位置平移与 2 指→1 指无缝衔接</b>；双击或点击编辑即可原地透明输入（手机端自动弹出 16px 底部编辑条）。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>多笔刷自由画板手绘坞</b>：切换顶部「自由画板」即可使用底部全中文手绘工具坞，内置<b>铅笔、钢笔、马克笔、荧光笔、蜡笔与橡皮擦</b>，支持 8 色快捷盘、自定义调色与三档笔触粗细，随时涂鸦草图或批注灵感。', {
             isTodo: true,
             completed: false,
           }),
@@ -96,12 +110,12 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
           createNode('<b>全局浮动便利贴</b>：按 <code>Ctrl + ·</code> 随时呼出便利贴速记，点击主窗口右上角图钉可置顶软件。'),
         ],
       }),
-      createNode('四、AI 四叶草多模态工作台与项目看板时间轴 #AI与排期', {
+      createNode('四、随记星芒 AI 多模态工作台与项目看板时间轴 #AI与排期', {
         heading: 1,
         blockBg: 'green',
         image: GUIDE_IMG_KANBAN_AND_AI,
         children: [
-          createNode('<b>全能四叶草 AI 助手</b>：点击顶部或右下角四叶草图标展开，支持上传<b>图片（多模态识图）、文档（Word/PDF/MD/TXT）、音频与视频（自动转文字分析）</b>；输入 <code>@</code> 可引用任意工作区笔记。', {
+          createNode('<b>全能随记星芒 AI 助手</b>：点击顶部或右下角星芒图标展开，支持上传<b>图片（多模态识图）、文档（Word/PDF/MD/TXT）、音频与视频（自动转文字分析）</b>；输入 <code>@</code> 可引用任意工作区笔记。', {
             isTodo: true,
             completed: false,
           }),
@@ -111,14 +125,62 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
           }),
         ],
       }),
-      createNode('五、自动检查更新、覆盖升级与个性化设置 #视图与设置', {
+      createNode('五、桌面端专属效率三件套：全域截图识字 × 屏幕贴图 × 自由参考板 #截图与参考板', {
+        heading: 1,
+        blockBg: 'blue',
+        image: GUIDE_IMG_SNIP_PIN_REFBOARD,
+        children: [
+          createNode('<b>全域原生截图与本地离线 OCR 识字</b>：在电脑任意界面按 <code>F1</code>（或点击顶栏剪刀图标）秒开截图，支持<b>自动识别窗口边界（左键单击直选 / 拖动自由框选 / 右键取消或退出）</b>；框选后鼠标移入区域仍可随时用像素放大镜按 <code>C</code> 复制色值，按 <code>Ctrl + O</code> 或点击「识字」离线识别图中文字并自动复制。', {
+            isTodo: true,
+            completed: false,
+            children: [
+              createNode('若后台同时运行了 Snipaste 等截图软件占用 <code>F1</code>，可退出冲突软件或在「偏好设置 → 快捷键」中为随记更换自定义按键（如 <code>Alt + A</code> / <code>F2</code>）。'),
+              createNode('截图内支持矩形、椭圆、箭头、画笔、马赛克、文字标注，方向键 <code>↑↓←→</code> 可 1px 精准微调选区位置。'),
+            ],
+          }),
+          createNode('<b>屏幕置顶贴图（Pin）</b>：截图后点击「贴图」（或按 <code>Ctrl + T</code> / 剪贴板图片按 <code>F3</code>）原位 1:1 置顶悬浮到桌面；滚轮以左上角为锚点平滑缩放、<code>Ctrl + 滚轮</code> 调透明度、<code>R</code> 旋转、<code>H / V</code> 翻转、<code>G</code> 灰度预览、空格恢复 100%，右键支持 OCR 识字、放入参考板或插入当前笔记。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>PureRef 风格自由参考图看板（含磁吸对齐）</b>：按 <code>Ctrl + Shift + R</code> 或点击顶栏「参考板」打开，支持<b>独立置顶窗口、明暗主题与 PS 透明棋盘格底纹、浏览器直接拖入原图、拖拽自动磁吸对齐参考线（按住 Alt 临时自由摆放）、双击添加富文本分组卡片、无损自由裁剪与 Ctrl + Z 撤回</b>，非常适合画师、剪辑师与设计师收集视觉参考。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>页面关系知识图谱</b>：在左侧进入「页面关系图」，自动串联双链与标签网络；拖拽节点松手即固定不回弹，鼠标悬停 0.5 秒柔和聚焦关联节点，右上角「图谱设置」可按视觉与力学分组精细调节。', {
+            isTodo: true,
+            completed: false,
+          }),
+        ],
+      }),
+      createNode('六、美学配色、自定义版心宽度、色卡导入与黑胶工坊 #外观与个性化', {
+        heading: 1,
+        blockBg: 'yellow',
+        image: GUIDE_IMG_THEME_AND_BG,
+        children: [
+          createNode('<b>12 套美学配色 × 自定义标注色板 × 色卡导入</b>：进入「设置 → 外观与主题」可切换 12 套主题色卡并通过 <b>50%–180% 饱和度滑块</b>微调观感；文件标注色支持<b>逐色自定义取色</b>与一键导入 <code>.json / .css / .gpl / .txt</code> 色卡，同时支持自定义<b>页面版心宽度（640–1800px / 全宽）</b>及全局 UI 字体与小字号。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>单篇 / 全局自定义背景图与无缝镜像拼贴</b>：点击文档右上角外观设置，可为「仅本篇」或「全局」导入自定义背景图，支持<b>智能填充 / 双层模糊补边 / 拉伸 / 材质拼贴（含镜像边缘无缝拼贴）</b>及透明度/柔化调节。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>30 步全局撤回与防误触确认</b>：所有删除与重置操作均带统一的应用内二次确认弹窗，偏好设置与配色修改同样纳入 <code>Ctrl + Z</code> 撤回栈，放心大胆调教你的专属界面。'),
+          createNode('<b>彩蛋专属：黑胶唱片工坊</b>：解锁隐藏彩蛋后可在左侧开启「黑胶唱片工坊」，汇集原创与典藏黑胶、互动搓碟与声波光环、右侧沉浸式滚动歌词与歌单/网易云同步、自定义工坊背景与毛玻璃播放条，并在右上角「设计台与设置」中用 AI 按内置大师规范生成你的专属黑胶。'),
+        ],
+      }),
+      createNode('七、一键分享链接、拖拽导入、自动更新与本地工具箱 #视图与设置', {
         heading: 1,
         blockBg: 'gray',
         embedMindMap: true,
         children: [
+          createNode('<b>毫秒级笔记分享链接与一键拖拽导入</b>：点击文档顶部「分享」可瞬间生成压缩分享链接、导出高清长图或打包 <code>.suiji</code> 分享文件；收到他人的笔记后，点击文档顶部「导入」或在软件任意位置<b>直接拖入 <code>.suiji / .md / .opml</code> 文件</b>即可导入——若当前已打开文档，将自动写入该文档中，否则自动创建新文档。', {
+            isTodo: true,
+            completed: false,
+          }),
+          createNode('<b>三端各有专属交互手册</b>：桌面端（Windows / macOS / Linux）请阅读本篇；手机触控端与 iPad 平板端请分别查看同目录下的<b>《📱 手机端专属操作手册》</b>与<b>《📲 iPad / 平板端专属操作手册》</b>。'),
           createNode('<b>自动发现新版本与一键覆盖升级</b>：软件后台自动静默检测新版本，有更新时会在「设置」处显示 <code>NEW</code> / 小红点，自动匹配当前平台安装包；覆盖安装直接替换旧版本，<b>全部笔记、图片与偏好记录完整保留</b>。'),
-          createNode('<b>文档格式互转与本地工具箱</b>：在「AI 智能创建 → 文档提取/转换」中可本地完成 Word / PDF / Markdown / TXT / HTML 互转、加密音乐解锁与 OCR 识图。'),
-          createNode('<b>自由配色与一键换机</b>：文件夹与文档均支持莫兰迪预设与自定义取色；所有数据纯本地保存，支持 <code>.suiji</code> 打包分享与一键整机迁移。'),
+          createNode('<b>文档格式互转与本地工具箱</b>：在「AI 智能创建 → 文档提取/转换」中可本地完成 Word / PDF / Markdown / TXT / HTML 互转、加密音乐解锁与 OCR 识图；所有数据纯本地保存，支持 <code>.suiji</code> 打包分享与一键整机迁移。'),
         ],
       }),
     ],
@@ -157,7 +219,7 @@ export function createMobileManualDocument(folderId: string | null = null): Docu
             completed: false,
           }),
           createNode('<b>建完留在当前列表，所见即所得</b>：输入名称点击「确认创建」后，不会强行跳走，新文档或新文件夹直接出现在当前列表中，方便连续整理。'),
-          createNode('<b>两种底栏风格随心切换</b>：进入「空间 → 快捷设置」可一键切换<b>悬浮胶囊（首页 / + / 空间）</b>或<b>贴底五键 Dock（文档 / 看板 / + / 四叶草 AI / 空间）</b>。'),
+          createNode('<b>两种底栏风格随心切换</b>：进入「空间 → 快捷设置」可一键切换<b>悬浮胶囊（首页 / + / 空间）</b>或<b>贴底五键 Dock（文档 / 看板 / + / 星芒 AI / 空间）</b>。'),
           createNode('<b>子页面统一顶部返回</b>：从空间点进项目看板、日历、便利贴墙、知识关系图谱或模板库后，点击左上角「←」即可一键返回。'),
         ],
       }),
@@ -179,7 +241,7 @@ export function createMobileManualDocument(folderId: string | null = null): Docu
         blockBg: 'blue',
         image: mobileOutlineVoicePaletteImg,
         children: [
-          createNode('<b>点击任意一行直接打字，用底部快捷栏控层级</b>：无需电脑 Tab 键，编辑大纲时直接点击底部悬浮工具条即可完成<b>「+ 新建节点」「向左反缩进」「向右缩进」「展开/折叠层级」「本页搜索」「排版快捷设置」「打开四叶草 AI 助手」</b>。', {
+          createNode('<b>点击任意一行直接打字，用底部快捷栏控层级</b>：无需电脑 Tab 键，编辑大纲时直接点击底部悬浮工具条即可完成<b>「+ 新建节点」「向左反缩进」「向右缩进」「展开/折叠层级」「本页搜索」「排版快捷设置」「打开星芒 AI 助手」</b>。', {
             isTodo: true,
             completed: false,
           }),
@@ -191,7 +253,7 @@ export function createMobileManualDocument(folderId: string | null = null): Docu
               }),
             ],
           }),
-          createNode('<b>四叶草 AI 助手专属手机顶栏</b>：点击四叶草图标全屏打开 AI 助手，左上角为大热区「返回」，右上角集成「模型与 API 设置」「新建对话」「全局设置」，底部支持点选「@」引用任意笔记或点击麦克风语音提问。'),
+          createNode('<b>随记星芒 AI 助手专属手机顶栏</b>：点击星芒图标全屏打开 AI 助手，左上角为大热区「返回」，右上角集成「模型与 API 设置」「新建对话」「全局设置」，底部支持点选「@」引用任意笔记或点击麦克风语音提问。'),
         ],
       }),
       createNode('四、手机端思维导图手势与横向编辑条 #思维导图', {
@@ -219,6 +281,15 @@ export function createMobileManualDocument(folderId: string | null = null): Docu
           }),
           createNode('<b>左右滑动看点点、点圆点查当日笔记</b>：在月度弹窗中，支持<b>直接左右滑动点阵切换月份</b>（或点击顶部 6 个月柱状图快速跳转），点击任意日期圆点即可查看当天记录的文档并一键打开。'),
           createNode('<b>上滑或点击生成高清创作分享卡</b>：在弹窗底部<b>手指上滑</b>（或点击分享按钮），即可自动渲染高清月度创作记录海报，支持保存到相册、系统分享或复制图片。'),
+        ],
+      }),
+      createNode('六、个性化外观、饱和度与跨端同步 #外观与同步', {
+        heading: 1,
+        blockBg: 'yellow',
+        image: GUIDE_IMG_THEME_AND_BG,
+        children: [
+          createNode('<b>12 套主题配色与色彩饱和度</b>：进入「空间 → 全局设置 → 外观与主题」可切换明暗模式、12 套美学配色、50%–180% 色彩饱和度、4 套文件夹标注色板与侧栏高亮色，且支持自定义笔记背景图与无缝拼贴。'),
+          createNode('<b>离线可用与跨端迁移</b>：手机端数据同样 100% 本地保存，支持导出 <code>.suiji</code> 分享包或全量备份 JSON，与电脑桌面端、iPad 平板端无缝互通（注：全局 F1 截图与桌面独立贴图为桌面端专属能力）。'),
         ],
       }),
     ],
@@ -269,7 +340,7 @@ export function createTabletManualDocument(folderId: string | null = null): Docu
         blockBg: 'green',
         image: GUIDE_IMG_MINDMAP_SIX_MODES,
         children: [
-          createNode('<b>底部悬浮创作 Dock</b>：居中常驻「返回 / 大纲 / 导图 / + 新建 / 四叶草 AI / 设置」，双手持握平板时拇指即可高频切换视图与新建内容。'),
+          createNode('<b>底部悬浮创作 Dock</b>：居中常驻「返回 / 大纲 / 导图 / + 新建 / 星芒 AI / 设置」，双手持握平板时拇指即可高频切换视图与新建内容。'),
           createNode('<b>右下角导图专属胶囊（零重叠布局）</b>：平板端导图缩放胶囊自动避开底栏，内置<b>防误触锁定（🔒）、重置偏移、缩放加减、居中适应</b>；点选任意节点后自动浮出<b>「+ 子节点」</b>按钮，不接键盘也能顺手扩展分支。'),
           createNode('<b>悬浮语音与成就提醒互不遮挡</b>：实时语音麦克风自动错位停靠在缩放胶囊上方，解锁成就时横幅优雅停靠在屏幕右上角，绝不挡住任何按钮。'),
         ],
@@ -283,12 +354,14 @@ export function createTabletManualDocument(folderId: string | null = null): Docu
           createNode('<b>大图灯箱预览</b>：点击文档或导图中的任意图片进入大图灯箱，支持双指捏合放大查看细节与单指拖动浏览。'),
         ],
       }),
-      createNode('四、版本更新与多端数据迁移 #更新与数据', {
+      createNode('四、外观主题、版本更新与多端数据迁移 #更新与数据', {
         heading: 1,
         blockBg: 'gray',
+        image: GUIDE_IMG_THEME_AND_BG,
         children: [
+          createNode('<b>大屏个性化外观与背景图</b>：支持 12 套美学配色、50%–180% 全局色彩饱和度、侧栏高亮自定义、单篇/全局笔记背景图（含无缝镜像拼贴）与 4 套文件标注色板，修改均支持撤销。'),
           createNode('<b>自动识别 iPadOS 安装包</b>：有新版本时底部 Dock 设置图标亮起小红点，点开「设置 → 数据与更新」可自动匹配对应平台安装包，覆盖升级完整保留全部笔记记录。'),
-          createNode('<b>跨端无缝流转</b>：通过导出 <code>.suiji</code> 分享包或全量备份 JSON，可在 Windows、macOS、iPad 与手机之间自由迁移文档、图片与文件夹结构。'),
+          createNode('<b>跨端无缝流转</b>：通过导出 <code>.suiji</code> 分享包或全量备份 JSON，可在 Windows、macOS、iPad 与手机之间自由迁移文档、图片与文件夹结构（注：系统级 F1 截图贴图与独立透明参考窗为桌面端专属能力）。'),
         ],
       }),
     ],
@@ -334,7 +407,7 @@ export function createSuijiAdvantagesDocument(folderId: string | null = null): D
           createNode('<b>笔记直接变成项目排期</b>：任意文档一键加入项目看板，时间轴支持添加彩色每日任务块，把“想到的点子”真正落到每一天。'),
         ],
       }),
-      createNode('3. 真正顺手的四叶草 AI 与语音体验（不绑单一厂商）', {
+      createNode('3. 真正顺手的随记星芒 AI 与语音体验（不绑单一厂商）', {
         heading: 2,
         blockBg: 'purple',
         children: [

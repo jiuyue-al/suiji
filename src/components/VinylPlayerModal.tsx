@@ -258,6 +258,7 @@ export const VinylPlayerModal: React.FC = () => {
     activeCdId,
     closeCdPlayer,
     setActiveCdId,
+    setMainView,
     unlockAchievement,
     theme,
   } = useWorkspaceStore();
@@ -525,7 +526,7 @@ export const VinylPlayerModal: React.FC = () => {
               <div className="min-w-0">
                 <div className="text-xs font-bold text-[#786532] dark:text-[#e0cfa0] flex items-center gap-1.5">
                   <span>恭喜达成 37 / 37 全成就圆满彩蛋 · 37℃ 恒温的热爱</span>
-                  <Sparkles className="size-3.5 shrink-0" />
+                  <Disc3 className="size-3.5 shrink-0" />
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
                   已为你随机取出一张典藏黑胶，自动奏响《白色毛衣》
@@ -576,14 +577,26 @@ export const VinylPlayerModal: React.FC = () => {
             </button>
           </div>
 
-          <button
-            type="button"
-            aria-label="关闭唱片机"
-            onClick={closeCdPlayer}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition"
-          >
-            <X className="size-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                closeCdPlayer();
+                setMainView('vinyl');
+              }}
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] px-2.5 py-1 text-xs font-semibold text-[var(--ui-accent-text)] transition"
+            >
+              <Disc3 className="size-3.5" /> 进入黑胶工坊
+            </button>
+            <button
+              type="button"
+              aria-label="关闭唱片机"
+              onClick={closeCdPlayer}
+              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
         </div>
 
         {/* Main Turntable Body */}

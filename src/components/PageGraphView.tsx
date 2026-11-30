@@ -32,6 +32,8 @@ interface SimNode {
   color: string;
   degree: number;
   hv: number;
+  vis: number;
+  pinned?: boolean;
   createdAt: number;
   docId?: string;
   folderId?: string;
@@ -66,6 +68,8 @@ export const PageGraphView: React.FC = () => {
 
   // Interaction refs
   const hoveredIdRef = useRef<string | null>(null);
+  const hoveredRawIdRef = useRef<string | null>(null);
+  const hoverDwellTimerRef = useRef<number | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   const isolatedIdRef = useRef<string | null>(null);
   const dragNodeRef = useRef<{ id: string; moved: boolean; startX: number; startY: number } | null>(null);
@@ -163,6 +167,7 @@ export const PageGraphView: React.FC = () => {
         color: folderColorMap.get(f.id) || '#7b97b4',
         degree: 0,
         hv: 0,
+        vis: 1,
         createdAt: f.createdAt || 0,
         folderId: f.id,
       });
@@ -210,6 +215,7 @@ export const PageGraphView: React.FC = () => {
         color: (doc.folderId && folderColorMap.get(doc.folderId)) || '#94a3b8',
         degree: 0,
         hv: 0,
+        vis: 1,
         createdAt: doc.createdAt || 0,
         docId: doc.id,
         folderId: doc.folderId ?? undefined,
@@ -590,7 +596,7 @@ export const PageGraphView: React.FC = () => {
         const grav = (iso ? 0.002 : 0.006 * p.centerForce) * effAlpha;
         for (let i = 0; i < len; i++) {
           const n = activeNodes[i];
-          if (n.id === draggingId || (iso && n.id === iso)) {
+          if (n.id === draggingId || n.pinned || (iso && n.id === iso)) {
             n.vx = 0;
             n.vy = 0;
             continue;
@@ -667,6 +673,17 @@ export const PageGraphView: React.FC = () => {
 
       const qLower = p.query.trim().toLowerCase();
 
+      // Smoothly interpolate every node's visibility opacity (no jarring snap/flicker!)
+      for (let i = 0; i < activeNodes.length; i++) {
+        const n = activeNodes[i];
+        const matchQuery = !qLower || n.label.toLowerCase().includes(qLower);
+        const isNeighbor = connectedSet ? connectedSet.has(n.id) : false;
+        const isActive = (!connectedSet || isNeighbor) && matchQuery;
+        const targetVis = isActive ? 1 : 0.16;
+        n.vis += (targetVis - n.vis) * 0.14;
+        if (Math.abs(targetVis - n.vis) < 0.004) n.vis = targetVis;
+      }
+
       // Draw edges
       for (let i = 0; i < topology.edges.length; i++) {
         const e = topology.edges[i];
@@ -676,7 +693,7 @@ export const PageGraphView: React.FC = () => {
 
         const isFocusEdge =
           iso !== null || (connectedSet !== null && connectedSet.has(e.from) && connectedSet.has(e.to));
-        const dimmed = connectedSet !== null && !isFocusEdge;
+        const pairVis = Math.min(a.vis, b.vis);
 
         ctx.save();
         ctx.beginPath();
@@ -685,7 +702,7 @@ export const PageGraphView: React.FC = () => {
 
         if (isFocusEdge && (focusId || iso)) {
           ctx.strokeStyle = a.color;
-          ctx.globalAlpha = iso ? 0.58 : 0.78;
+          ctx.globalAlpha = (iso ? 0.58 : 0.78) * pairVis;
           ctx.lineWidth = (iso ? 1.45 : 1.7) / Math.max(0.55, Math.sqrt(cu.k));
           ctx.setLineDash([7, 6]);
           ctx.lineDashOffset = dashOffset;
@@ -698,14 +715,14 @@ export const PageGraphView: React.FC = () => {
               : p.isDark
               ? '#475569'
               : '#cbd5e1';
-          ctx.globalAlpha = dimmed ? 0.07 : 0.45;
+          ctx.globalAlpha = 0.45 * pairVis;
           ctx.lineWidth = (e.kind === 'link' ? 1.4 : 0.9) / Math.max(0.55, Math.sqrt(cu.k));
           if (e.kind === 'tag') ctx.setLineDash([3, 3]);
         }
         ctx.stroke();
 
         // Optional arrowheads
-        if (p.showArrows && !dimmed) {
+        if (p.showArrows && pairVis > 0.35) {
           const angle = Math.atan2(b.y - a.y, b.x - a.x);
           const tipX = b.x - Math.cos(angle) * (b.r * p.nodeScale + 4);
           const tipY = b.y - Math.sin(angle) * (b.r * p.nodeScale + 4);
@@ -728,20 +745,20 @@ export const PageGraphView: React.FC = () => {
         const matchQuery = !qLower || n.label.toLowerCase().includes(qLower);
         const isFocused = focusId === n.id || iso === n.id;
         const isNeighbor = connectedSet ? connectedSet.has(n.id) : false;
-        const active = (!connectedSet || isNeighbor) && matchQuery;
+        const isSelected = selectedIdRef.current === n.id || iso === n.id;
         const radius = (n.r + 2.4 * n.hv) * p.nodeScale * (1 + 0.1 * n.hv);
 
         ctx.save();
-        ctx.globalAlpha = active ? 1 : 0.15;
+        ctx.globalAlpha = n.vis;
 
-        // Soft breathing halo on hover/focus/isolated center
-        if (n.hv > 0.04 || iso === n.id) {
+        // Soft breathing halo on hover/focus/selected/isolated center
+        if (n.hv > 0.04 || isSelected) {
           ctx.beginPath();
-          ctx.arc(n.x, n.y, radius + 5 + pulsePhase * 2.5, 0, Math.PI * 2);
+          ctx.arc(n.x, n.y, radius + 5.5 + pulsePhase * 2.2, 0, Math.PI * 2);
           ctx.fillStyle = n.color;
-          ctx.globalAlpha = (active ? 0.18 + pulsePhase * 0.06 : 0.05) * Math.max(n.hv, iso === n.id ? 0.85 : 0);
+          ctx.globalAlpha = n.vis * (0.17 + pulsePhase * 0.05) * Math.max(n.hv, isSelected ? 0.9 : 0);
           ctx.fill();
-          ctx.globalAlpha = active ? 1 : 0.15;
+          ctx.globalAlpha = n.vis;
         }
 
         // Main circle
@@ -750,16 +767,21 @@ export const PageGraphView: React.FC = () => {
         ctx.fillStyle = n.color;
         ctx.fill();
 
-        ctx.lineWidth = selectedIdRef.current === n.id || iso === n.id ? 2.5 : n.kind === 'folder' ? 2 : 1.3;
-        ctx.strokeStyle =
-          selectedIdRef.current === n.id || iso === n.id
-            ? p.isDark
-              ? '#f8fafc'
-              : '#1e293b'
-            : p.isDark
-            ? '#1e293b'
-            : '#ffffff';
+        // Crisp inner separator ring (never a harsh black outline!)
+        ctx.lineWidth = isSelected ? 2.2 : n.kind === 'folder' ? 2 : 1.3;
+        ctx.strokeStyle = p.isDark ? '#14171f' : '#ffffff';
         ctx.stroke();
+
+        // Refined outer accent ring in the node's own color when selected / isolated
+        if (isSelected) {
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, radius + 3.2, 0, Math.PI * 2);
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = n.color;
+          ctx.globalAlpha = n.vis * 0.88;
+          ctx.stroke();
+          ctx.globalAlpha = n.vis;
+        }
 
         // Labels (always visible in isolated mode, on folders, hovered/connected, or zoomed in)
         const showLabel =
@@ -799,6 +821,10 @@ export const PageGraphView: React.FC = () => {
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      if (hoverDwellTimerRef.current !== null) {
+        window.clearTimeout(hoverDwellTimerRef.current);
+        hoverDwellTimerRef.current = null;
+      }
     };
   }, [topology]);
 
@@ -1068,10 +1094,13 @@ export const PageGraphView: React.FC = () => {
             if (node) {
               if (Math.hypot(e.clientX - dragNodeRef.current.startX, e.clientY - dragNodeRef.current.startY) > 3) {
                 dragNodeRef.current.moved = true;
+                node.pinned = true;
               }
               node.x = wx;
               node.y = wy;
-              alphaRef.current = Math.max(alphaRef.current, 0.35);
+              node.vx = 0;
+              node.vy = 0;
+              alphaRef.current = Math.max(alphaRef.current, 0.25);
             }
             return;
           }
@@ -1085,8 +1114,26 @@ export const PageGraphView: React.FC = () => {
             return;
           }
           const hit = hitTestNode(e.clientX, e.clientY);
-          hoveredIdRef.current = hit?.id ?? null;
+          const nextRawId = hit?.id ?? null;
           setCursorMode(hit ? 'pointer' : 'grab');
+          if (nextRawId !== hoveredRawIdRef.current) {
+            hoveredRawIdRef.current = nextRawId;
+            if (hoverDwellTimerRef.current !== null) {
+              window.clearTimeout(hoverDwellTimerRef.current);
+              hoverDwellTimerRef.current = null;
+            }
+            if (!nextRawId) {
+              hoveredIdRef.current = null;
+            } else {
+              // 500ms dwell intent before highlighting/dimming graph so passing the cursor never flickers
+              hoverDwellTimerRef.current = window.setTimeout(() => {
+                hoverDwellTimerRef.current = null;
+                if (hoveredRawIdRef.current === nextRawId && !dragNodeRef.current && !panningRef.current) {
+                  hoveredIdRef.current = nextRawId;
+                }
+              }, 500);
+            }
+          }
         }}
         onMouseUp={(e) => {
           if (dragNodeRef.current) {
@@ -1108,7 +1155,12 @@ export const PageGraphView: React.FC = () => {
         onMouseLeave={() => {
           dragNodeRef.current = null;
           panningRef.current = null;
+          hoveredRawIdRef.current = null;
           hoveredIdRef.current = null;
+          if (hoverDwellTimerRef.current !== null) {
+            window.clearTimeout(hoverDwellTimerRef.current);
+            hoverDwellTimerRef.current = null;
+          }
           setCursorMode('grab');
         }}
         onDoubleClick={(e) => {
@@ -1248,43 +1300,71 @@ export const PageGraphView: React.FC = () => {
       {settingsOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute top-18 right-5 z-30 w-64 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur p-4 shadow-2xl text-xs space-y-3.5 animate-pop"
+          className="absolute top-18 right-5 z-30 w-72 rounded-2xl border border-slate-200/95 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 shadow-2xl space-y-3 animate-pop"
         >
-          <div className="flex items-center justify-between font-bold text-slate-800 dark:text-slate-100">
-            <span>图谱设置</span>
-            <button type="button" onClick={() => setSettingsOpen(false)} className="text-slate-400">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">图谱设置</span>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(false)}
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="space-y-2">
-            <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">过滤器</div>
-            <label className="flex items-center justify-between cursor-pointer">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/75 dark:border-slate-700/60 p-3 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+              <span className="w-1 h-3.5 rounded-full bg-[var(--ui-accent)]" />
+              <span>过滤器</span>
+            </div>
+            <label className="flex items-center justify-between cursor-pointer text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white">
               <span>显示文件夹聚类节点</span>
-              <input type="checkbox" checked={showFolders} onChange={(e) => setShowFolders(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={showFolders}
+                onChange={(e) => setShowFolders(e.target.checked)}
+                className="w-3.5 h-3.5 accent-[var(--ui-accent)] rounded cursor-pointer"
+              />
             </label>
-            <label className="flex items-center justify-between cursor-pointer">
+            <label className="flex items-center justify-between cursor-pointer text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white">
               <span>显示 #标签 共现连线</span>
-              <input type="checkbox" checked={showTagEdges} onChange={(e) => setShowTagEdges(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={showTagEdges}
+                onChange={(e) => setShowTagEdges(e.target.checked)}
+                className="w-3.5 h-3.5 accent-[var(--ui-accent)] rounded cursor-pointer"
+              />
             </label>
-            <label className="flex items-center justify-between cursor-pointer">
+            <label className="flex items-center justify-between cursor-pointer text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white">
               <span>隐藏孤立无连接笔记</span>
-              <input type="checkbox" checked={hideOrphans} onChange={(e) => setHideOrphans(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={hideOrphans}
+                onChange={(e) => setHideOrphans(e.target.checked)}
+                className="w-3.5 h-3.5 accent-[var(--ui-accent)] rounded cursor-pointer"
+              />
             </label>
-            <label className="flex items-center justify-between cursor-pointer">
+            <label className="flex items-center justify-between cursor-pointer text-[12.5px] font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white">
               <span>连线方向箭头</span>
-              <input type="checkbox" checked={showArrows} onChange={(e) => setShowArrows(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={showArrows}
+                onChange={(e) => setShowArrows(e.target.checked)}
+                className="w-3.5 h-3.5 accent-[var(--ui-accent)] rounded cursor-pointer"
+              />
             </label>
           </div>
 
-          <div className="h-px bg-slate-100 dark:bg-slate-800" />
-
-          <div className="space-y-2.5">
-            <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">显示与分散力学</div>
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/75 dark:border-slate-700/60 p-3 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+              <span className="w-1 h-3.5 rounded-full bg-[var(--ui-accent)]" />
+              <span>显示与分散力学</span>
+            </div>
             <div>
-              <div className="flex justify-between text-[11px] mb-1">
+              <div className="flex justify-between text-[12px] font-medium text-slate-700 dark:text-slate-200 mb-1">
                 <span>节点大小</span>
-                <span className="text-slate-400">{Math.round(nodeScale * 100)}%</span>
+                <span className="font-mono text-[11.5px] text-slate-500 dark:text-slate-400">{Math.round(nodeScale * 100)}%</span>
               </div>
               <input
                 type="range"
@@ -1293,13 +1373,13 @@ export const PageGraphView: React.FC = () => {
                 step={0.1}
                 value={nodeScale}
                 onChange={(e) => setNodeScale(Number(e.target.value))}
-                className="w-full accent-slate-600"
+                className="w-full accent-[var(--ui-accent)]"
               />
             </div>
             <div>
-              <div className="flex justify-between text-[11px] mb-1">
+              <div className="flex justify-between text-[12px] font-medium text-slate-700 dark:text-slate-200 mb-1">
                 <span>文字显现阈值</span>
-                <span className="text-slate-400">{Math.round(labelThreshold * 100)}%</span>
+                <span className="font-mono text-[11.5px] text-slate-500 dark:text-slate-400">{Math.round(labelThreshold * 100)}%</span>
               </div>
               <input
                 type="range"
@@ -1308,13 +1388,13 @@ export const PageGraphView: React.FC = () => {
                 step={0.05}
                 value={labelThreshold}
                 onChange={(e) => setLabelThreshold(Number(e.target.value))}
-                className="w-full accent-slate-600"
+                className="w-full accent-[var(--ui-accent)]"
               />
             </div>
             <div>
-              <div className="flex justify-between text-[11px] mb-1">
+              <div className="flex justify-between text-[12px] font-medium text-slate-700 dark:text-slate-200 mb-1">
                 <span>节点分散斥力</span>
-                <span className="text-slate-400">{repelForce.toFixed(1)}</span>
+                <span className="font-mono text-[11.5px] text-slate-500 dark:text-slate-400">{repelForce.toFixed(1)}</span>
               </div>
               <input
                 type="range"
@@ -1323,13 +1403,13 @@ export const PageGraphView: React.FC = () => {
                 step={0.1}
                 value={repelForce}
                 onChange={(e) => setRepelForce(Number(e.target.value))}
-                className="w-full accent-slate-600"
+                className="w-full accent-[var(--ui-accent)]"
               />
             </div>
             <div>
-              <div className="flex justify-between text-[11px] mb-1">
+              <div className="flex justify-between text-[12px] font-medium text-slate-700 dark:text-slate-200 mb-1">
                 <span>连线距离</span>
-                <span className="text-slate-400">{linkDistance}px</span>
+                <span className="font-mono text-[11.5px] text-slate-500 dark:text-slate-400">{linkDistance}px</span>
               </div>
               <input
                 type="range"
@@ -1338,13 +1418,13 @@ export const PageGraphView: React.FC = () => {
                 step={10}
                 value={linkDistance}
                 onChange={(e) => setLinkDistance(Number(e.target.value))}
-                className="w-full accent-slate-600"
+                className="w-full accent-[var(--ui-accent)]"
               />
             </div>
             <div>
-              <div className="flex justify-between text-[11px] mb-1">
+              <div className="flex justify-between text-[12px] font-medium text-slate-700 dark:text-slate-200 mb-1">
                 <span>向心引力</span>
-                <span className="text-slate-400">{centerForce.toFixed(2)}</span>
+                <span className="font-mono text-[11.5px] text-slate-500 dark:text-slate-400">{centerForce.toFixed(2)}</span>
               </div>
               <input
                 type="range"
@@ -1353,7 +1433,7 @@ export const PageGraphView: React.FC = () => {
                 step={0.05}
                 value={centerForce}
                 onChange={(e) => setCenterForce(Number(e.target.value))}
-                className="w-full accent-slate-600"
+                className="w-full accent-[var(--ui-accent)]"
               />
             </div>
           </div>

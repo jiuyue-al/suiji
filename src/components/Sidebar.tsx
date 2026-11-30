@@ -28,6 +28,7 @@ import {
   ArrowUpDown,
   Upload,
   GitMerge,
+  Disc3,
 } from 'lucide-react';
 import { FolderItem } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
@@ -59,6 +60,7 @@ export const Sidebar: React.FC = () => {
     mainView,
     sidebarFilter,
     aiAssistantOpen,
+    secretCodeUnlocked,
     setSidebarFilter,
     setMainView,
     setCommandPaletteOpen,
@@ -773,6 +775,20 @@ export const Sidebar: React.FC = () => {
             <LayoutTemplate className={`${iconCls} opacity-80`} /> 模板中心
           </span>
         </button>
+
+        {secretCodeUnlocked && (
+          <button
+            type="button"
+            onClick={() => setMainView('vinyl')}
+            className={`w-full flex items-center justify-between ${rowPad} font-medium ${
+              mainView === 'vinyl' ? activeRowClass : inactiveHoverClass
+            }`}
+          >
+            <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
+              <Disc3 className={`${iconCls} text-[var(--ui-accent)]`} /> 黑胶唱片工坊
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Document navigation */}

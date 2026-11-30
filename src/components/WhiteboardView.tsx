@@ -23,13 +23,55 @@ import {
   ZoomOut,
   Eye,
   EyeOff,
+  MousePointer2,
+  Pencil,
+  PenTool,
+  Highlighter,
+  Paintbrush,
+  Eraser,
+  Undo2,
 } from 'lucide-react';
-import { MediaEmbed, MediaEmbedType, OutlineNode, WhiteboardMediaItem } from '../types';
+import { ArtisticStroke, MediaEmbed, MediaEmbedType, OutlineNode, WhiteboardMediaItem } from '../types';
 import { DEFAULT_AI_PROVIDERS, useWorkspaceStore } from '../store/useWorkspaceStore';
 import { createId, stripHtml } from '../utils/tree';
 import { parseMediaEmbed } from '../utils/mediaEmbed';
 import { callAIChat } from '../utils/aiClient';
 import { MediaEmbedCard } from './MediaEmbedCard';
+import { CloverAIIcon } from './CloverAIIcon';
+import { confirmDialog } from './ConfirmDialog';
+import { WhiteboardBrushCanvas } from './WhiteboardBrushCanvas';
+
+type BrushId = 'selection' | 'pencil' | 'pen' | 'marker' | 'highlighter' | 'crayon' | 'eraser';
+
+interface BrushPreset {
+  id: BrushId;
+  label: string;
+  desc: string;
+  defaultSize: number;
+  defaultOpacity: number;
+  defaultColor?: string;
+}
+
+const WHITEBOARD_BRUSHES: BrushPreset[] = [
+  { id: 'selection', label: '选择', desc: '选择、移动与缩放画板元素', defaultSize: 6, defaultOpacity: 100 },
+  { id: 'pencil', label: '铅笔', desc: '石墨颗粒素描铅笔（纸纹肌理）', defaultSize: 5, defaultOpacity: 85, defaultColor: '#475569' },
+  { id: 'pen', label: '钢笔', desc: '压感速度笔锋钢笔（顿挫自然）', defaultSize: 4, defaultOpacity: 100, defaultColor: '#1e293b' },
+  { id: 'marker', label: '马克笔', desc: '35° 斜切方头酒精马克笔（叠色透亮）', defaultSize: 16, defaultOpacity: 88, defaultColor: '#3b82f6' },
+  { id: 'highlighter', label: '荧光笔', desc: '宽幅半透明正片叠底荧光笔（不遮字）', defaultSize: 18, defaultOpacity: 75, defaultColor: '#facc15' },
+  { id: 'crayon', label: '蜡笔', desc: '干性油画棒/蜡笔（粗粝纸齿质感）', defaultSize: 16, defaultOpacity: 90, defaultColor: '#e07a5f' },
+  { id: 'eraser', label: '橡皮擦', desc: '划过精准擦除手绘笔迹', defaultSize: 22, defaultOpacity: 100 },
+];
+
+const DRAW_QUICK_COLORS = [
+  { label: '炭黑', hex: '#1e293b' },
+  { label: '铅灰', hex: '#64748b' },
+  { label: '朱砂红', hex: '#e05a5a' },
+  { label: '暖杏橘', hex: '#e88b48' },
+  { label: '明黄荧光', hex: '#facc15' },
+  { label: '森系绿', hex: '#3da36e' },
+  { label: '晴空蓝', hex: '#3b82f6' },
+  { label: '丁香紫', hex: '#8b5cf6' },
+];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ExcalidrawAPI = any;
@@ -1092,6 +1134,7 @@ export const WhiteboardView: React.FC = () => {
     settings,
     updateDocumentWhiteboard,
     updateDocumentWhiteboardMedia,
+    updateDocumentWhiteboardStrokes,
   } = useWorkspaceStore();
 
   const apiRef = useRef<ExcalidrawAPI>(null);
@@ -1280,7 +1323,11 @@ export const WhiteboardView: React.FC = () => {
     }
 
     const existing = apiRef.current?.getSceneElements?.() ?? [];
-    const nextElements = applyMode === 'compare' ? [...existing, ...generated] : generated;
+    // Always preserve user's own hand-drawn freedraw strokes even in replace mode!
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const userHandDrawn = existing.filter((el: any) => !el.isDeleted && el.type === 'freedraw');
+    const nextElements =
+      applyMode === 'compare' ? [...existing, ...generated] : [...generated, ...userHandDrawn];
 
     apiRef.current?.updateScene?.({ elements: nextElements });
     updateDocumentWhiteboard(doc.id, nextElements);
@@ -1410,10 +1457,59 @@ export const WhiteboardView: React.FC = () => {
     }
   };
 
-  const handleClearCanvas = () => {
+  const [activeBrush, setActiveBrush] = useState<BrushId>('selection');
+  const [brushColor, setBrushColor] = useState<string>('#1e293b');
+  const [brushSize, setBrushSize] = useState<number>(6);
+  const [brushOpacity, setBrushOpacity] = useState<number>(92);
+  const artisticStrokes: ArtisticStroke[] = doc.whiteboard?.strokes ?? [];
+
+  const selectBrush = useCallback(
+    (brushId: BrushId, overrideColor?: string, overrideSize?: number, overrideOpacity?: number) => {
+      setActiveBrush(brushId);
+      const preset = WHITEBOARD_BRUSHES.find((b) => b.id === brushId);
+      if (!preset) return;
+      if (brushId === 'selection') {
+        apiRef.current?.setActiveTool?.({ type: 'selection' });
+        return;
+      }
+      if (overrideColor) {
+        setBrushColor(overrideColor);
+      } else if (brushId === 'highlighter') {
+        setBrushColor('#facc15');
+      }
+      setBrushSize(overrideSize ?? preset.defaultSize);
+      setBrushOpacity(overrideOpacity ?? preset.defaultOpacity);
+    },
+    []
+  );
+
+  // Ctrl+Z undoes last artistic brush stroke when a brush tool is active
+  useEffect(() => {
+    if (activeBrush === 'selection') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        if (artisticStrokes.length === 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        updateDocumentWhiteboardStrokes(doc.id, artisticStrokes.slice(0, -1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeBrush, artisticStrokes, doc.id, updateDocumentWhiteboardStrokes]);
+
+  const handleClearCanvas = async () => {
+    const ok = await confirmDialog({
+      title: '清空当前画板',
+      message: '确定清空当前画板上的全部手绘与排版内容吗？',
+      confirmText: '确认清空',
+      tone: 'danger',
+    });
+    if (!ok) return;
     apiRef.current?.updateScene?.({ elements: [] });
     updateDocumentWhiteboard(doc.id, []);
     updateDocumentWhiteboardMedia(doc.id, []);
+    updateDocumentWhiteboardStrokes(doc.id, []);
   };
 
   const addMediaCard = (rawUrl: string, kind: MediaEmbedType, title?: string) => {
@@ -1607,7 +1703,7 @@ export const WhiteboardView: React.FC = () => {
           ))}
         </select>
 
-        {/* Keep / Remove Hand-Drawn Doodle Decorations Toggle */}
+        {/* Keep / Remove Auto-Generated Layout Doodle Decorations Toggle (NEVER erases user drawings!) */}
         <button
           type="button"
           onClick={() => {
@@ -1615,15 +1711,19 @@ export const WhiteboardView: React.FC = () => {
             setShowDoodles(next);
             applyBoardLayout(nodesToSections(doc.nodes), journalTheme, variantIdx, paletteIdx, undefined, next);
           }}
-          title={showDoodles ? '当前：保留手绘点缀图案（点击去除）' : '当前：已去除手绘点缀图案（点击恢复）'}
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+          title={
+            showDoodles
+              ? '当前：自动排版附带装饰小图案（不影响你自己的手绘笔迹）'
+              : '当前：自动排版不含装饰小图案（不影响你自己的手绘笔迹）'
+          }
+          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition whitespace-nowrap ${
             showDoodles
               ? 'bg-[#f4f0e8] dark:bg-slate-700/80 text-[#735c3d] dark:text-slate-200'
               : 'bg-slate-100 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400'
           }`}
         >
           {showDoodles ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-          {showDoodles ? '保留手绘' : '无手绘'}
+          {showDoodles ? '排版装饰' : '无装饰'}
         </button>
 
         {/* Replace vs Side-by-Side Compare Toggle (ZERO Overlap!) */}
@@ -1752,9 +1852,9 @@ export const WhiteboardView: React.FC = () => {
             <button
               type="button"
               onClick={() => void handleAIDesignBoard()}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900 px-3.5 py-1.5 font-medium hover:opacity-90"
+              className="inline-flex items-center gap-1 rounded-lg bg-[var(--ui-accent)] text-white px-3.5 py-1.5 font-semibold hover:brightness-95 transition"
             >
-              <Wand2 className="size-3.5" /> 生成美学画板
+              <CloverAIIcon className="size-3.5" /> 生成美学画板
             </button>
           </div>
         </div>
@@ -2010,23 +2110,203 @@ export const WhiteboardView: React.FC = () => {
           }}
         >
           <MainMenu>
-            <MainMenu.Item onSelect={() => handleGenerateFromOutline(true)} icon={<Sparkles className="w-4 h-4" />}>
+            <MainMenu.Item onSelect={() => handleGenerateFromOutline(true)} icon={<CloverAIIcon className="w-4 h-4 text-[var(--ui-accent)]" />}>
               随机生成美学手账版式
             </MainMenu.Item>
-            <MainMenu.Item onSelect={() => void handleAIDesignBoard()} icon={<Wand2 className="w-4 h-4" />}>
+            <MainMenu.Item onSelect={() => void handleAIDesignBoard()} icon={<Wand2 className="w-4 h-4 text-[var(--ui-accent)]" />}>
               AI 美学排版转换
             </MainMenu.Item>
             <MainMenu.Separator />
             <MainMenu.DefaultItems.LoadScene />
             <MainMenu.DefaultItems.Export />
             <MainMenu.DefaultItems.SaveAsImage />
-            <MainMenu.Item onSelect={handleClearCanvas} icon={<Trash2 className="w-4 h-4" />}>
+            <MainMenu.Item onSelect={() => void handleClearCanvas()} icon={<Trash2 className="w-4 h-4" />}>
               清空当前画板
             </MainMenu.Item>
             <MainMenu.Separator />
             <MainMenu.DefaultItems.ChangeCanvasBackground />
           </MainMenu>
         </Excalidraw>
+      </div>
+
+      {/* Real-Media Textured Canvas Brush Overlay (1:1 synced with Excalidraw pan & zoom) */}
+      <WhiteboardBrushCanvas
+        strokes={artisticStrokes}
+        onChangeStrokes={(next) => updateDocumentWhiteboardStrokes(doc.id, next)}
+        activeBrush={activeBrush}
+        color={brushColor}
+        size={brushSize}
+        opacity={brushOpacity / 100}
+        viewport={viewport}
+        theme={theme}
+      />
+
+      {/* Left-Side Floating Brush Size & Opacity Studio Panel */}
+      {activeBrush !== 'selection' && (
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute left-3.5 top-1/2 -translate-y-1/2 z-30 w-44 rounded-2xl border border-slate-200/95 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-3.5 shadow-xl text-xs space-y-3 select-none"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-slate-700 dark:text-slate-100 whitespace-nowrap">
+              {WHITEBOARD_BRUSHES.find((b) => b.id === activeBrush)?.label ?? '画笔'}设置
+            </span>
+            <div className="size-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+              <span
+                className="rounded-full transition-all"
+                style={{
+                  width: Math.max(4, Math.min(22, brushSize * 0.55)),
+                  height: Math.max(4, Math.min(22, brushSize * 0.55)),
+                  backgroundColor: activeBrush === 'eraser' ? '#ef4444' : brushColor,
+                  opacity: activeBrush === 'eraser' ? 0.55 : brushOpacity / 100,
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <span>笔刷大小</span>
+              <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{brushSize}px</span>
+            </div>
+            <input
+              type="range"
+              min={1}
+              max={60}
+              step={1}
+              value={brushSize}
+              onChange={(e) => setBrushSize(Number(e.target.value))}
+              className="w-full accent-[var(--ui-accent)] cursor-pointer"
+            />
+          </div>
+
+          {activeBrush !== 'eraser' && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>透明度</span>
+                <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{brushOpacity}%</span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={100}
+                step={1}
+                value={brushOpacity}
+                onChange={(e) => setBrushOpacity(Number(e.target.value))}
+                className="w-full accent-[var(--ui-accent)] cursor-pointer"
+              />
+            </div>
+          )}
+
+          {artisticStrokes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => updateDocumentWhiteboardStrokes(doc.id, artisticStrokes.slice(0, -1))}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+            >
+              <Undo2 className="size-3.5" /> 撤回上一笔
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Bottom Floating Chinese Drawing Brush & Eraser Dock */}
+      <div
+        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-slate-200/95 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-1.5 shadow-xl max-w-[95%]"
+      >
+        <div className="flex items-center gap-0.5 flex-nowrap">
+          {WHITEBOARD_BRUSHES.map((b) => {
+            const isActive = activeBrush === b.id;
+            const Icon =
+              b.id === 'selection'
+                ? MousePointer2
+                : b.id === 'pencil'
+                  ? Pencil
+                  : b.id === 'pen'
+                    ? PenTool
+                    : b.id === 'highlighter'
+                      ? Highlighter
+                      : b.id === 'eraser'
+                        ? Eraser
+                        : Paintbrush;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                title={b.desc}
+                onClick={() => selectBrush(b.id)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                  isActive
+                    ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)] shadow-2xs'
+                    : 'border border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{b.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {activeBrush !== 'selection' && activeBrush !== 'eraser' && (
+          <>
+            <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+            <div className="flex items-center gap-1 shrink-0">
+              {DRAW_QUICK_COLORS.map((c) => (
+                <button
+                  key={c.hex}
+                  type="button"
+                  title={c.label}
+                  onClick={() => setBrushColor(c.hex)}
+                  className={`size-4 rounded-full border transition shrink-0 ${
+                    brushColor.toLowerCase() === c.hex.toLowerCase()
+                      ? 'ring-2 ring-[var(--ui-accent)] ring-offset-1 scale-110 border-white'
+                      : 'border-black/15 hover:scale-110'
+                  }`}
+                  style={{ backgroundColor: c.hex }}
+                />
+              ))}
+              <label
+                title="自定义画笔颜色"
+                className="inline-flex items-center justify-center size-5 rounded-full border border-dashed border-slate-300 dark:border-slate-600 text-[10px] text-slate-500 hover:border-[var(--ui-accent)] cursor-pointer ml-0.5 shrink-0"
+              >
+                +
+                <input
+                  type="color"
+                  value={brushColor}
+                  onChange={(e) => setBrushColor(e.target.value)}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+            <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+            <div className="flex items-center gap-0.5 shrink-0">
+              {(
+                [
+                  { label: '细', w: 5 },
+                  { label: '中', w: 14 },
+                  { label: '粗', w: 28 },
+                ] as const
+              ).map((sz) => (
+                <button
+                  key={sz.w}
+                  type="button"
+                  onClick={() => setBrushSize(sz.w)}
+                  className={`rounded-lg px-2 py-1 text-[11px] font-medium transition whitespace-nowrap ${
+                    Math.abs(brushSize - sz.w) <= 2
+                      ? 'bg-[var(--ui-accent)] text-white'
+                      : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {sz.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

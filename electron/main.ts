@@ -28,6 +28,7 @@ const execFileAsync = promisify(execFile);
 
 let mainWindow: BrowserWindow | null = null;
 let quickNoteWindow: BrowserWindow | null = null;
+const extraQuickNoteWindows = new Set<BrowserWindow>();
 let spotlightWindow: BrowserWindow | null = null;
 let layerNavWindow: BrowserWindow | null = null;
 let snipOverlayWindow: BrowserWindow | null = null;
@@ -369,18 +370,19 @@ function setMainWindowAlwaysOnTop(on: boolean): boolean {
   return mainAlwaysOnTop;
 }
 
-function createQuickNoteWindow(): BrowserWindow {
-  if (quickNoteWindow && !quickNoteWindow.isDestroyed()) return quickNoteWindow;
+function createQuickNoteWindow(forceNew = false): BrowserWindow {
+  if (!forceNew && quickNoteWindow && !quickNoteWindow.isDestroyed()) return quickNoteWindow;
   const initialDark = readConfig().lastTheme === 'dark';
   const cursorPt = screen.getCursorScreenPoint();
-  const display = screen.getDisplayNearestPoint(cursorPt);
+  const display = screen.getDisplayNearestPoint(cursorPt) || screen.getPrimaryDisplay();
   const wa = display.workArea;
   const w = 440;
   const h = 380;
-  const x = Math.round(wa.x + wa.width - w - 36);
-  const y = Math.round(wa.y + wa.height - h - 42);
+  const pad = 12;
+  const x = Math.max(wa.x + pad, Math.min(wa.x + wa.width - w - pad, Math.round(cursorPt.x - w / 2)));
+  const y = Math.max(wa.y + pad, Math.min(wa.y + wa.height - h - pad, Math.round(cursorPt.y + 16)));
 
-  quickNoteWindow = new BrowserWindow({
+  const win = new BrowserWindow({
     width: w,
     height: h,
     minWidth: 340,
@@ -404,40 +406,67 @@ function createQuickNoteWindow(): BrowserWindow {
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
-    quickNoteWindow.loadURL(`${devUrl}?mode=quicknote`);
+    win.loadURL(`${devUrl}?mode=quicknote`);
   } else {
-    quickNoteWindow.loadFile(path.join(__dirname, '../dist/index.html'), {
+    win.loadFile(path.join(__dirname, '../dist/index.html'), {
       query: { mode: 'quicknote' },
     });
   }
 
-  quickNoteWindow.on('blur', () => {
-    if (!quickNotePinned && quickNoteWindow && !quickNoteWindow.isDestroyed() && quickNoteWindow.isVisible()) {
-      quickNoteWindow.hide();
+  const isPrimary = !forceNew && (!quickNoteWindow || quickNoteWindow.isDestroyed());
+  if (isPrimary) {
+    quickNoteWindow = win;
+  } else {
+    extraQuickNoteWindows.add(win);
+  }
+
+  win.on('close', (e) => {
+    if (isPrimary && !isQuitting) {
+      e.preventDefault();
+      win.hide();
     }
   });
-
-  quickNoteWindow.on('close', (e) => {
-    if (isQuitting) return;
-    e.preventDefault();
-    quickNoteWindow?.hide();
+  win.on('closed', () => {
+    if (quickNoteWindow === win) quickNoteWindow = null;
+    extraQuickNoteWindows.delete(win);
   });
 
-  quickNoteWindow.on('closed', () => {
-    quickNoteWindow = null;
-  });
+  return win;
+}
 
-  return quickNoteWindow;
+function getAllQuickNoteWindows(): BrowserWindow[] {
+  const list: BrowserWindow[] = [];
+  if (quickNoteWindow && !quickNoteWindow.isDestroyed()) list.push(quickNoteWindow);
+  for (const w of extraQuickNoteWindows) {
+    if (!w.isDestroyed()) list.push(w);
+  }
+  return list;
 }
 
 function toggleQuickNoteWindow(): void {
-  const win = createQuickNoteWindow();
-  if (win.isVisible() && win.isFocused()) {
-    win.hide();
-    return;
-  }
+  // Reuse the pre-warmed primary window if it's currently hidden; otherwise spawn a NEW floating sticky note at cursor!
+  const reusePrimary = Boolean(quickNoteWindow && !quickNoteWindow.isDestroyed() && !quickNoteWindow.isVisible());
+  const win = reusePrimary ? quickNoteWindow! : createQuickNoteWindow(Boolean(quickNoteWindow && !quickNoteWindow.isDestroyed() && quickNoteWindow.isVisible()));
   const showIt = () => {
     if (win.isDestroyed()) return;
+    const cursorPt = screen.getCursorScreenPoint();
+    const wa = (screen.getDisplayNearestPoint(cursorPt) || screen.getPrimaryDisplay()).workArea;
+    const bounds = win.getBounds();
+    const w = bounds.width || 440;
+    const h = bounds.height || 380;
+    const pad = 12;
+    let nx = Math.max(wa.x + pad, Math.min(wa.x + wa.width - w - pad, Math.round(cursorPt.x - w / 2)));
+    let ny = Math.max(wa.y + pad, Math.min(wa.y + wa.height - h - pad, Math.round(cursorPt.y + 16)));
+    // Slight cascade offset if another visible sticky note is already at the exact same spot
+    const others = getAllQuickNoteWindows().filter((o) => o !== win && o.isVisible());
+    for (const o of others) {
+      const ob = o.getBounds();
+      if (Math.abs(ob.x - nx) < 18 && Math.abs(ob.y - ny) < 18) {
+        nx = Math.min(wa.x + wa.width - w - pad, nx + 28);
+        ny = Math.min(wa.y + wa.height - h - pad, ny + 28);
+      }
+    }
+    win.setPosition(nx, ny, false);
     win.setAlwaysOnTop(quickNotePinned, 'floating');
     win.show();
     win.focus();
@@ -748,9 +777,9 @@ if (gotLock) {
   app.whenReady().then(() => {
   setTimeout(() => {
     void getSnipNative()?.start();
-  }, 1200);
-  setTimeout(() => prewarmSnipOverlay(), 3000);
-  setTimeout(() => prewarmPinShell(), 3800);
+  }, 300);
+  setTimeout(() => prewarmSnipOverlay(), 800);
+  setTimeout(() => prewarmPinShell(), 1200);
     configureMediaSession();
     createWindow();
     try {
@@ -870,18 +899,31 @@ ipcMain.handle('quicknote:toggle', () => {
   toggleQuickNoteWindow();
 });
 
-ipcMain.handle('quicknote:hide', () => {
+ipcMain.handle('quicknote:hide', (event) => {
+  const senderWin = BrowserWindow.fromWebContents(event.sender);
+  if (senderWin && !senderWin.isDestroyed()) {
+    if (extraQuickNoteWindows.has(senderWin)) {
+      senderWin.close();
+    } else {
+      senderWin.hide();
+    }
+    return;
+  }
   if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
     quickNoteWindow.hide();
   }
 });
 
-ipcMain.handle('quicknote:set-pinned', (_event, on: boolean) => {
-  quickNotePinned = Boolean(on);
-  if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
-    quickNoteWindow.setAlwaysOnTop(quickNotePinned, 'floating');
+ipcMain.handle('quicknote:set-pinned', (event, on: boolean) => {
+  const pinned = Boolean(on);
+  quickNotePinned = pinned;
+  const senderWin = BrowserWindow.fromWebContents(event.sender);
+  if (senderWin && !senderWin.isDestroyed()) {
+    senderWin.setAlwaysOnTop(pinned, 'floating');
+  } else if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
+    quickNoteWindow.setAlwaysOnTop(pinned, 'floating');
   }
-  return quickNotePinned;
+  return pinned;
 });
 
 ipcMain.handle('quicknote:commit', (_event, payload: { action: string }) => {
@@ -895,8 +937,8 @@ ipcMain.handle('quicknote:commit', (_event, payload: { action: string }) => {
 });
 
 ipcMain.handle('quicknote:broadcast-notes', (_event, notes: unknown[]) => {
-  if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
-    quickNoteWindow.webContents.send('quicknote:notes-synced', notes);
+  for (const w of getAllQuickNoteWindows()) {
+    w.webContents.send('quicknote:notes-synced', notes);
   }
 });
 
@@ -3930,6 +3972,88 @@ function openRefBoardWindow(): { ok: boolean } {
   return { ok: true };
 }
 
+let vinylDesktopWindow: BrowserWindow | null = null;
+let neteaseLoginWindow: BrowserWindow | null = null;
+
+function openVinylDesktopWindow(): { ok: boolean } {
+  if (vinylDesktopWindow && !vinylDesktopWindow.isDestroyed()) {
+    if (vinylDesktopWindow.isMinimized()) vinylDesktopWindow.restore();
+    vinylDesktopWindow.show();
+    vinylDesktopWindow.moveTop();
+    vinylDesktopWindow.focus();
+    return { ok: true };
+  }
+  vinylDesktopWindow = new BrowserWindow({
+    width: 1020,
+    height: 640,
+    minWidth: 520,
+    minHeight: 360,
+    title: '随记 · 透明桌面黑胶歌词',
+    icon: path.join(__dirname, '../assets/icon.png'),
+    transparent: true,
+    backgroundColor: '#00000000',
+    frame: false,
+    hasShadow: false,
+    resizable: true,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      webSecurity: false,
+    },
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    vinylDesktopWindow.loadURL(`${devUrl}${devUrl.includes('?') ? '&' : '?'}mode=vinyl-desktop`);
+  } else {
+    vinylDesktopWindow.loadFile(path.join(__dirname, '../dist/index.html'), {
+      query: { mode: 'vinyl-desktop' },
+    });
+  }
+
+  const win = vinylDesktopWindow;
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) {
+      win.show();
+      win.moveTop();
+      win.focus();
+    }
+  });
+  win.on('closed', () => {
+    if (vinylDesktopWindow === win) vinylDesktopWindow = null;
+  });
+  return { ok: true };
+}
+
+function openNeteaseLoginWindow(): { ok: boolean } {
+  if (neteaseLoginWindow && !neteaseLoginWindow.isDestroyed()) {
+    neteaseLoginWindow.show();
+    neteaseLoginWindow.focus();
+    return { ok: true };
+  }
+  neteaseLoginWindow = new BrowserWindow({
+    width: 980,
+    height: 700,
+    title: '登录网易云音乐 · 同步歌单与 VIP 播放',
+    icon: path.join(__dirname, '../assets/icon.png'),
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  void neteaseLoginWindow.loadURL('https://music.163.com/');
+  const win = neteaseLoginWindow;
+  win.on('closed', () => {
+    if (neteaseLoginWindow === win) neteaseLoginWindow = null;
+  });
+  return { ok: true };
+}
+
 ipcMain.handle('snip:start', async (_event, options?: { isDark?: boolean }) => startScreenshotCapture(options));
 ipcMain.handle('snip:get-capture', () => {
   if (!pendingSnipCapture) return { ok: false };
@@ -4218,6 +4342,33 @@ ipcMain.handle('ocr:close', () => {
 });
 
 ipcMain.handle('refboard:open', () => openRefBoardWindow());
+ipcMain.handle('vinyl-desktop:open', () => openVinylDesktopWindow());
+ipcMain.handle(
+  'vinyl-desktop:set-props',
+  (
+    _event,
+    payload: { alwaysOnTop?: boolean; minimize?: boolean; maximizeToggle?: boolean; close?: boolean }
+  ) => {
+    if (!vinylDesktopWindow || vinylDesktopWindow.isDestroyed()) return { ok: false };
+    if (payload.close) {
+      vinylDesktopWindow.close();
+      return { ok: true };
+    }
+    if (payload.minimize) vinylDesktopWindow.minimize();
+    if (payload.maximizeToggle) {
+      if (vinylDesktopWindow.isMaximized()) vinylDesktopWindow.unmaximize();
+      else vinylDesktopWindow.maximize();
+    }
+    if (typeof payload.alwaysOnTop === 'boolean') {
+      vinylDesktopWindow.setAlwaysOnTop(
+        payload.alwaysOnTop,
+        payload.alwaysOnTop ? 'floating' : 'normal'
+      );
+    }
+    return { ok: true, alwaysOnTop: vinylDesktopWindow.isAlwaysOnTop() };
+  }
+);
+ipcMain.handle('vinyl:open-netease-login', () => openNeteaseLoginWindow());
 ipcMain.handle('refboard:close', () => {
   if (refBoardWindow && !refBoardWindow.isDestroyed()) refBoardWindow.close();
 });

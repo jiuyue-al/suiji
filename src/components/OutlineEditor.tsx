@@ -77,7 +77,7 @@ import {
   flattenVisibleNodes,
   stripHtml,
 } from '../utils/tree';
-import { exportToHtml, parseMarkdown } from '../utils/importExport';
+import { createDocumentFromImport, exportToHtml, parseMarkdown } from '../utils/importExport';
 import { callAIChat, normalizeBaseUrl, resolveSpeechCapability } from '../utils/aiClient';
 import { blobToWav16kBase64, float32ToWav16kBase64 } from '../utils/audioWav';
 import { appendTextToHtmlInput } from '../utils/useVoiceInput';
@@ -94,6 +94,8 @@ import { DocSettingsPopover, pageBgStyle } from './DocSettingsPopover';
 import { OutlineNavigator } from './OutlineNavigator';
 import { useMirroredTile } from '../utils/mirrorTile';
 import { CloverAIIcon } from './CloverAIIcon';
+import { confirmDialog } from './ConfirmDialog';
+import { compressImageBySetting } from '../utils/imageCompress';
 import { openInAppSpotlight } from '../utils/spotlightExecutor';
 
 const BATCH_COLORS: { id: BlockBgColor; dot: string }[] = [
@@ -199,6 +201,10 @@ export const OutlineEditor: React.FC = () => {
 
   // Connected-tree quick hierarchy picker (Tab when not editing / Alt+J / toolbar button)
   const [layerPickerOpen, setLayerPickerOpen] = useState(false);
+  const [addingTag, setAddingTag] = useState(false);
+  const [newTagText, setNewTagText] = useState('');
+  const [tagCtxMenu, setTagCtxMenu] = useState<{ tag: string; x: number; y: number } | null>(null);
+  const [renamingTag, setRenamingTag] = useState<{ oldTag: string; value: string } | null>(null);
   const [layerPickerIdx, setLayerPickerIdx] = useState(0);
   const lastMouseRef = useRef<{ x: number; y: number }>({ x: 420, y: 180 });
   const [layerNavPinned, setLayerNavPinned] = useState<boolean>(() => {
@@ -634,14 +640,20 @@ export const OutlineEditor: React.FC = () => {
   const tags = useMemo(() => (doc ? extractTags(doc.nodes) : []), [doc]);
   const stats = useMemo(() => (doc ? countStats(doc.nodes) : null), [doc]);
 
-  const widthClass =
+  const presetMaxWidthPx =
     settings.editorWidth === 'narrow'
-      ? 'max-w-2xl'
+      ? 720
       : settings.editorWidth === 'wide'
-      ? 'max-w-5xl'
+      ? 1280
       : settings.editorWidth === 'full'
-      ? 'max-w-none'
-      : 'max-w-3xl';
+      ? undefined
+      : 960;
+  const resolvedEditorMaxWidthPx =
+    settings.editorWidth === 'full'
+      ? undefined
+      : settings.editorMaxWidth && settings.editorMaxWidth >= 600
+      ? settings.editorMaxWidth
+      : presetMaxWidthPx;
 
   const fontFamilyStyle = resolveFontFamilyStack(settings.fontFamily);
   const fontWeightStyle =
@@ -1531,6 +1543,14 @@ export const OutlineEditor: React.FC = () => {
       return;
     }
 
+    // Clear any lingering text selection when clicking blank space so the inline format bar dismisses cleanly
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) {
+      sel.removeAllRanges();
+    }
+    if (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) {
+      document.activeElement.blur();
+    }
     e.preventDefault();
     clearSelectedNodes();
     setMarquee({
@@ -1795,7 +1815,15 @@ export const OutlineEditor: React.FC = () => {
             (file) =>
               new Promise<string | null>((resolve) => {
                 const reader = new FileReader();
-                reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+                reader.onload = async () => {
+                  if (typeof reader.result !== 'string') {
+                    resolve(null);
+                    return;
+                  }
+                  const lvl = useWorkspaceStore.getState().settings.imageCompressLevel ?? 'lossless';
+                  const { dataUrl } = await compressImageBySetting(reader.result, lvl);
+                  resolve(dataUrl);
+                };
                 reader.onerror = () => resolve(null);
                 reader.readAsDataURL(file);
               })
@@ -2011,8 +2039,9 @@ export const OutlineEditor: React.FC = () => {
           lineHeight: settings.lineHeight,
           fontFamily: fontFamilyStyle,
           fontWeight: fontWeightStyle,
+          maxWidth: resolvedEditorMaxWidthPx ? `${resolvedEditorMaxWidthPx}px` : undefined,
         }}
-        className={`relative z-10 mx-auto ${widthClass} px-4 sm:px-10 py-5 sm:py-8 pb-36`}
+        className="relative z-10 w-full mx-auto px-4 sm:px-10 py-5 sm:py-8 pb-36"
       >
         {/* Full Document Path Breadcrumb: 我的文档 > 文件夹 > 文档名 */}
         <div
@@ -2210,9 +2239,13 @@ export const OutlineEditor: React.FC = () => {
                 type="button"
                 disabled={aiOrganizing}
                 onClick={handleAIOrganize}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--ui-accent-hover)] hover:shadow-xs disabled:opacity-50 transition"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 px-3 py-1.5 text-xs font-semibold hover:bg-[var(--ui-accent-soft)] hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)] hover:shadow-xs disabled:opacity-50 transition"
               >
-                {aiOrganizing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                {aiOrganizing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--ui-accent)]" />
+                ) : (
+                  <CloverAIIcon className="w-3.5 h-3.5 text-[var(--ui-accent)]" />
+                )}
                 AI 智能整理
               </button>
 
@@ -2224,6 +2257,62 @@ export const OutlineEditor: React.FC = () => {
                 <Share2 className="w-3.5 h-3.5" /> 分享
               </button>
 
+              <label
+                title="导入 .suiji 分享包 / Markdown / OPML / TXT 到当前文档（也支持直接拖入窗口）"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-transparent hover:border-slate-300 dark:hover:border-slate-600 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-200/90 hover:text-slate-900 dark:hover:bg-slate-700 hover:shadow-xs cursor-pointer transition"
+              >
+                <Download className="w-3.5 h-3.5 rotate-180" /> 导入
+                <input
+                  type="file"
+                  accept=".suiji,.md,.markdown,.opml,.txt,.json"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file || !doc) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const raw = String(reader.result || '');
+                      let importedTitle = '';
+                      let importedNodes: OutlineNode[] = [];
+                      if (/\.suiji$/i.test(file.name) || raw.trim().startsWith('{"kind":"suiji-share')) {
+                        try {
+                          const parsed = JSON.parse(raw);
+                          const firstDoc = Array.isArray(parsed.documents) ? parsed.documents[0] : null;
+                          if (firstDoc && Array.isArray(firstDoc.nodes)) {
+                            importedTitle = String(firstDoc.title || '');
+                            importedNodes = firstDoc.nodes as OutlineNode[];
+                          }
+                        } catch {
+                          // fallback below
+                        }
+                      }
+                      if (importedNodes.length === 0) {
+                        const extMatch = file.name.toLowerCase().match(/\.(opml|md|markdown|txt|json)$/);
+                        const ext = extMatch ? (extMatch[1] === 'markdown' ? '.md' : `.${extMatch[1]}`) : '.md';
+                        const created = createDocumentFromImport(file.name, ext, raw, doc.folderId ?? null);
+                        importedTitle = created.title;
+                        importedNodes = created.nodes;
+                      }
+                      if (importedNodes.length === 0) {
+                        flash('未识别到可导入的笔记内容');
+                        return;
+                      }
+                      const isBlankCurrent =
+                        doc.nodes.length === 1 &&
+                        !stripHtml(doc.nodes[0].content).trim() &&
+                        doc.nodes[0].children.length === 0;
+                      updateNodes(isBlankCurrent ? importedNodes : [...doc.nodes, ...importedNodes]);
+                      if ((!doc.title || doc.title === '无标题文档') && importedTitle) {
+                        renameDocument(doc.id, importedTitle);
+                      }
+                      flash(`已导入「${importedTitle || file.name}」到当前文档（Ctrl+Z 可撤回）`);
+                    };
+                    reader.readAsText(file);
+                  }}
+                />
+              </label>
+
               <span className="text-xs font-medium text-slate-400 ml-auto">
                 创建于 {new Date(doc.createdAt).toLocaleDateString('zh-CN')}
               </span>
@@ -2234,22 +2323,212 @@ export const OutlineEditor: React.FC = () => {
         {/* Filter bar + tags */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            {tags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => setActiveTag(activeTag === tag ? null : tag)}
-                className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-xs transition ${
-                  activeTag === tag
-                    ? 'bg-[var(--ui-accent)] text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)]'
-                }`}
+            {tags.map((tag) =>
+              renamingTag?.oldTag === tag ? (
+                <form
+                  key={tag}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const nextTag = renamingTag.value.replace(/[#\s]+/g, '').trim();
+                    if (nextTag && nextTag !== tag && doc) {
+                      const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                      const re = new RegExp(`#${escaped}(?=[\\s<]|$)`, 'g');
+                      const renameInTree = (list: OutlineNode[]): OutlineNode[] =>
+                        list.map((n) => ({
+                          ...n,
+                          content: n.content.replace(re, `#${nextTag}`),
+                          children: renameInTree(n.children),
+                        }));
+                      updateNodes(renameInTree(doc.nodes));
+                      if (activeTag === tag) setActiveTag(nextTag);
+                    }
+                    setRenamingTag(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-2 py-0.5"
+                >
+                  <Hash className="w-3 h-3 text-[var(--ui-accent)] shrink-0" />
+                  <input
+                    autoFocus
+                    value={renamingTag.value}
+                    onChange={(e) => setRenamingTag({ ...renamingTag, value: e.target.value })}
+                    onBlur={() => setRenamingTag(null)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setRenamingTag(null);
+                    }}
+                    className="w-24 bg-transparent text-xs font-medium text-slate-900 dark:text-slate-100 outline-none"
+                  />
+                </form>
+              ) : (
+                <button
+                  key={tag}
+                  type="button"
+                  title="左键筛选此标签 · 右键重命名、定位或删除"
+                  onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setTagCtxMenu({ tag, x: e.clientX, y: e.clientY });
+                  }}
+                  className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-xs font-medium transition ${
+                    activeTag === tag
+                      ? 'bg-[var(--ui-accent)] text-white shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)]'
+                  }`}
+                >
+                  <Hash className="w-3 h-3" />
+                  <span>{tag}</span>
+                  {activeTag === tag && <X className="w-3 h-3 ml-0.5 opacity-85" />}
+                </button>
+              )
+            )}
+
+            {addingTag ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = newTagText.replace(/[#\s]+/g, '').trim();
+                  if (clean && doc) {
+                    const targetNode =
+                      (focusedNodeId ? findNode(doc.nodes, focusedNodeId) : null) ?? doc.nodes[0];
+                    if (targetNode) {
+                      const cur = targetNode.content.trim();
+                      if (!cur.includes(`#${clean}`)) {
+                        updateNodeContent(targetNode.id, cur ? `${cur} #${clean}` : `#${clean}`);
+                      }
+                    }
+                  }
+                  setNewTagText('');
+                  setAddingTag(false);
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-2 py-0.5"
               >
-                <Hash className="w-3 h-3" />
-                {tag}
+                <Hash className="w-3 h-3 text-[var(--ui-accent)] shrink-0" />
+                <input
+                  autoFocus
+                  value={newTagText}
+                  onChange={(e) => setNewTagText(e.target.value)}
+                  onBlur={() => {
+                    if (!newTagText.trim()) setAddingTag(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setNewTagText('');
+                      setAddingTag(false);
+                    }
+                  }}
+                  placeholder="标签名回车"
+                  className="w-20 bg-transparent text-xs text-slate-800 dark:text-slate-100 outline-none placeholder:text-slate-400"
+                />
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setNewTagText('');
+                  setAddingTag(true);
+                }}
+                title="为当前选中节点（或首个章节）添加 #标签，也可直接在正文输入 #关键词"
+                className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-slate-300 dark:border-slate-700 px-2 py-0.5 text-xs text-slate-500 dark:text-slate-400 hover:border-[var(--ui-accent-border)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] transition"
+              >
+                <Plus className="w-3 h-3" />
+                <span>#标签</span>
               </button>
-            ))}
+            )}
           </div>
+
+          <AnchoredMenu
+            anchor={tagCtxMenu ? { x: tagCtxMenu.x, y: tagCtxMenu.y } : null}
+            onClose={() => setTagCtxMenu(null)}
+            className="w-44 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-1.5 text-xs shadow-xl"
+          >
+            {tagCtxMenu && (
+              <>
+                <div className="px-2 py-1 text-[11px] font-semibold text-slate-400 truncate border-b border-slate-100 dark:border-slate-700/70 mb-1">
+                  #{tagCtxMenu.tag}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenamingTag({ oldTag: tagCtxMenu.tag, value: tagCtxMenu.tag });
+                    setTagCtxMenu(null);
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 transition"
+                >
+                  <PenTool className="size-3.5 text-[var(--ui-accent)]" /> 修改标签文字
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTag(activeTag === tagCtxMenu.tag ? null : tagCtxMenu.tag);
+                    setTagCtxMenu(null);
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 transition"
+                >
+                  <Search className="size-3.5 text-slate-400" />{' '}
+                  {activeTag === tagCtxMenu.tag ? '取消筛选此标签' : '仅筛选此标签'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetTag = tagCtxMenu.tag;
+                    setTagCtxMenu(null);
+                    if (activeTag) setActiveTag(null);
+                    const findTaggedNode = (list: OutlineNode[]): string | null => {
+                      for (const n of list) {
+                        if (stripHtml(n.content).includes(`#${targetTag}`)) return n.id;
+                        const sub = findTaggedNode(n.children);
+                        if (sub) return sub;
+                      }
+                      return null;
+                    };
+                    const hitId = doc ? findTaggedNode(doc.nodes) : null;
+                    if (hitId) {
+                      setTimeout(() => {
+                        const el = document.querySelector<HTMLElement>(
+                          `[data-outline-node-id="${hitId}"]`
+                        );
+                        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        setFocusedNodeId(hitId);
+                      }, 40);
+                    }
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/70 transition"
+                >
+                  <Hash className="size-3.5 text-slate-400" /> 定位到对应章节
+                </button>
+                <div className="my-1 border-t border-slate-100 dark:border-slate-700/70" />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const targetTag = tagCtxMenu.tag;
+                    setTagCtxMenu(null);
+                    const ok = await confirmDialog({
+                      title: '移除文档标签',
+                      message: `确定移除文档中的 #${targetTag} 标签吗？（正文内容不受影响，按 Ctrl+Z 可撤回）`,
+                      confirmText: '确认移除',
+                      tone: 'danger',
+                    });
+                    if (!ok) return;
+                    if (doc) {
+                      const escaped = targetTag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                      const re = new RegExp(`\\s*#${escaped}(?=[\\s<]|$)`, 'g');
+                      const removeInTree = (list: OutlineNode[]): OutlineNode[] =>
+                        list.map((n) => ({
+                          ...n,
+                          content: n.content.replace(re, '').trim(),
+                          children: removeInTree(n.children),
+                        }));
+                      updateNodes(removeInTree(doc.nodes));
+                      if (activeTag === targetTag) setActiveTag(null);
+                    }
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--ui-danger)] hover:bg-[var(--ui-danger-soft)] transition"
+                >
+                  <Trash2 className="size-3.5" /> 移除此标签
+                </button>
+              </>
+            )}
+          </AnchoredMenu>
 
           <div className="flex flex-wrap items-center gap-1.5 ml-auto">
             <button
@@ -2338,7 +2617,7 @@ export const OutlineEditor: React.FC = () => {
                   onClick={() => setQuickCardOpenOverride(true)}
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 hover:border-[var(--ui-accent-border)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] px-3.5 py-2 text-xs text-slate-500 dark:text-slate-400 transition"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[var(--ui-accent)]" />
+                  <CloverAIIcon className="w-3.5 h-3.5 text-[var(--ui-accent)]" />
                   <span>展开快捷工具与 AI 文稿润色卡片</span>
                   <ChevronRight className="w-3.5 h-3.5 opacity-60" />
                 </button>
@@ -2474,7 +2753,7 @@ export const OutlineEditor: React.FC = () => {
                       onClick={() => setAiModalOpen(true)}
                       className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--ui-accent-text)] hover:bg-white dark:hover:bg-slate-800 font-medium"
                     >
-                      <Sparkles className="w-4 h-4 text-[var(--ui-accent)]" /> AI 智能写作与大纲生成
+                      <CloverAIIcon className="w-4 h-4 text-[var(--ui-accent)]" /> AI 智能写作与大纲生成
                     </button>
                     <button
                       type="button"

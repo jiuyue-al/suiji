@@ -204,7 +204,7 @@ export async function executeSpotlightCommand(
       }
       if (/^(打开?|进入?)AI\s*助手$/i.test(prompt)) {
         store.setAiAssistantOpen(true);
-        return { ok: true, summary: '已打开「四叶草 AI 助手」' };
+        return { ok: true, summary: '已打开「随记星芒 AI 助手」' };
       }
       if (/^(全局)?搜索$/.test(prompt)) {
         store.setCommandPaletteOpen(true);

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { confirmDialog } from './ConfirmDialog';
 import {
   Plus,
   ImagePlus,
@@ -34,8 +35,10 @@ import {
   AlignRight,
   Crop,
   Check,
+  Magnet,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
+import { compressImageBySetting, formatBytes } from '../utils/imageCompress';
 
 export interface RefBoardItem {
   id: string;
@@ -361,6 +364,14 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
   const [editingBoardName, setEditingBoardName] = useState('');
   // Viewport-relative marquee coordinates (zero offset or fixed-pos drift!)
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const [snapGuides, setSnapGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
+  const [snapEnabled, setSnapEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('suiji-refboard-snap') !== '0';
+    } catch {
+      return true;
+    }
+  });
   const [undoStack, setUndoStack] = useState<RefBoardItem[][]>([]);
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -509,6 +520,13 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
           finalSrc = fetched.dataUrl;
         }
       }
+      let savedBytes = 0;
+      if (finalSrc.startsWith('data:image/')) {
+        const level = useWorkspaceStore.getState().settings.imageCompressLevel ?? 'lossless';
+        const res = await compressImageBySetting(finalSrc, level);
+        finalSrc = res.dataUrl;
+        savedBytes = res.savedBytes;
+      }
       const { w, h, nw, nh } = await readImageDimensions(finalSrc);
       const rect = viewportRef.current?.getBoundingClientRect();
       const centerPos = dropClientPos
@@ -543,7 +561,11 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
         ];
       });
       setSelectedIds([id]);
-      flash(`已添加原图 (${nw}×${nh})`);
+      flash(
+        savedBytes > 1024
+          ? `已添加图片 (${nw}×${nh}，无损级压缩省 ${formatBytes(savedBytes)})`
+          : `已添加原图 (${nw}×${nh})`
+      );
     },
     [flash, mutateActiveItems, screenToCanvas]
   );
@@ -714,9 +736,17 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
         spaceDownRef.current = true;
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.length > 0) {
         e.preventDefault();
-        if (!window.confirm(`确定删除选中的 ${selectedIds.length} 项参考内容吗？（按 Ctrl+Z 可撤回）`)) return;
-        mutateActiveItems((items) => items.filter((it) => !selectedIds.includes(it.id)));
-        setSelectedIds([]);
+        const idsToDelete = [...selectedIds];
+        void confirmDialog({
+          title: '删除参考内容',
+          message: `确定删除选中的 ${idsToDelete.length} 项参考内容吗？（按 Ctrl+Z 可撤回）`,
+          confirmText: '确认删除',
+          tone: 'danger',
+        }).then((ok) => {
+          if (!ok) return;
+          mutateActiveItems((items) => items.filter((it) => !idsToDelete.includes(it.id)));
+          setSelectedIds([]);
+        });
       } else if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         handleFitAll();
@@ -912,9 +942,14 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
 
     const startX = e.clientX;
     const startY = e.clientY;
-    const snapshot = new Map<string, { x: number; y: number }>();
+    const snapshot = new Map<string, { x: number; y: number; width: number; height: number }>();
+    const otherItems: RefBoardItem[] = [];
     for (const it of activeBoard?.items || []) {
-      if (nextSelected.includes(it.id)) snapshot.set(it.id, { x: it.x, y: it.y });
+      if (nextSelected.includes(it.id)) {
+        snapshot.set(it.id, { x: it.x, y: it.y, width: it.width, height: it.height });
+      } else {
+        otherItems.push(it);
+      }
     }
     let moved = false;
 
@@ -923,23 +958,134 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
         onUp();
         return;
       }
-      const dx = (ev.clientX - startX) / cam.scale;
-      const dy = (ev.clientY - startY) / cam.scale;
-      if (!moved && (Math.abs(dx) > 2 || Math.abs(dy) > 2)) {
+      const rawDx = (ev.clientX - startX) / cam.scale;
+      const rawDy = (ev.clientY - startY) / cam.scale;
+      if (!moved && (Math.abs(rawDx) > 2 || Math.abs(rawDy) > 2)) {
         moved = true;
         if (activeBoard) setUndoStack((u) => [...u.slice(-24), activeBoard.items]);
       }
       if (!moved) return;
+
+      let snapDx = 0;
+      let snapDy = 0;
+      const vGuides: number[] = [];
+      const hGuides: number[] = [];
+
+      // Magnetic alignment snapping (toggleable via toolbar button, or hold Alt to bypass)
+      if (snapEnabled && !ev.altKey && otherItems.length > 0 && snapshot.size > 0) {
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        snapshot.forEach((orig) => {
+          const nx = orig.x + rawDx;
+          const ny = orig.y + rawDy;
+          if (nx < minX) minX = nx;
+          if (nx + orig.width > maxX) maxX = nx + orig.width;
+          if (ny < minY) minY = ny;
+          if (ny + orig.height > maxY) maxY = ny + orig.height;
+        });
+        const midX = (minX + maxX) / 2;
+        const midY = (minY + maxY) / 2;
+        const threshold = Math.max(4, 8 / cam.scale);
+
+        let bestXDist = threshold + 1;
+        let bestXShift = 0;
+        let bestXGuide: number | null = null;
+
+        let bestYDist = threshold + 1;
+        let bestYShift = 0;
+        let bestYGuide: number | null = null;
+
+        const SNAP_GAP = 14; // Comfortable breathing gap so adjacent images never look crushed together
+
+        for (const o of otherItems) {
+          // Same-edge & center alignment (left-left, center-center, right-right)
+          const xPairs: [number, number][] = [
+            [minX, o.x],
+            [midX, o.x + o.width / 2],
+            [maxX, o.x + o.width],
+          ];
+          for (const [dragPt, targetPt] of xPairs) {
+            const dist = Math.abs(targetPt - dragPt);
+            if (dist < bestXDist) {
+              bestXDist = dist;
+              bestXShift = targetPt - dragPt;
+              bestXGuide = targetPt;
+            }
+          }
+          // Adjacent side-by-side snap with breathing gap (never flush/overlapping!)
+          const gapRightTarget = o.x + o.width + SNAP_GAP;
+          const gapRight = Math.abs(gapRightTarget - minX);
+          if (gapRight < bestXDist) {
+            bestXDist = gapRight;
+            bestXShift = gapRightTarget - minX;
+            bestXGuide = gapRightTarget;
+          }
+          const gapLeftTarget = o.x - SNAP_GAP;
+          const gapLeft = Math.abs(gapLeftTarget - maxX);
+          if (gapLeft < bestXDist) {
+            bestXDist = gapLeft;
+            bestXShift = gapLeftTarget - maxX;
+            bestXGuide = gapLeftTarget;
+          }
+
+          // Same-edge & middle alignment (top-top, middle-middle, bottom-bottom)
+          const yPairs: [number, number][] = [
+            [minY, o.y],
+            [midY, o.y + o.height / 2],
+            [maxY, o.y + o.height],
+          ];
+          for (const [dragPt, targetPt] of yPairs) {
+            const dist = Math.abs(targetPt - dragPt);
+            if (dist < bestYDist) {
+              bestYDist = dist;
+              bestYShift = targetPt - dragPt;
+              bestYGuide = targetPt;
+            }
+          }
+          // Adjacent top/bottom snap with breathing gap (never flush/overlapping!)
+          const gapBottomTarget = o.y + o.height + SNAP_GAP;
+          const gapBottom = Math.abs(gapBottomTarget - minY);
+          if (gapBottom < bestYDist) {
+            bestYDist = gapBottom;
+            bestYShift = gapBottomTarget - minY;
+            bestYGuide = gapBottomTarget;
+          }
+          const gapTopTarget = o.y - SNAP_GAP;
+          const gapTop = Math.abs(gapTopTarget - maxY);
+          if (gapTop < bestYDist) {
+            bestYDist = gapTop;
+            bestYShift = gapTopTarget - maxY;
+            bestYGuide = gapTopTarget;
+          }
+        }
+
+        if (bestXGuide !== null) {
+          snapDx = bestXShift;
+          vGuides.push(bestXGuide);
+        }
+        if (bestYGuide !== null) {
+          snapDy = bestYShift;
+          hGuides.push(bestYGuide);
+        }
+      }
+
+      setSnapGuides({ v: vGuides, h: hGuides });
+      const finalDx = rawDx + snapDx;
+      const finalDy = rawDy + snapDy;
+
       mutateActiveItems(
         (items) =>
           items.map((it) => {
             const orig = snapshot.get(it.id);
-            return orig ? { ...it, x: Math.round(orig.x + dx), y: Math.round(orig.y + dy) } : it;
+            return orig ? { ...it, x: Math.round(orig.x + finalDx), y: Math.round(orig.y + finalDy) } : it;
           }),
         false
       );
     };
     const onUp = () => {
+      setSnapGuides({ v: [], h: [] });
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
@@ -1128,9 +1274,15 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
                   <button
                     type="button"
                     title="删除参考板"
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       e.stopPropagation();
-                      if (!window.confirm(`确定删除参考板「${b.name}」吗？`)) return;
+                      const ok = await confirmDialog({
+                        title: '删除参考板',
+                        message: `确定删除参考板「${b.name}」吗？`,
+                        confirmText: '确认删除',
+                        tone: 'danger',
+                      });
+                      if (!ok) return;
                       updateStore((prev) => {
                         const rest = prev.boards.filter((x) => x.id !== b.id);
                         return {
@@ -1192,6 +1344,29 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
             className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${btnGhost}`}
           >
             <LayoutGrid className="size-3.5" /> 整理排版
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSnapEnabled((prev) => {
+                const next = !prev;
+                try {
+                  localStorage.setItem('suiji-refboard-snap', next ? '1' : '0');
+                } catch {
+                  // ignore
+                }
+                flash(next ? '已开启磁吸对齐（拖动时自动对齐，按 Alt 临时关闭）' : '已关闭磁吸对齐（自由摆放）');
+                return next;
+              });
+            }}
+            title={snapEnabled ? '磁吸对齐：已开启（点击关闭）' : '磁吸对齐：已关闭（点击开启）'}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+              snapEnabled
+                ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                : btnGhost
+            }`}
+          >
+            <Magnet className="size-3.5" /> 磁吸
           </button>
           <button
             type="button"
@@ -1375,6 +1550,24 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
         )}
 
         {/* Direct Screen-Space Items (zero CSS scale bitmap blur!) */}
+        {(snapGuides.v.length > 0 || snapGuides.h.length > 0) && (
+          <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+            {snapGuides.v.map((gx, i) => (
+              <div
+                key={`v-${i}`}
+                style={{ left: Math.round(cam.x + gx * cam.scale) }}
+                className="absolute top-0 bottom-0 w-px bg-[var(--ui-accent)] opacity-85"
+              />
+            ))}
+            {snapGuides.h.map((gy, i) => (
+              <div
+                key={`h-${i}`}
+                style={{ top: Math.round(cam.y + gy * cam.scale) }}
+                className="absolute left-0 right-0 h-px bg-[var(--ui-accent)] opacity-85"
+              />
+            ))}
+          </div>
+        )}
         {(activeBoard?.items || [])
           .slice()
           .sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0))
@@ -1541,14 +1734,18 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
               top: Math.min(marquee.y1, marquee.y2),
               width: Math.abs(marquee.x2 - marquee.x1),
               height: Math.abs(marquee.y2 - marquee.y1),
+              backgroundColor: 'color-mix(in srgb, var(--ui-accent) 14%, transparent)',
             }}
-            className="absolute z-40 pointer-events-none border-[1.5px] border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] rounded"
+            className="absolute z-40 pointer-events-none border-[1.5px] border-[var(--ui-accent)] rounded"
           />
         )}
 
         {/* Drag-over highlight */}
         {dragOver && (
-          <div className="pointer-events-none absolute inset-4 z-40 rounded-2xl border-2 border-dashed border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] backdrop-blur-xs flex items-center justify-center">
+          <div
+            style={{ backgroundColor: 'color-mix(in srgb, var(--ui-accent) 12%, transparent)' }}
+            className="pointer-events-none absolute inset-4 z-40 rounded-2xl border-2 border-dashed border-[var(--ui-accent)] backdrop-blur-xs flex items-center justify-center"
+          >
             <span className="rounded-full bg-slate-950/85 px-5 py-2 text-sm font-semibold text-white shadow-xl">
               松手导入高清原图
             </span>
@@ -1673,9 +1870,16 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
             <button
               type="button"
               title="删除 (Delete)"
-              onClick={() => {
-                if (!window.confirm('确定删除这张参考图吗？（按 Ctrl+Z 可撤回）')) return;
-                mutateActiveItems((items) => items.filter((x) => x.id !== singleSelected.id));
+              onClick={async () => {
+                const targetId = singleSelected.id;
+                const ok = await confirmDialog({
+                  title: '删除参考图',
+                  message: '确定删除这张参考图吗？（按 Ctrl+Z 可撤回）',
+                  confirmText: '确认删除',
+                  tone: 'danger',
+                });
+                if (!ok) return;
+                mutateActiveItems((items) => items.filter((x) => x.id !== targetId));
                 setSelectedIds([]);
               }}
               className="p-1.5 rounded-lg hover:bg-[var(--ui-danger-soft)] text-[var(--ui-danger)] transition"
@@ -1835,9 +2039,16 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
             <button
               type="button"
               title="删除"
-              onClick={() => {
-                if (!window.confirm('确定删除这个文字笔记块吗？（按 Ctrl+Z 可撤回）')) return;
-                mutateActiveItems((items) => items.filter((x) => x.id !== singleSelected.id));
+              onClick={async () => {
+                const targetId = singleSelected.id;
+                const ok = await confirmDialog({
+                  title: '删除文字笔记块',
+                  message: '确定删除这个文字笔记块吗？（按 Ctrl+Z 可撤回）',
+                  confirmText: '确认删除',
+                  tone: 'danger',
+                });
+                if (!ok) return;
+                mutateActiveItems((items) => items.filter((x) => x.id !== targetId));
                 setSelectedIds([]);
               }}
               className="p-1.5 rounded-lg hover:bg-[var(--ui-danger-soft)] text-[var(--ui-danger)] transition"
@@ -1847,9 +2058,11 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
           </div>
         )}
 
-        {/* Bottom-right Zoom Pill */}
+        {/* Bottom Zoom Pill (placed bottom-left in main window to never collide with bottom-right AI Assistant) */}
         <div
-          className={`pointer-events-none absolute bottom-3 right-3 z-20 rounded-lg border px-2.5 py-1 text-[11px] font-mono backdrop-blur-md ${
+          className={`pointer-events-none absolute bottom-3 ${
+            detached ? 'right-3' : 'left-3'
+          } z-20 rounded-lg border px-2.5 py-1 text-[11px] font-mono backdrop-blur-md ${
             isLight
               ? 'bg-white/88 border-slate-200 text-slate-600'
               : 'bg-black/55 border-white/10 text-slate-300'
@@ -1970,9 +2183,15 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
                     <div className={`my-1 border-t ${menuDivider}`} />
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         setContextMenu(null);
-                        if (!window.confirm('确定清空当前参考板上的所有内容吗？（按 Ctrl+Z 可撤回）')) return;
+                        const ok = await confirmDialog({
+                          title: '清空当前参考板',
+                          message: '确定清空当前参考板上的所有内容吗？（按 Ctrl+Z 可撤回）',
+                          confirmText: '确认清空',
+                          tone: 'danger',
+                        });
+                        if (!ok) return;
                         mutateActiveItems(() => []);
                         setSelectedIds([]);
                       }}
@@ -2161,14 +2380,19 @@ export const RefBoardView: React.FC<{ detached?: boolean }> = ({ detached = fals
                 <div className={`my-1 border-t ${menuDivider}`} />
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!window.confirm(`确定删除这个${menuItem.kind === 'note' ? '文字笔记块' : '参考图'}吗？（按 Ctrl+Z 可撤回）`)) {
-                      setContextMenu(null);
-                      return;
-                    }
-                    mutateActiveItems((items) => items.filter((x) => x.id !== menuItem.id));
-                    setSelectedIds([]);
+                  onClick={async () => {
+                    const targetId = menuItem.id;
+                    const label = menuItem.kind === 'note' ? '文字笔记块' : '参考图';
                     setContextMenu(null);
+                    const ok = await confirmDialog({
+                      title: `删除${label}`,
+                      message: `确定删除这个${label}吗？（按 Ctrl+Z 可撤回）`,
+                      confirmText: '确认删除',
+                      tone: 'danger',
+                    });
+                    if (!ok) return;
+                    mutateActiveItems((items) => items.filter((x) => x.id !== targetId));
+                    setSelectedIds([]);
                   }}
                   className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--ui-danger-soft)] text-[var(--ui-danger)]"
                 >

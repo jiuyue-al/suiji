@@ -981,15 +981,39 @@ body,
   transform: scale(0.9);
 }
 
-/* Global UI legibility: prevent overly thin/faint CJK strokes on Windows HiDPI */
+/* Keep native ClearType subpixel rendering crisp on Windows HiDPI (avoid antialiased grayscale blur & synthetic 450 weight) */
 body {
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-  font-weight: 450;
+  -webkit-font-smoothing: subpixel-antialiased;
+  text-rendering: auto;
 }
 
 button,
 select,
 label {
   font-weight: 500;
+}
+
+/* Global small / caption text customizer (controlled via Settings -> 字体风格 -> 全局小字字号/粗细) */
+html[data-small-text-custom="1"] .text-\[9\.5px\],
+html[data-small-text-custom="1"] .text-\[10px\],
+html[data-small-text-custom="1"] .text-\[10\.5px\],
+html[data-small-text-custom="1"] .text-\[11px\],
+html[data-small-text-custom="1"] .text-\[11\.5px\],
+html[data-small-text-custom="1"] .text-\[12px\],
+html[data-small-text-custom="1"] .text-\[12\.5px\],
+html[data-small-text-custom="1"] .text-xs {
+  font-size: var(--ui-small-text-size) !important;
+  font-weight: var(--ui-small-text-weight);
+}
+
+/* Global small-text legibility floor: prevent overly faint or ultra-tiny Chinese captions on Windows */
+.text-\[10px\].text-slate-400,
+.text-\[10\.5px\].text-slate-400,
+.text-\[11px\].text-slate-400 {
+  color: rgb(100 116 139);
+}
+.dark .text-\[10px\].text-slate-400,
+.dark .text-\[10\.5px\].text-slate-400,
+.dark .text-\[11px\].text-slate-400 {
+  color: rgb(148 163 184);
 }
