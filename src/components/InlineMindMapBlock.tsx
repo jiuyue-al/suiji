@@ -432,8 +432,8 @@ export const InlineMindMapBlock: React.FC<InlineMindMapBlockProps> = ({ node }) 
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-white dark:bg-slate-900 border-b border-slate-200/75 dark:border-slate-800 text-[11.5px]">
         <div className="flex items-center gap-2">
           <span className="font-semibold text-[var(--ui-accent-text)]">独立思维导图</span>
-          <span className="text-[11px] text-slate-400 hidden sm:inline">
-            中键/拖空白平移 · Ctrl+滚轮缩放 · 拖 + 连线建节点 · 双击编辑
+          <span className="text-[11px] text-slate-400 hidden lg:inline">
+            拖空白平移 · 缩放画布 · 拖 + 连线建节点 · 双击编辑
           </span>
         </div>
 

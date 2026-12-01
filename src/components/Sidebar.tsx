@@ -699,7 +699,7 @@ export const Sidebar: React.FC = () => {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setAiModalOpen(true, 'document')}
+            onClick={() => setMainView('ai-create')}
             className={`flex-1 flex items-center justify-between ${rowPad} font-medium transition ${
               mainView === 'ai-create'
                 ? activeRowClass

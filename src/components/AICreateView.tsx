@@ -27,6 +27,7 @@ import { callAIChat } from '../utils/aiClient';
 import { AIProviderManager, ModelQuickSwitcher } from './AIProviderManager';
 import { AIToolsPanel } from './AIToolsPanel';
 import { CloverAIIcon } from './CloverAIIcon';
+import { useDeviceMode } from '../utils/platform';
 
 const TEMPLATE_ACCENTS = [
   { id: 'slate', label: '极简岩灰', cls: 'from-slate-500 to-slate-700', tag: 'gray' as const },
@@ -61,6 +62,10 @@ export const AICreateView: React.FC = () => {
     addCustomTemplate,
     setMainView,
   } = useWorkspaceStore();
+
+  const deviceMode = useDeviceMode();
+  const isMobile = deviceMode === 'mobile';
+  const isTouch = deviceMode === 'mobile' || deviceMode === 'tablet';
 
   const [mode, setMode] = useState<'document' | 'template' | 'audio' | 'image' | 'doc'>(aiModalMode);
   const [prompt, setPrompt] = useState('');
@@ -295,15 +300,23 @@ export const AICreateView: React.FC = () => {
 
   return (
     <div className="flex-1 h-full overflow-y-auto bg-[var(--app-bg)] animate-fade-slide">
-      <div className="mx-auto max-w-4xl px-8 py-8 pb-24 space-y-6">
+      <div
+        className={`mx-auto max-w-4xl ${
+          isMobile
+            ? 'px-3.5 py-4 pb-28 space-y-4'
+            : isTouch
+            ? 'px-5 py-6 pb-24 space-y-5'
+            : 'px-8 py-8 pb-24 space-y-6'
+        }`}
+      >
         {/* Top Studio Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="size-10 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] flex items-center justify-center shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-10 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] flex items-center justify-center shadow-xs shrink-0">
               {isTemplateMode ? <LayoutTemplate className="size-5" /> : <CloverAIIcon className="size-6" />}
             </div>
-            <div>
-              <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-50 text-balance">
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-50 text-balance">
                 AI 智能创建
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 text-pretty">
@@ -314,18 +327,20 @@ export const AICreateView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <ModelQuickSwitcher onOpenManage={() => setShowApiConfig(true)} />
+          <div className={`flex items-center gap-2 ${isMobile ? 'w-full' : ''}`}>
+            <div className={isMobile ? 'flex-1 min-w-0' : ''}>
+              <ModelQuickSwitcher onOpenManage={() => setShowApiConfig(true)} />
+            </div>
             <button
               type="button"
               onClick={() => setShowApiConfig((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium border transition ${
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium border transition ${
                 showApiConfig
                   ? 'bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white'
                   : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
               }`}
             >
-              <Settings2 className="size-3.5" /> 多 API 管理
+              <Settings2 className="size-3.5" /> {isMobile ? 'API 管理' : '多 API 管理'}
             </button>
           </div>
         </div>
@@ -334,17 +349,26 @@ export const AICreateView: React.FC = () => {
         {showApiConfig && <AIProviderManager />}
 
         {/* Main Studio Card */}
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs space-y-5">
+        <div
+          className={`rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs ${
+            isMobile ? 'p-4 space-y-4' : isTouch ? 'p-5 space-y-4' : 'p-6 space-y-5'
+          }`}
+        >
           {/* Mode Switcher & Target Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-            <div className="inline-flex flex-wrap items-center rounded-xl bg-slate-100/90 dark:bg-slate-800/90 p-1 text-xs font-medium gap-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100 dark:border-slate-800">
+            <div
+              className={`inline-flex items-center rounded-xl bg-slate-100/90 dark:bg-slate-800/90 p-1 text-xs font-medium gap-0.5 ${
+                isTouch ? 'flex-nowrap overflow-x-auto no-scrollbar max-w-full w-full sm:w-auto' : 'flex-wrap'
+              }`}
+            >
               <button
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
                   setMode('document');
                   setAiModalOpen(true, 'document');
+                  if (isTouch) e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                   mode === 'document'
                     ? 'bg-white dark:bg-slate-700 text-[var(--ui-accent-text)] shadow-xs ring-1 ring-[var(--ui-accent-border)]'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -354,11 +378,12 @@ export const AICreateView: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
                   setMode('template');
                   setAiModalOpen(true, 'template');
+                  if (isTouch) e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                   mode === 'template'
                     ? 'bg-white dark:bg-slate-700 text-[var(--ui-accent-text)] shadow-xs ring-1 ring-[var(--ui-accent-border)]'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -368,8 +393,11 @@ export const AICreateView: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setMode('audio')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                onClick={(e) => {
+                  setMode('audio');
+                  if (isTouch) e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                }}
+                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                   mode === 'audio'
                     ? 'bg-white dark:bg-slate-700 text-[var(--ui-accent-text)] shadow-xs ring-1 ring-[var(--ui-accent-border)]'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -379,25 +407,31 @@ export const AICreateView: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setMode('image')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                onClick={(e) => {
+                  setMode('image');
+                  if (isTouch) e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                }}
+                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                   mode === 'image'
                     ? 'bg-white dark:bg-slate-700 text-[var(--ui-accent-text)] shadow-xs ring-1 ring-[var(--ui-accent-border)]'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <ImageIcon className="size-3.5" /> 图片识别 / 压缩
+                <ImageIcon className="size-3.5" /> {isMobile ? '图片工具' : '图片识别 / 压缩'}
               </button>
               <button
                 type="button"
-                onClick={() => setMode('doc')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                onClick={(e) => {
+                  setMode('doc');
+                  if (isTouch) e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                }}
+                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                   mode === 'doc'
                     ? 'bg-white dark:bg-slate-700 text-[var(--ui-accent-text)] shadow-xs ring-1 ring-[var(--ui-accent-border)]'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <FileUp className="size-3.5" /> 文档提取/转换
+                <FileUp className="size-3.5" /> {isMobile ? '文档转换' : '文档提取/转换'}
               </button>
             </div>
 
@@ -559,28 +593,30 @@ export const AICreateView: React.FC = () => {
                 </button>
               )}
 
-              {/* Local PC Output Directory Selector for ALL tabs */}
-              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 px-2 py-1">
-                <FolderOutput className="w-3.5 h-3.5 text-[var(--ui-accent)] shrink-0" />
-                <button
-                  type="button"
-                  onClick={() => void handlePickLocalOutputDir()}
-                  title={localOutputDir ? `当前本地导出目录：${localOutputDir}（点击更换）` : '选择电脑本地文件夹，生成/转换的文件可直接保存到此目录'}
-                  className="text-[11px] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white max-w-[180px] truncate"
-                >
-                  {localOutputDir ? `导出目录：${localOutputDir}` : '选择电脑导出目录'}
-                </button>
-                {localOutputDir && (
+              {/* Local PC Output Directory Selector (Desktop only) */}
+              {!isTouch && (
+                <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 px-2 py-1">
+                  <FolderOutput className="w-3.5 h-3.5 text-[var(--ui-accent)] shrink-0" />
                   <button
                     type="button"
-                    onClick={clearLocalOutputDir}
-                    title="清除本地导出目录"
-                    className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700"
+                    onClick={() => void handlePickLocalOutputDir()}
+                    title={localOutputDir ? `当前本地导出目录：${localOutputDir}（点击更换）` : '选择电脑本地文件夹，生成/转换的文件可直接保存到此目录'}
+                    className="text-[11px] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white max-w-[180px] truncate"
                   >
-                    <X className="w-3 h-3" />
+                    {localOutputDir ? `导出目录：${localOutputDir}` : '选择电脑导出目录'}
                   </button>
-                )}
-              </div>
+                  {localOutputDir && (
+                    <button
+                      type="button"
+                      onClick={clearLocalOutputDir}
+                      title="清除本地导出目录"
+                      className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -704,7 +740,7 @@ export const AICreateView: React.FC = () => {
 
           {/* Prompt Editor */}
           <textarea
-            rows={5}
+            rows={isMobile ? 4 : 5}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => {
@@ -715,25 +751,29 @@ export const AICreateView: React.FC = () => {
             }}
             placeholder={
               isTemplateMode
-                ? '描述你想定制的可复用模板，例如：「一套用于每期 B 站影视特效教程的脚本与工程检查模板」...(Ctrl+Enter 生成)'
-                : '输入你的主题、视频选题或零散想法，不选上方风格也可完全自由发挥...(Ctrl+Enter 生成)'
+                ? `描述你想定制的可复用模板，例如：「一套用于每期教程的脚本与检查清单」…${isTouch ? '' : ' (Ctrl+Enter 生成)'}`
+                : `输入你的主题、选题或零散想法，不选上方风格也可自由发挥…${isTouch ? '' : ' (Ctrl+Enter 生成)'}`
             }
-            className="w-full resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] focus:bg-white dark:focus:bg-slate-800 transition-colors"
+            className={`w-full resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 ${
+              isMobile ? 'p-3.5 text-[13.5px]' : 'p-4 text-sm'
+            } leading-relaxed text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] focus:bg-white dark:focus:bg-slate-800 transition-colors`}
           />
 
           {/* Quick Inspiration Pills */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-400 mr-1">灵感示例：</span>
-            {QUICK_INSPIRATIONS.map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                onClick={() => setPrompt(sample)}
-                className="rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-2.5 py-1 text-[11px] text-slate-600 dark:text-slate-300 transition"
-              >
-                {sample}
-              </button>
-            ))}
+          <div className="space-y-2">
+            <div className="text-[11px] font-medium text-slate-400">灵感示例（点击一键填入）</div>
+            <div className={isTouch ? 'grid grid-cols-1 sm:grid-cols-2 gap-1.5' : 'flex flex-wrap items-center gap-1.5'}>
+              {QUICK_INSPIRATIONS.map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  onClick={() => setPrompt(sample)}
+                  className={`rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-1.5 text-[11.5px] text-slate-600 dark:text-slate-300 text-left leading-snug active:scale-[0.99] transition`}
+                >
+                  {sample}
+                </button>
+              ))}
+            </div>
           </div>
 
           {error && (
@@ -742,26 +782,36 @@ export const AICreateView: React.FC = () => {
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-            <span className="text-[11px] text-slate-400">
-              按 Ctrl + Enter 快速开始生成
-            </span>
+          <div
+            className={`flex items-center ${
+              isTouch ? 'justify-end' : 'justify-between'
+            } pt-2.5 border-t border-slate-100 dark:border-slate-800 gap-3`}
+          >
+            {!isTouch && (
+              <span className="text-[11px] text-slate-400">
+                按 Ctrl + Enter 快速开始生成
+              </span>
+            )}
             <button
               type="button"
               disabled={loading || !prompt.trim()}
               onClick={handleGenerate}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--ui-accent)] text-white px-5 py-2 text-xs font-semibold shadow-sm hover:brightness-95 disabled:opacity-45 transition"
+              className={`${
+                isMobile ? 'w-full h-11 justify-center text-[13px]' : 'px-5 py-2 text-xs'
+              } shrink-0 whitespace-nowrap inline-flex items-center gap-2 rounded-xl bg-[var(--ui-accent)] text-white font-semibold shadow-sm hover:brightness-95 active:scale-[0.98] disabled:opacity-45 transition`}
             >
-              {loading ? <Loader2 className="size-3.5 animate-spin" /> : <CloverAIIcon className="size-3.5" />}
-              {loading
-                ? isTemplateMode
-                  ? '正在生成模板...'
-                  : '正在生成大纲...'
-                : isTemplateMode
-                ? '创建模板'
-                : hasApiKey
-                ? '生成大纲'
-                : '生成结构大纲'}
+              {loading ? <Loader2 className="size-3.5 animate-spin shrink-0" /> : <CloverAIIcon className="size-3.5 shrink-0" />}
+              <span>
+                {loading
+                  ? isTemplateMode
+                    ? '正在生成模板...'
+                    : '正在生成大纲...'
+                  : isTemplateMode
+                  ? '创建模板'
+                  : hasApiKey
+                  ? '生成大纲'
+                  : '生成结构大纲'}
+              </span>
             </button>
           </div>
             </>

@@ -38,7 +38,7 @@ import { InteractiveNodeImage } from './InteractiveNodeImage';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { nodeMatchesFilter, stripHtml } from '../utils/tree';
 import { parseMediaEmbed } from '../utils/mediaEmbed';
-import { isElectronEnv } from '../utils/platform';
+import { isElectronEnv, useDeviceMode } from '../utils/platform';
 import { computePopupPosition } from '../utils/colors';
 import { InlineMindMapBlock } from './InlineMindMapBlock';
 import { InlineTableBlock } from './InlineTableBlock';
@@ -126,6 +126,8 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
     settings,
   } = useWorkspaceStore();
 
+  const deviceMode = useDeviceMode();
+  const isTouch = deviceMode === 'mobile' || deviceMode === 'tablet';
   const editorRef = useRef<HTMLDivElement>(null);
   const [leftMenuPos, setLeftMenuPos] = useState<{ left: number; top: number } | null>(null);
   const [leftSubPanel, setLeftSubPanel] = useState<'none' | 'textColor' | 'highlight' | 'icon'>('none');
@@ -532,10 +534,10 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
                 closeLeftMenu();
                 setInsertMenuOpen((v) => !v);
               }}
-              title="插入多媒体 / 嵌入视频·音乐·导图 (或输入 /)"
-              className="w-7 h-6 lg:w-6 lg:h-6 flex items-center justify-center rounded-md opacity-65 lg:opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
+              title={isTouch ? undefined : '插入多媒体 / 嵌入视频·音乐·导图 (或输入 /)'}
+              className="w-6 h-6 flex items-center justify-center rounded-md opacity-65 lg:opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
 
             {/* Drag handle + Click to open Heading / Color / Node Settings Menu ON THE LEFT */}
@@ -562,21 +564,25 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
                   setLeftSubPanel('none');
                 }
               }}
-              title="点击设置标题/样式/待办/颜色/操作 · 拖拽排序 · Ctrl+点击多选"
-              className="w-7 h-6 lg:w-6 lg:h-6 flex items-center justify-center rounded-md cursor-grab active:cursor-grabbing opacity-65 lg:opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
+              title={isTouch ? undefined : '点击设置标题/样式/待办/颜色/操作 · 拖拽排序 · Ctrl+点击多选'}
+              className="w-6 h-6 flex items-center justify-center rounded-md cursor-grab active:cursor-grabbing opacity-65 lg:opacity-25 group-hover:opacity-90 hover:!opacity-100 hover:bg-slate-200/90 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
             >
-              <GripVertical className="w-4 h-4" />
+              <GripVertical className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           </div>
 
-          {/* Collapse toggle */}
+          {/* Collapse toggle: collapse dead width on mobile/tablet when node has no children */}
           <button
             type="button"
             onClick={() => hasChildren && updateNodePatch(node.id, { collapsed: !node.collapsed })}
-            className={`w-4 h-4 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 transition-opacity ${
-              hasChildren ? 'opacity-75 group-hover:opacity-100' : 'opacity-0 pointer-events-none'
+            className={`h-4 flex items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 transition-opacity ${
+              hasChildren
+                ? 'w-4 opacity-75 group-hover:opacity-100'
+                : isTouch
+                ? 'w-0 overflow-hidden opacity-0 pointer-events-none'
+                : 'w-4 opacity-0 pointer-events-none'
             }`}
-            title={node.collapsed ? '展开 (Ctrl+.)' : '折叠 (Ctrl+.)'}
+            title={isTouch ? undefined : node.collapsed ? '展开 (Ctrl+.)' : '折叠 (Ctrl+.)'}
           >
             {node.collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
@@ -589,8 +595,8 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
                 e.stopPropagation();
                 updateNodePatch(node.id, { completed: !node.completed });
               }}
-              title={node.completed ? '取消完成' : '勾选完成待办 (Ctrl+Enter)'}
-              className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors"
+              title={isTouch ? undefined : node.completed ? '取消完成' : '勾选完成待办 (Ctrl+Enter)'}
+              className="w-4 h-5 sm:w-5 flex items-center justify-center rounded hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors"
             >
               {node.completed ? (
                 <CheckSquare className="w-4 h-4 text-[#5c8a72] dark:text-[#86b89d]" />
@@ -602,8 +608,8 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
             <button
               type="button"
               onClick={() => setZoomNodeId(node.id)}
-              title="点击聚焦此节点 (Zoom-in)"
-              className={`w-5 h-5 flex items-center justify-center rounded-full transition-colors ${
+              title={isTouch ? undefined : '点击聚焦此节点 (Zoom-in)'}
+              className={`w-4 h-5 sm:w-5 flex items-center justify-center rounded-full transition-colors ${
                 node.collapsed && hasChildren
                   ? 'bg-slate-200/90 dark:bg-slate-700 ring-2 ring-slate-300 dark:ring-slate-600'
                   : 'hover:bg-slate-200/80 dark:hover:bg-slate-700/70'
@@ -1128,7 +1134,13 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
               ref={editorRef}
               contentEditable
               suppressContentEditableWarning
-              data-placeholder={depth === 0 ? '输入大纲主题，Shift+Enter 下一层级，输入 / 嵌入媒体...' : '输入内容...'}
+              data-placeholder={
+                depth === 0
+                  ? isTouch
+                    ? '输入大纲内容，输入 / 插入图片或待办...'
+                    : '输入大纲主题，Shift+Enter 下一层级，输入 / 嵌入媒体...'
+                  : '输入内容...'
+              }
               onInput={(e) => updateNodeContent(node.id, e.currentTarget.innerHTML)}
               onFocus={() => setFocusedNodeId(node.id)}
               onKeyDown={handleKeyDown}

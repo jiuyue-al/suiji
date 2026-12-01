@@ -244,7 +244,9 @@ export const AICreateModal: React.FC = () => {
                     title={a.label}
                     onClick={() => setTplAccentIdx(i)}
                     className={`w-5 h-5 rounded-full bg-gradient-to-br ${a.cls} transition ${
-                      tplAccentIdx === i ? 'ring-2 ring-neutral-800 dark:ring-white scale-110' : 'opacity-70 hover:opacity-100'
+                      tplAccentIdx === i
+                        ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 ring-slate-800 dark:ring-slate-200'
+                        : 'opacity-75 hover:opacity-100'
                     }`}
                   />
                 ))}

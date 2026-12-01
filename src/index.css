@@ -1032,3 +1032,140 @@ html[data-small-text-custom="1"] .text-xs {
 .whiteboard-brush-active .excalidraw .App-menu_left {
   display: none !important;
 }
+
+/* Harmonize Excalidraw corner & footer controls with SuiJi frosted floating pill design */
+.excalidraw .dropdown-menu-button,
+.excalidraw .sidebar-trigger {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(226, 232, 240, 0.92) !important;
+  border-radius: 9999px !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  color: #475569 !important;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease !important;
+}
+.excalidraw .sidebar-trigger {
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+  gap: 6px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+.excalidraw .dropdown-menu-button:hover,
+.excalidraw .sidebar-trigger:hover {
+  background-color: #ffffff !important;
+  border-color: rgba(203, 213, 225, 0.95) !important;
+  color: #0f172a !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.09) !important;
+}
+.excalidraw .sidebar-trigger.active,
+.excalidraw .dropdown-menu-button.active {
+  background-color: var(--ui-accent-soft, #eef2ff) !important;
+  border-color: var(--ui-accent-border, #c7d2fe) !important;
+  color: var(--ui-accent-text, #4f46e5) !important;
+}
+
+/* Bottom-left Zoom & Undo/Redo frosted pills */
+.excalidraw .zoom-actions,
+.excalidraw .undo-redo-buttons {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(226, 232, 240, 0.92) !important;
+  border-radius: 9999px !important;
+  padding: 3px !important;
+  gap: 2px !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  overflow: hidden !important;
+}
+.excalidraw .zoom-button,
+.excalidraw .undo-redo-buttons button {
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 9999px !important;
+  color: #475569 !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  width: auto !important;
+  padding: 0 8px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  font-variant-numeric: tabular-nums !important;
+  transition: background-color 140ms ease, color 140ms ease !important;
+}
+.excalidraw .zoom-button:hover:not(:disabled),
+.excalidraw .undo-redo-buttons button:hover:not(:disabled) {
+  background-color: rgba(241, 245, 249, 0.95) !important;
+  color: #0f172a !important;
+}
+.excalidraw .zoom-button:disabled,
+.excalidraw .undo-redo-buttons button:disabled {
+  opacity: 0.36 !important;
+}
+
+/* Top main toolbar & dropdown menus unified pill polish */
+.excalidraw .Island.App-toolbar {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(226, 232, 240, 0.92) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
+.excalidraw .dropdown-menu {
+  background-color: rgba(255, 255, 255, 0.97) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  border: 1px solid rgba(226, 232, 240, 0.92) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12) !important;
+}
+.excalidraw .dropdown-menu-item {
+  border-radius: 10px !important;
+  font-size: 12.5px !important;
+}
+
+/* Dark mode parity for Excalidraw SuiJi chrome */
+.excalidraw.theme--dark .dropdown-menu-button,
+.excalidraw.theme--dark .sidebar-trigger,
+.excalidraw.theme--dark .zoom-actions,
+.excalidraw.theme--dark .undo-redo-buttons,
+.excalidraw.theme--dark .Island.App-toolbar,
+.excalidraw.theme--dark .dropdown-menu {
+  background-color: rgba(30, 33, 44, 0.92) !important;
+  border-color: rgba(71, 85, 105, 0.65) !important;
+  color: #cbd5e1 !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35) !important;
+}
+.excalidraw.theme--dark .dropdown-menu-button:hover,
+.excalidraw.theme--dark .sidebar-trigger:hover {
+  background-color: rgba(42, 46, 61, 0.96) !important;
+  border-color: rgba(100, 116, 139, 0.7) !important;
+  color: #f8fafc !important;
+}
+.excalidraw.theme--dark .zoom-button,
+.excalidraw.theme--dark .undo-redo-buttons button {
+  color: #cbd5e1 !important;
+}
+.excalidraw.theme--dark .zoom-button:hover:not(:disabled),
+.excalidraw.theme--dark .undo-redo-buttons button:hover:not(:disabled) {
+  background-color: rgba(51, 65, 85, 0.7) !important;
+  color: #f8fafc !important;
+}
+
+/* Sticky notes: straighten tilted cards on hover/focus so Windows ClearType stays 100% razor-sharp while reading or editing */
+.sticky-card-tilt:hover,
+.sticky-card-tilt:focus-within {
+  transform: none !important;
+}
+
+/* Clean up Excalidraw color picker popover: hide noisy shortcut letters & harmonize card look */
+.excalidraw .color-picker-keybinding-label {
+  display: none !important;
+}
+.excalidraw .color-picker-popover {
+  border-radius: 16px !important;
+  border: 1px solid rgba(226, 232, 240, 0.92) !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14) !important;
+}

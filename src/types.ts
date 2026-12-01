@@ -191,6 +191,7 @@ export interface StickyNote {
   x?: number;
   y?: number;
   width?: number;
+  height?: number;
   rotation?: number;
   zIndex?: number;
   pinned?: boolean;

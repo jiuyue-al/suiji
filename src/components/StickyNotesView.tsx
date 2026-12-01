@@ -88,18 +88,18 @@ const PAPER_PALETTES: PaperPalette[] = [
 ];
 
 const NOTE_STYLE_META: { id: StickyNoteStyle; label: string; badge: string; group: 'modern' | 'classic' }[] = [
-  { id: 'apple-notes', label: 'Apple 备忘录', badge: 'Apple', group: 'modern' },
-  { id: 'apple-glass', label: 'macOS 磨砂玻璃', badge: 'Glass', group: 'modern' },
-  { id: 'minimal-card', label: '瑞士极简卡片', badge: 'Minimal', group: 'modern' },
-  { id: 'polaroid', label: '拍立得灵感卡', badge: 'Polaroid', group: 'modern' },
-  { id: 'checklist', label: 'Check List 清单', badge: 'check list', group: 'classic' },
-  { id: 'memo', label: 'Memo 极简备忘', badge: 'memo', group: 'classic' },
-  { id: 'todo', label: 'TO DO 圆点待办', badge: 'TO DO', group: 'classic' },
-  { id: 'lined', label: '复古横线信纸', badge: 'ruled', group: 'classic' },
-  { id: 'titlebox', label: 'Title 方框手账', badge: 'Title:', group: 'classic' },
-  { id: 'weekly', label: 'WEEKLY 周计划', badge: 'WEEKLY', group: 'classic' },
-  { id: 'wavy', label: '波浪线便签', badge: 'wavy', group: 'classic' },
-  { id: 'player', label: '复古播放器卡片', badge: 'player', group: 'classic' },
+  { id: 'apple-notes', label: '苹果备忘录', badge: '苹果备忘', group: 'modern' },
+  { id: 'apple-glass', label: '苹果磨砂玻璃', badge: '磨砂玻璃', group: 'modern' },
+  { id: 'minimal-card', label: '瑞士极简卡片', badge: '极简卡片', group: 'modern' },
+  { id: 'polaroid', label: '拍立得灵感卡', badge: '拍立得', group: 'modern' },
+  { id: 'checklist', label: '方框清单便签', badge: '方框清单', group: 'classic' },
+  { id: 'memo', label: '极简备忘便签', badge: '极简备忘', group: 'classic' },
+  { id: 'todo', label: '圆点待办便签', badge: '圆点待办', group: 'classic' },
+  { id: 'lined', label: '复古横线信纸', badge: '横线信纸', group: 'classic' },
+  { id: 'titlebox', label: '标题方框手账', badge: '标题方框', group: 'classic' },
+  { id: 'weekly', label: '一周计划便签', badge: '一周计划', group: 'classic' },
+  { id: 'wavy', label: '波浪线便签', badge: '波浪便签', group: 'classic' },
+  { id: 'player', label: '复古播放器卡片', badge: '黑胶卡片', group: 'classic' },
 ];
 
 const WEEK_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
@@ -167,6 +167,17 @@ export const StickyNotesView: React.FC = () => {
     moved: boolean;
   } | null>(null);
 
+  const noteResizeRef = useRef<{
+    id: string;
+    startClientX: number;
+    startClientY: number;
+    origW: number;
+    origH: number;
+    curW: number;
+    curH: number;
+    moved: boolean;
+  } | null>(null);
+
   const panDragRef = useRef<{
     startX: number;
     startY: number;
@@ -208,16 +219,12 @@ export const StickyNotesView: React.FC = () => {
     const rx = Math.round(x);
     const ry = Math.round(y);
     if (worldRef.current) {
-      if (Math.abs(zoom - 1) < 0.001) {
-        // At 100% zoom, avoid CSS transform/scale so Windows ClearType subpixel rendering stays razor-sharp
-        worldRef.current.style.transform = 'none';
-        worldRef.current.style.left = `${rx}px`;
-        worldRef.current.style.top = `${ry}px`;
-      } else {
-        worldRef.current.style.left = '0px';
-        worldRef.current.style.top = '0px';
-        worldRef.current.style.transform = `translate(${rx}px, ${ry}px) scale(${zoom})`;
-      }
+      // Use native Chromium CSS zoom instead of transform:scale() so font glyphs re-rasterize
+      // sharply with Windows ClearType at EVERY zoom level (including zoomed-out < 100%!)
+      worldRef.current.style.transform = 'none';
+      worldRef.current.style.zoom = String(zoom);
+      worldRef.current.style.left = `${Math.round(rx / zoom)}px`;
+      worldRef.current.style.top = `${Math.round(ry / zoom)}px`;
     }
     const bgEl = canvasRef.current;
     if (bgEl) {
@@ -473,15 +480,37 @@ export const StickyNotesView: React.FC = () => {
     const sorted = [...stickyNotes].sort(
       (a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updatedAt - a.updatedAt
     );
+    const canvasW = canvasRef.current?.clientWidth ?? 1160;
+    const PAD_X = 40;
+    const PAD_Y = 32;
+    const GAP_X = 26;
+    const GAP_Y = 28;
+    const maxRowRight = Math.max(820, canvasW - PAD_X);
+
+    let curX = PAD_X;
+    let curY = PAD_Y;
+    let rowMaxH = 0;
+
     sorted.forEach((n, idx) => {
-      const col = idx % 4;
-      const row = Math.floor(idx / 4);
+      const el = noteRefs.current[n.id];
+      const w = Math.max(196, Math.round(el?.offsetWidth || n.width || (n.style === 'player' ? 256 : 244)));
+      const h = Math.max(180, Math.round(el?.offsetHeight || n.height || 268));
+
+      if (curX > PAD_X && curX + w > maxRowRight) {
+        curX = PAD_X;
+        curY += rowMaxH + GAP_Y;
+        rowMaxH = 0;
+      }
+
       updateStickyNote(n.id, {
-        x: 42 + col * 282,
-        y: 34 + row * 316,
-        rotation: Number((((idx % 3) - 1) * 0.9).toFixed(2)),
+        x: curX,
+        y: curY,
+        rotation: Number(([-1.3, 1.1, -0.9, 1.4, -1.1, 0.9][idx % 6]).toFixed(2)),
         zIndex: idx + 1,
       });
+
+      curX += w + GAP_X;
+      if (h > rowMaxH) rowMaxH = h;
     });
     setCamera({ x: 0, y: 0, zoom: 1 }, true);
   };
@@ -545,6 +574,30 @@ export const StickyNotesView: React.FC = () => {
   // Global 60/120fps PointerEvent handlers for silky-smooth note dragging & infinite canvas panning
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
+      const nr = noteResizeRef.current;
+      if (nr) {
+        if (e.buttons === 0) {
+          noteResizeRef.current = null;
+          return;
+        }
+        const zoom = camRef.current.zoom;
+        const dx = (e.clientX - nr.startClientX) / zoom;
+        const dy = (e.clientY - nr.startClientY) / zoom;
+        if (!nr.moved && (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5)) {
+          nr.moved = true;
+        }
+        const nw = Math.round(Math.max(196, Math.min(540, nr.origW + dx)));
+        const nh = Math.round(Math.max(180, Math.min(680, nr.origH + dy)));
+        nr.curW = nw;
+        nr.curH = nh;
+        const el = noteRefs.current[nr.id];
+        if (el) {
+          el.style.width = `${nw}px`;
+          el.style.minHeight = `${nh}px`;
+        }
+        return;
+      }
+
       const nd = noteDragRef.current;
       if (nd) {
         if (e.buttons === 0) {
@@ -587,6 +640,14 @@ export const StickyNotesView: React.FC = () => {
     };
 
     const onPointerUp = () => {
+      const nr = noteResizeRef.current;
+      if (nr) {
+        noteResizeRef.current = null;
+        if (nr.moved) {
+          updateStickyNote(nr.id, { width: nr.curW, height: nr.curH });
+        }
+      }
+
       const nd = noteDragRef.current;
       if (nd) {
         noteDragRef.current = null;
@@ -1179,21 +1240,13 @@ export const StickyNotesView: React.FC = () => {
 
         <div
           ref={worldRef}
-          style={
-            Math.abs(camRef.current.zoom - 1) < 0.001
-              ? {
-                  left: Math.round(camRef.current.x),
-                  top: Math.round(camRef.current.y),
-                  transform: 'none',
-                  transformOrigin: '0 0',
-                }
-              : {
-                  left: 0,
-                  top: 0,
-                  transform: `translate(${Math.round(camRef.current.x)}px, ${Math.round(camRef.current.y)}px) scale(${camRef.current.zoom})`,
-                  transformOrigin: '0 0',
-                }
-          }
+          style={{
+            left: Math.round(camRef.current.x / camRef.current.zoom),
+            top: Math.round(camRef.current.y / camRef.current.zoom),
+            zoom: camRef.current.zoom,
+            transform: 'none',
+            transformOrigin: '0 0',
+          }}
           className="absolute inset-0 overflow-visible"
         >
           {filteredNotes.map((note, idx) => {
@@ -1209,8 +1262,8 @@ export const StickyNotesView: React.FC = () => {
                   : '#ffffff'
                 : layout.style === 'apple-glass'
                 ? isDark
-                  ? 'rgba(30, 32, 42, 0.86)'
-                  : 'rgba(255, 255, 255, 0.86)'
+                  ? '#222531'
+                  : '#ffffff'
                 : layout.style === 'minimal-card' || layout.style === 'polaroid'
                 ? isDark
                   ? '#20222a'
@@ -1230,6 +1283,11 @@ export const StickyNotesView: React.FC = () => {
                 ? 12
                 : 6);
             const isDraggingThis = draggingId === note.id;
+            const TILT_ANGLES = [-1.4, 1.2, -1.0, 1.5, -1.2, 1.0];
+            const effectiveRotation =
+              Math.abs(layout.rotation) >= 0.35
+                ? layout.rotation
+                : TILT_ANGLES[idx % TILT_ANGLES.length];
 
             const startNoteDrag = (e: React.PointerEvent | React.MouseEvent) => {
               if (e.button !== 0 || spaceDownRef.current) return;
@@ -1269,22 +1327,39 @@ export const StickyNotesView: React.FC = () => {
                   left: Math.round(layout.x),
                   top: Math.round(layout.y),
                   width: layout.width,
+                  minHeight: note.height ? `${note.height}px` : undefined,
                   zIndex: isDraggingThis ? 800 : layout.zIndex,
                   backgroundColor: paperBg,
+                  backgroundImage:
+                    layout.style === 'apple-glass' && !ct?.bg && !note.customBg
+                      ? isDark
+                        ? 'linear-gradient(160deg, #272b38 0%, #1e212c 100%)'
+                        : 'linear-gradient(160deg, #ffffff 0%, #f5f7fb 100%)'
+                      : undefined,
                   color: inkColor,
                   borderRadius: `${cardRadius}px`,
-                  borderColor: ct?.border,
+                  borderColor:
+                    ct?.border ||
+                    (layout.style === 'apple-glass'
+                      ? isDark
+                        ? 'rgba(255, 255, 255, 0.16)'
+                        : 'rgba(203, 213, 225, 0.78)'
+                      : undefined),
                   fontSize: `${settings.stickyFontSize ?? 14}px`,
                   transform: isDraggingThis
                     ? 'scale(1.015)'
-                    : settings.stickyTilt === true && layout.rotation !== 0
-                    ? `rotate(${layout.rotation}deg)`
+                    : settings.stickyTilt === true
+                    ? `rotate(${effectiveRotation}deg)`
                     : 'none',
                   boxShadow: isDraggingThis
                     ? '0 22px 44px rgba(15, 23, 42, 0.24), 0 4px 12px rgba(15, 23, 42, 0.12)'
+                    : layout.style === 'apple-glass'
+                    ? isDark
+                      ? '0 14px 34px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16)'
+                      : '0 10px 28px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(15, 23, 42, 0.05)'
                     : '0 8px 20px rgba(30, 28, 22, 0.10), 0 1px 3px rgba(30, 28, 22, 0.08)',
                 }}
-                className="group absolute rounded-[4px] border border-black/[0.06] dark:border-white/[0.08] flex flex-col cursor-default"
+                className="sticky-card-tilt group absolute rounded-[4px] border border-black/[0.06] dark:border-white/[0.08] flex flex-col cursor-default transition-transform duration-150"
               >
                 {/* Top Drag Handle & Subtle Controls */}
                 <div
@@ -1293,7 +1368,7 @@ export const StickyNotesView: React.FC = () => {
                 >
                   <span
                     title={`创建于 ${new Date(note.createdAt).toLocaleString('zh-CN')}`}
-                    className="text-[10px] tracking-wider opacity-50 font-mono"
+                    className="text-[11px] font-semibold tracking-normal opacity-75 tabular-nums"
                   >
                     {note.pinned ? '置顶 · ' : ''}
                     {new Date(note.createdAt).toLocaleDateString('zh-CN', {
@@ -1598,18 +1673,55 @@ export const StickyNotesView: React.FC = () => {
                   </div>
                 )}
 
-                {/* === MODERN STYLE B: macOS FROSTED GLASS CARD === */}
+                {/* === MODERN STYLE B: macOS FROSTED GLASS CARD (ClearType-sharp, interactive traffic lights) === */}
                 {layout.style === 'apple-glass' && (
                   <div className="px-3.5 pb-3 flex-1 flex flex-col">
-                    <div className="flex items-center gap-1.5 mb-2">
-                      <span className="size-2 rounded-full bg-[#ff5f57]/85" />
-                      <span className="size-2 rounded-full bg-[#febc2e]/85" />
-                      <span className="size-2 rounded-full bg-[#28c840]/85" />
+                    <div className="flex items-center gap-1.5 mb-2 pb-1.5 border-b border-black/[0.06] dark:border-white/[0.08]">
+                      <div className="group/lights flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteStickyNote(note.id);
+                          }}
+                          title="删除此便利贴"
+                          className="size-3 rounded-full bg-[#ff5f57] hover:brightness-95 shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.16)] flex items-center justify-center text-[8px] font-bold text-[#7c120d] leading-none transition-transform hover:scale-110"
+                        >
+                          <span className="opacity-0 group-hover/lights:opacity-100">×</span>
+                        </button>
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateStickyNote(note.id, { pinned: !note.pinned });
+                          }}
+                          title={note.pinned ? '取消置顶' : '置顶此便利贴'}
+                          className="size-3 rounded-full bg-[#febc2e] hover:brightness-95 shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.16)] flex items-center justify-center text-[8px] font-bold text-[#7c5206] leading-none transition-transform hover:scale-110"
+                        >
+                          <span className="opacity-0 group-hover/lights:opacity-100">−</span>
+                        </button>
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateStickyNote(note.id, {
+                              width: (layout.width ?? 252) > 290 ? 252 : 332,
+                            });
+                          }}
+                          title={(layout.width ?? 252) > 290 ? '还原标准宽度' : '展开为宽卡片'}
+                          className="size-3 rounded-full bg-[#28c840] hover:brightness-95 shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.16)] flex items-center justify-center text-[8px] font-bold text-[#0c5618] leading-none transition-transform hover:scale-110"
+                        >
+                          <span className="opacity-0 group-hover/lights:opacity-100">+</span>
+                        </button>
+                      </div>
                       <input
                         value={note.title ?? ''}
                         onChange={(e) => updateStickyNote(note.id, { title: e.target.value })}
                         placeholder="速记卡片..."
-                        className="ml-1.5 flex-1 min-w-0 bg-transparent text-xs font-semibold outline-none placeholder:opacity-40"
+                        className="ml-1.5 flex-1 min-w-0 bg-transparent text-xs font-semibold outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500"
                       />
                     </div>
                     <textarea
@@ -1617,7 +1729,7 @@ export const StickyNotesView: React.FC = () => {
                       value={note.content}
                       onChange={(e) => updateStickyNote(note.id, { content: e.target.value })}
                       placeholder="输入内容..."
-                      className="w-full flex-1 resize-none bg-transparent leading-relaxed outline-none placeholder:opacity-40"
+                      className="w-full flex-1 resize-none bg-transparent leading-relaxed outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500"
                     />
                   </div>
                 )}
@@ -1709,15 +1821,15 @@ export const StickyNotesView: React.FC = () => {
                 )}
 
                 {/* Footer signature + Quick actions on hover */}
-                <div className="px-3 py-1.5 border-t border-black/[0.05] dark:border-white/[0.06] flex items-center justify-between">
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="px-2.5 py-1.5 border-t border-black/[0.05] dark:border-white/[0.06] flex items-center justify-between gap-1.5 min-h-[30px]">
+                  <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                     {PAPER_PALETTES.map((p) => (
                       <button
                         key={p.id}
                         type="button"
                         title={p.label}
                         onClick={() => updateStickyNote(note.id, { color: p.id, customBg: undefined })}
-                        className="w-3 h-3 rounded-full border border-black/15 hover:scale-110 transition"
+                        className="w-2.5 h-2.5 rounded-full border border-black/15 hover:scale-110 transition shrink-0"
                         style={{ backgroundColor: p.bg }}
                       />
                     ))}
@@ -1725,22 +1837,59 @@ export const StickyNotesView: React.FC = () => {
                   <span className="text-[9px] font-mono tracking-widest opacity-35 group-hover:hidden mx-auto">
                     stikute
                   </span>
-                  <div className="hidden group-hover:flex items-center gap-1 text-[10px]">
+                  <div className="hidden group-hover:flex items-center gap-1 pr-2.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => promoteToDoc(note, false)}
-                      className="inline-flex items-center gap-0.5 rounded bg-white/75 dark:bg-black/30 px-1.5 py-0.5 hover:bg-white dark:hover:bg-black/50"
+                      title="转为正式大纲文档"
+                      aria-label="转为正式大纲文档"
+                      className="inline-flex items-center justify-center size-6 rounded-md border border-transparent text-slate-500 dark:text-slate-300 hover:border-[var(--ui-accent-border)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] transition-colors"
                     >
-                      <FilePlus2 className="w-2.5 h-2.5" /> 转文档
+                      <FilePlus2 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => promoteToDoc(note, true)}
-                      className="inline-flex items-center gap-0.5 rounded bg-white/75 dark:bg-black/30 px-1.5 py-0.5 hover:bg-white dark:hover:bg-black/50"
+                      title="推送到项目看板排期"
+                      aria-label="推送到项目看板排期"
+                      className="inline-flex items-center justify-center size-6 rounded-md border border-transparent text-slate-500 dark:text-slate-300 hover:border-[var(--ui-accent-border)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] transition-colors"
                     >
-                      <Kanban className="w-2.5 h-2.5" /> 排期
+                      <Kanban className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                </div>
+
+                {/* Bottom-Right Corner Resize Handle (drag to resize, double-click to reset) */}
+                <div
+                  onPointerDown={(e) => {
+                    if (e.button !== 0 || spaceDownRef.current) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    bringToFront(note.id);
+                    const el = noteRefs.current[note.id];
+                    const curW = el ? el.offsetWidth : layout.width;
+                    const curH = el ? el.offsetHeight : (note.height ?? 240);
+                    noteResizeRef.current = {
+                      id: note.id,
+                      startClientX: e.clientX,
+                      startClientY: e.clientY,
+                      origW: curW,
+                      origH: curH,
+                      curW,
+                      curH,
+                      moved: false,
+                    };
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    updateStickyNote(note.id, { width: undefined, height: undefined });
+                  }}
+                  title="拖动调整便利贴大小（双击恢复默认尺寸）"
+                  className="absolute bottom-0.5 right-0.5 size-4 cursor-nwse-resize flex items-end justify-end p-0.5 opacity-0 group-hover:opacity-65 hover:!opacity-100 transition-opacity touch-none"
+                >
+                  <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 text-slate-400 dark:text-slate-500">
+                    <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+                  </svg>
                 </div>
               </div>
             );
@@ -1816,10 +1965,10 @@ export const StickyNotesView: React.FC = () => {
                         updateStickyNote(ctxNote.id, { style: st.id });
                         setCanvasMenu(null);
                       }}
-                      className={`rounded-lg px-2 py-1 text-left text-[11px] truncate ${
+                      className={`rounded-lg px-2 py-1 text-left text-[11px] truncate border transition ${
                         ctxNote.style === st.id
-                          ? 'bg-neutral-800 text-white dark:bg-neutral-200 dark:text-neutral-900 font-medium'
-                          : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                          ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border-[var(--ui-accent-border)] font-semibold'
+                          : 'border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       {st.badge}

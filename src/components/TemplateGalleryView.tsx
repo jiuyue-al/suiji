@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { confirmDialog } from './ConfirmDialog';
 import {
-  Sparkles,
   Check,
   Trash2,
   Search,
@@ -12,11 +12,17 @@ import {
   ChevronLeft,
   ChevronRight,
   RotateCcw,
+  FileText,
+  Copy,
+  FilePlus2,
+  FolderOpen,
 } from 'lucide-react';
+import { CloverAIIcon } from './CloverAIIcon';
+import { ThemedSelect } from './ThemedSelect';
 import { DOCUMENT_TEMPLATES, DocumentTemplate } from '../data/templates';
-import { SavedTemplate, TagColor } from '../types';
+import { OutlineNode, SavedTemplate, TagColor } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
-import { cloneTree } from '../utils/tree';
+import { cloneTree, createNode } from '../utils/tree';
 
 const DEFAULT_TEMPLATE_TAGS = Array.from(new Set(DOCUMENT_TEMPLATES.map((t) => t.category)));
 
@@ -29,6 +35,15 @@ const CATEGORY_EMOJI: Record<string, string> = {
   工作协作: '📋',
 };
 const categoryEmoji = (c: string) => CATEGORY_EMOJI[c] ?? '✦';
+
+const COLOR_TAG_OPTIONS: Array<{ key: TagColor; label: string; hex: string }> = [
+  { key: 'gray', label: '石墨灰', hex: '#475569' },
+  { key: 'blue', label: '雾霾蓝', hex: '#5c7fa3' },
+  { key: 'green', label: '松针绿', hex: '#578c70' },
+  { key: 'orange', label: '暖陶橙', hex: '#c48158' },
+  { key: 'red', label: '玫瑰豆沙', hex: '#b87178' },
+  { key: 'purple', label: '烟紫', hex: '#8271a6' },
+];
 
 // Harmonious, refined editorial stationery palette per tagColor (zero harsh neon gradients!)
 const CARD_PALETTE: Record<
@@ -93,15 +108,118 @@ const CARD_PALETTE: Record<
   },
 };
 
+function stripHtmlSimple(html: string): string {
+  return html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+}
+
+function nodesToIndentText(nodes: OutlineNode[], depth = 0): string {
+  const lines: string[] = [];
+  for (const n of nodes) {
+    const clean = stripHtmlSimple(n.content || '');
+    if (clean) {
+      lines.push(`${'  '.repeat(depth)}${clean}`);
+    }
+    if (n.children && n.children.length > 0) {
+      const sub = nodesToIndentText(n.children, depth + 1);
+      if (sub) lines.push(sub);
+    }
+  }
+  return lines.join('\n');
+}
+
+function indentTextToNodes(raw: string): OutlineNode[] {
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length === 0) return [createNode('主题 1')];
+  const roots: OutlineNode[] = [];
+  const stack: Array<{ depth: number; node: OutlineNode }> = [];
+
+  for (const line of lines) {
+    const expanded = line.replace(/\t/g, '  ');
+    const leadingSpaces = expanded.match(/^ */)?.[0].length ?? 0;
+    const depth = Math.floor(leadingSpaces / 2);
+    const text = expanded.trim().replace(/^[-*•]\s+/, '');
+    const node = createNode(text);
+    if (depth === 0) {
+      node.heading = 2;
+    }
+    while (stack.length > 0 && stack[stack.length - 1].depth >= depth) {
+      stack.pop();
+    }
+    if (stack.length === 0) {
+      roots.push(node);
+    } else {
+      stack[stack.length - 1].node.children.push(node);
+    }
+    stack.push({ depth, node });
+  }
+  return roots.length > 0 ? roots : [createNode('主题 1')];
+}
+
+function countOutlineNodes(nodes: OutlineNode[]): number {
+  let c = 0;
+  for (const n of nodes) {
+    c += 1;
+    if (n.children?.length) c += countOutlineNodes(n.children);
+  }
+  return c;
+}
+
+type TemplateEditorState = {
+  editingCustomId: string | null;
+  title: string;
+  subtitle: string;
+  category: string;
+  colorTag: TagColor;
+  outlineText: string;
+  initialOutlineText: string;
+  preservedNodes?: OutlineNode[];
+};
+
+type CardContextMenuState = {
+  x: number;
+  y: number;
+  kind: 'custom' | 'builtin';
+  customTpl?: SavedTemplate;
+  builtinTpl?: DocumentTemplate;
+};
+
 export const TemplateGalleryView: React.FC = () => {
-  const { customTemplates, settings, updateSettings, createDocument, deleteCustomTemplate, setAiModalOpen } =
-    useWorkspaceStore();
+  const {
+    customTemplates,
+    folders,
+    documents,
+    sidebarFilter,
+    settings,
+    updateSettings,
+    createDocument,
+    addCustomTemplate,
+    updateCustomTemplate,
+    deleteCustomTemplate,
+    setAiModalOpen,
+  } = useWorkspaceStore();
+
   const [selectedCat, setSelectedCat] = useState<string>('全部');
+  const [targetFolderPref, setTargetFolderPref] = useState<string>('__current__');
   const [q, setQ] = useState('');
   const [managingTags, setManagingTags] = useState(false);
   const [newTagInput, setNewTagInput] = useState('');
   const [renamingTag, setRenamingTag] = useState<{ oldName: string; value: string } | null>(null);
   const [editingCardTagId, setEditingCardTagId] = useState<string | null>(null);
+
+  // Right-click menu, template editor modal & import-from-doc modal
+  const [cardCtxMenu, setCardCtxMenu] = useState<CardContextMenuState | null>(null);
+  const [editorModal, setEditorModal] = useState<TemplateEditorState | null>(null);
+  const [importDocModalOpen, setImportDocModalOpen] = useState(false);
+  const [importDocSearch, setImportDocSearch] = useState('');
+
+  // Resolve currently selected folder from sidebar (if any)
+  const selectedFolder = useMemo(() => {
+    if (!sidebarFilter || ['all', 'root', 'recent', 'starred', 'trash'].includes(sidebarFilter)) {
+      return null;
+    }
+    const rawId = sidebarFilter.startsWith('folder:') ? sidebarFilter.slice(7) : sidebarFilter;
+    return folders.find((f) => f.id === rawId) ?? null;
+  }, [sidebarFilter, folders]);
 
   const tagOverrides = settings.templateTagOverrides ?? {};
   const managedTags = useMemo(() => {
@@ -121,25 +239,25 @@ export const TemplateGalleryView: React.FC = () => {
 
   const allCategories = [
     '全部',
-    ...(customTemplates.length > 0 ? ['AI 定制模板'] : []),
+    ...(customTemplates.length > 0 ? ['我的模板'] : []),
     ...managedTags,
   ];
 
   const countForCategory = (cat: string) => {
     if (cat === '全部') return DOCUMENT_TEMPLATES.length + customTemplates.length;
-    if (cat === 'AI 定制模板') return customTemplates.length;
+    if (cat === '我的模板') return customTemplates.length;
     const builtinCount = DOCUMENT_TEMPLATES.filter((t) => getTemplateTag(t.id, t.category) === cat).length;
     const customCount = customTemplates.filter((t) => getTemplateTag(t.id, t.category) === cat).length;
     return builtinCount + customCount;
   };
 
   const filteredCustom =
-    selectedCat === '全部' || selectedCat === 'AI 定制模板'
+    selectedCat === '全部' || selectedCat === '我的模板'
       ? customTemplates
       : customTemplates.filter((t) => getTemplateTag(t.id, t.category) === selectedCat);
 
   const filteredBuiltin =
-    selectedCat === 'AI 定制模板'
+    selectedCat === '我的模板'
       ? []
       : selectedCat === '全部'
         ? DOCUMENT_TEMPLATES
@@ -199,20 +317,182 @@ export const TemplateGalleryView: React.FC = () => {
     setEditingCardTagId(null);
   };
 
+  // Explicit folder selection -> follow current selected folder (or root if no folder selected)
+  const resolveTargetFolderId = (): string | null => {
+    if (targetFolderPref === '__root__') return null;
+    if (targetFolderPref === '__current__') {
+      return selectedFolder ? selectedFolder.id : null;
+    }
+    return folders.some((f) => f.id === targetFolderPref) ? targetFolderPref : null;
+  };
+
   const useBuiltinTemplate = (tpl: DocumentTemplate) => {
-    createDocument(tpl.title, null, {
+    const cat = getTemplateTag(tpl.id, tpl.category);
+    createDocument(tpl.title, resolveTargetFolderId(), {
       nodes: tpl.buildNodes(),
-      category: getTemplateTag(tpl.id, tpl.category),
+      category: cat,
       colorTag: tpl.colorTag,
     });
   };
 
   const useSavedTemplate = (tpl: SavedTemplate) => {
-    createDocument(tpl.title, null, {
+    const cat = getTemplateTag(tpl.id, tpl.category);
+    createDocument(tpl.title, resolveTargetFolderId(), {
       nodes: cloneTree(tpl.nodes),
-      category: getTemplateTag(tpl.id, tpl.category),
+      category: cat,
       colorTag: tpl.colorTag,
     });
+  };
+
+  const openNewTemplateEditor = () => {
+    const starterText = '背景与目标\n  核心问题：\n  预期成果：\n关键步骤\n  第一步：\n  第二步：\n复盘与备注\n  待补充事项';
+    setEditorModal({
+      editingCustomId: null,
+      title: '',
+      subtitle: '',
+      category: managedTags[0] || '内容创作',
+      colorTag: 'blue',
+      outlineText: starterText,
+      initialOutlineText: starterText,
+    });
+  };
+
+  const openEditCustomTemplate = (tpl: SavedTemplate) => {
+    const txt = nodesToIndentText(tpl.nodes);
+    setEditorModal({
+      editingCustomId: tpl.id,
+      title: tpl.title,
+      subtitle: tpl.subtitle,
+      category: getTemplateTag(tpl.id, tpl.category),
+      colorTag: tpl.colorTag || 'purple',
+      outlineText: txt,
+      initialOutlineText: txt,
+      preservedNodes: tpl.nodes,
+    });
+  };
+
+  const openEditBuiltinAsCustom = (tpl: DocumentTemplate) => {
+    const nodes = tpl.buildNodes();
+    const txt = nodesToIndentText(nodes);
+    setEditorModal({
+      editingCustomId: null,
+      title: `${tpl.title}（自定义版）`,
+      subtitle: tpl.subtitle,
+      category: getTemplateTag(tpl.id, tpl.category),
+      colorTag: tpl.colorTag || 'blue',
+      outlineText: txt,
+      initialOutlineText: txt,
+      preservedNodes: nodes,
+    });
+  };
+
+  const duplicateTemplateAsCustom = (kind: 'custom' | 'builtin', tpl: SavedTemplate | DocumentTemplate) => {
+    const nodes = kind === 'custom' ? cloneTree((tpl as SavedTemplate).nodes) : (tpl as DocumentTemplate).buildNodes();
+    const cat = getTemplateTag(tpl.id, tpl.category);
+    const colorTag: TagColor = tpl.colorTag || 'purple';
+    addCustomTemplate({
+      title: `${tpl.title}（副本）`,
+      subtitle: tpl.subtitle,
+      category: cat,
+      colorTag,
+      accent: CARD_PALETTE[colorTag]?.dot ?? '#8271a6',
+      nodes,
+    });
+  };
+
+  const handleSaveEditorModal = () => {
+    if (!editorModal) return;
+    const title = editorModal.title.trim() || '未命名自定义模板';
+    const subtitle = editorModal.subtitle.trim() || '自定义结构化大纲模板';
+    const category = editorModal.category.trim() || '内容创作';
+    const accent = CARD_PALETTE[editorModal.colorTag]?.dot ?? '#5c7fa3';
+    const nodes =
+      editorModal.preservedNodes && editorModal.outlineText === editorModal.initialOutlineText
+        ? cloneTree(editorModal.preservedNodes)
+        : indentTextToNodes(editorModal.outlineText);
+
+    if (editorModal.editingCustomId) {
+      updateCustomTemplate(editorModal.editingCustomId, {
+        title,
+        subtitle,
+        category,
+        colorTag: editorModal.colorTag,
+        accent,
+        nodes,
+      });
+      if (tagOverrides[editorModal.editingCustomId]) {
+        updateSettings({
+          templateTagOverrides: { ...tagOverrides, [editorModal.editingCustomId]: category },
+        });
+      }
+    } else {
+      addCustomTemplate({
+        title,
+        subtitle,
+        category,
+        colorTag: editorModal.colorTag,
+        accent,
+        nodes,
+      });
+    }
+    setEditorModal(null);
+  };
+
+  const activeDocsForImport = useMemo(() => {
+    const kw = importDocSearch.trim().toLowerCase();
+    return documents
+      .filter((d) => !d.deleted)
+      .filter((d) => !kw || (d.title || '无标题文档').toLowerCase().includes(kw))
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }, [documents, importDocSearch]);
+
+  const handleImportDocAsTemplate = (docId: string, openEditorAfter: boolean) => {
+    const doc = documents.find((d) => d.id === docId);
+    if (!doc) return;
+    const cloned = cloneTree(doc.nodes);
+    const title = (doc.title || '无标题文档').trim();
+    const cat = doc.category && managedTags.includes(doc.category) ? doc.category : managedTags[0] || '内容创作';
+    const colorTag: TagColor = doc.colorTag && doc.colorTag !== 'none' ? doc.colorTag : 'blue';
+    const subtitle = `源自文档「${title}」（共 ${countOutlineNodes(cloned)} 个节点）`;
+
+    if (openEditorAfter) {
+      const txt = nodesToIndentText(cloned);
+      setImportDocModalOpen(false);
+      setEditorModal({
+        editingCustomId: null,
+        title,
+        subtitle,
+        category: cat,
+        colorTag,
+        outlineText: txt,
+        initialOutlineText: txt,
+        preservedNodes: cloned,
+      });
+    } else {
+      addCustomTemplate({
+        title,
+        subtitle,
+        category: cat,
+        colorTag,
+        accent: CARD_PALETTE[colorTag]?.dot ?? '#5c7fa3',
+        nodes: cloned,
+      });
+      setImportDocModalOpen(false);
+      setSelectedCat('我的模板');
+    }
+  };
+
+  const openCardMenu = (
+    e: React.MouseEvent,
+    payload: Omit<CardContextMenuState, 'x' | 'y'>
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const menuW = 210;
+    const menuH = payload.kind === 'custom' ? 215 : 175;
+    const x = Math.min(e.clientX, window.innerWidth - menuW - 12);
+    const y = Math.min(e.clientY, window.innerHeight - menuH - 12);
+    setCardCtxMenu({ x: Math.max(8, x), y: Math.max(8, y), ...payload });
   };
 
   return (
@@ -224,10 +504,40 @@ export const TemplateGalleryView: React.FC = () => {
               精选模板中心
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 text-pretty">
-              包含结构化折叠块、内嵌思维导图与专属 AI 定制模板，点击卡片标签可随时梳理归类
+              右键任意模板可编辑、复制或改归类 · 默认存入当前选中文件夹（未选文件夹则存入根目录）
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] whitespace-nowrap">使用后存入</span>
+              <ThemedSelect
+                size="xs"
+                value={targetFolderPref}
+                onChange={(val) => setTargetFolderPref(val)}
+                options={[
+                  {
+                    value: '__current__',
+                    label: selectedFolder ? `当前文件夹：${selectedFolder.name}` : '当前位置：根目录文档',
+                  },
+                  { value: '__root__', label: '固定存入：根目录文档' },
+                  ...folders.map((f) => ({ value: f.id, label: f.name })),
+                ]}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setImportDocModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+            >
+              <FileText className="size-3.5" /> 从文档选为模板
+            </button>
+            <button
+              type="button"
+              onClick={openNewTemplateEditor}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+            >
+              <Plus className="size-3.5" /> 新建模板
+            </button>
             <button
               type="button"
               onClick={() => setManagingTags((v) => !v)}
@@ -237,14 +547,14 @@ export const TemplateGalleryView: React.FC = () => {
                   : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
               }`}
             >
-              <Tags className="size-3.5" /> {managingTags ? '完成标签整理' : '自定义与梳理标签'}
+              <Tags className="size-3.5" /> {managingTags ? '完成标签整理' : '梳理标签'}
             </button>
             <button
               type="button"
               onClick={() => setAiModalOpen(true, 'template')}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ui-accent)] text-white px-4 py-2 text-xs font-medium shadow-xs hover:opacity-90 transition"
             >
-              <Sparkles className="size-3.5" /> AI 智能创建模板
+              <CloverAIIcon className="size-3.5" /> AI 智能创建模板
             </button>
           </div>
         </div>
@@ -404,6 +714,7 @@ export const TemplateGalleryView: React.FC = () => {
               <div
                 key={tpl.id}
                 onClick={() => useSavedTemplate(tpl)}
+                onContextMenu={(e) => openCardMenu(e, { kind: 'custom', customTpl: tpl })}
                 className="card-interactive group relative cursor-pointer rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700"
               >
                 <div className={`h-1 w-full ${pal.bar}`} />
@@ -435,21 +746,41 @@ export const TemplateGalleryView: React.FC = () => {
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium hover:brightness-95 transition ${pal.badge}`}
                       >
                         <span className="size-1.5 rounded-full" style={{ backgroundColor: pal.dot }} />
-                        {currentTag} · AI 定制
+                        {currentTag} · 我的模板
                       </button>
                     )}
-                    <button
-                      type="button"
-                      aria-label={`删除自定义模板 ${tpl.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteCustomTemplate(tpl.id);
-                      }}
-                      title="删除此自定义模板"
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded-lg bg-white/70 dark:bg-slate-800/70 text-slate-400 hover:text-[var(--ui-danger)] transition"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                      <button
+                        type="button"
+                        aria-label={`编辑自定义模板 ${tpl.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditCustomTemplate(tpl);
+                        }}
+                        title="编辑模板内容与样式"
+                        className="p-1 rounded-lg bg-white/75 dark:bg-slate-800/75 text-slate-500 hover:text-[var(--ui-accent-text)] transition"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`删除自定义模板 ${tpl.title}`}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          const ok = await confirmDialog({
+                            title: '删除自定义模板',
+                            message: `确定要删除模板「${tpl.title}」吗？`,
+                            confirmText: '删除',
+                            tone: 'danger',
+                          });
+                          if (ok) deleteCustomTemplate(tpl.id);
+                        }}
+                        title="删除此自定义模板"
+                        className="p-1 rounded-lg bg-white/75 dark:bg-slate-800/75 text-slate-400 hover:text-[var(--ui-danger)] transition"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="flex items-start justify-between gap-3">
                     <h3 className={`text-[15px] font-semibold leading-snug text-balance ${pal.title}`}>
@@ -479,6 +810,7 @@ export const TemplateGalleryView: React.FC = () => {
               <div
                 key={tpl.id}
                 onClick={() => useBuiltinTemplate(tpl)}
+                onContextMenu={(e) => openCardMenu(e, { kind: 'builtin', builtinTpl: tpl })}
                 className="card-interactive group cursor-pointer rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700"
               >
                 <div className={`h-1 w-full ${pal.bar}`} />
@@ -534,6 +866,329 @@ export const TemplateGalleryView: React.FC = () => {
           })}
         </div>
       </div>
+
+      {/* Right-Click Context Menu Portal */}
+      {cardCtxMenu &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[990]"
+              onClick={() => setCardCtxMenu(null)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setCardCtxMenu(null);
+              }}
+            />
+            <div
+              style={{ left: cardCtxMenu.x, top: cardCtxMenu.y }}
+              className="fixed z-[1000] w-52 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-2xl text-xs animate-pop"
+            >
+              <div className="px-2.5 py-1 text-[10px] font-semibold text-slate-400 truncate">
+                {cardCtxMenu.kind === 'custom' ? cardCtxMenu.customTpl?.title : cardCtxMenu.builtinTpl?.title}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (cardCtxMenu.kind === 'custom' && cardCtxMenu.customTpl) {
+                    useSavedTemplate(cardCtxMenu.customTpl);
+                  } else if (cardCtxMenu.builtinTpl) {
+                    useBuiltinTemplate(cardCtxMenu.builtinTpl);
+                  }
+                  setCardCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] font-medium text-slate-800 dark:text-slate-100"
+              >
+                <FilePlus2 className="size-3.5" /> 使用此模板创建文档
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (cardCtxMenu.kind === 'custom' && cardCtxMenu.customTpl) {
+                    openEditCustomTemplate(cardCtxMenu.customTpl);
+                  } else if (cardCtxMenu.builtinTpl) {
+                    openEditBuiltinAsCustom(cardCtxMenu.builtinTpl);
+                  }
+                  setCardCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+              >
+                <Pencil className="size-3.5" />
+                {cardCtxMenu.kind === 'custom' ? '编辑模板内容与样式' : '基于此模板自定义修改'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (cardCtxMenu.kind === 'custom' && cardCtxMenu.customTpl) {
+                    duplicateTemplateAsCustom('custom', cardCtxMenu.customTpl);
+                  } else if (cardCtxMenu.builtinTpl) {
+                    duplicateTemplateAsCustom('builtin', cardCtxMenu.builtinTpl);
+                  }
+                  setCardCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+              >
+                <Copy className="size-3.5" /> 复制为我的自定义模板
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = cardCtxMenu.kind === 'custom' ? cardCtxMenu.customTpl?.id : cardCtxMenu.builtinTpl?.id;
+                  if (id) setEditingCardTagId(id);
+                  setCardCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+              >
+                <Tags className="size-3.5" /> 修改分类标签
+              </button>
+              {cardCtxMenu.kind === 'custom' && cardCtxMenu.customTpl && (
+                <>
+                  <div className="my-1 h-px bg-slate-100 dark:bg-slate-800" />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const target = cardCtxMenu.customTpl!;
+                      setCardCtxMenu(null);
+                      const ok = await confirmDialog({
+                        title: '删除自定义模板',
+                        message: `确定要删除模板「${target.title}」吗？`,
+                        confirmText: '删除',
+                        tone: 'danger',
+                      });
+                      if (ok) deleteCustomTemplate(target.id);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600"
+                  >
+                    <Trash2 className="size-3.5" /> 删除此自定义模板
+                  </button>
+                </>
+              )}
+            </div>
+          </>,
+          document.body
+        )}
+
+      {/* Custom / Edit Template Modal */}
+      {editorModal &&
+        createPortal(
+          <div
+            onClick={() => setEditorModal(null)}
+            className="fixed inset-0 z-[1050] flex items-center justify-center bg-slate-900/40 p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-2xl space-y-4 animate-pop"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    {editorModal.editingCustomId ? '编辑自定义模板' : '创建自定义模板'}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    保存后将出现在模板中心顶部，随时可一键复用或右键再次修改
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditorModal(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">模板标题</label>
+                  <input
+                    autoFocus
+                    value={editorModal.title}
+                    onChange={(e) => setEditorModal({ ...editorModal, title: e.target.value })}
+                    placeholder="例如：短视频分镜与剪辑清单"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">模板分类</label>
+                  <ThemedSelect
+                    size="sm"
+                    value={editorModal.category}
+                    onChange={(val) => setEditorModal({ ...editorModal, category: val })}
+                    options={managedTags.map((t) => ({ value: t, label: t }))}
+                  />
+                </div>
+              </div>
+
+              <div className="text-xs">
+                <label className="block text-[11px] font-medium text-slate-500 mb-1">简介说明</label>
+                <input
+                  value={editorModal.subtitle}
+                  onChange={(e) => setEditorModal({ ...editorModal, subtitle: e.target.value })}
+                  placeholder="一句话描述模板适用场景与结构亮点..."
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 px-3 py-2">
+                <span className="text-[11px] font-medium text-slate-500">卡片封面色调</span>
+                <div className="flex items-center gap-2">
+                  {COLOR_TAG_OPTIONS.map((c) => {
+                    const active = editorModal.colorTag === c.key;
+                    return (
+                      <button
+                        key={c.key}
+                        type="button"
+                        title={c.label}
+                        onClick={() => setEditorModal({ ...editorModal, colorTag: c.key })}
+                        className="size-5 rounded-full transition-transform"
+                        style={{
+                          backgroundColor: c.hex,
+                          boxShadow: active ? `0 0 0 2px #ffffff, 0 0 0 3.5px ${c.hex}` : 'inset 0 0 0 1px rgba(15,23,42,0.12)',
+                          transform: active ? 'scale(1.12)' : undefined,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="text-xs">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-medium text-slate-500">模板大纲结构（每 2 个空格代表下一层级）</label>
+                  <span className="text-[10px] text-slate-400">支持 Tab / 空格缩进</span>
+                </div>
+                <textarea
+                  rows={9}
+                  value={editorModal.outlineText}
+                  onChange={(e) => setEditorModal({ ...editorModal, outlineText: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Tab') {
+                      e.preventDefault();
+                      const el = e.currentTarget;
+                      const start = el.selectionStart;
+                      const end = el.selectionEnd;
+                      const next =
+                        editorModal.outlineText.slice(0, start) + '  ' + editorModal.outlineText.slice(end);
+                      setEditorModal({ ...editorModal, outlineText: next });
+                      requestAnimationFrame(() => {
+                        el.selectionStart = el.selectionEnd = start + 2;
+                      });
+                    }
+                  }}
+                  placeholder={'一级章节\n  二级要点\n    三级细节'}
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3 py-2.5 text-xs font-mono leading-relaxed text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] resize-y"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setEditorModal(null)}
+                  className="rounded-xl px-3.5 py-2 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveEditorModal}
+                  className="rounded-xl bg-[var(--ui-accent)] text-white px-4 py-2 text-xs font-semibold hover:opacity-90 shadow-xs"
+                >
+                  {editorModal.editingCustomId ? '保存修改' : '保存为我的模板'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Import Document as Template Modal */}
+      {importDocModalOpen &&
+        createPortal(
+          <div
+            onClick={() => setImportDocModalOpen(false)}
+            className="fixed inset-0 z-[1050] flex items-center justify-center bg-slate-900/40 p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-2xl space-y-3.5 animate-pop"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">从已有文档选为模板</h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    将任意文档的大纲结构一键沉淀为可复用模板（保留原文档不受影响）
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setImportDocModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <div className="relative flex items-center">
+                <Search className="size-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                <input
+                  autoFocus
+                  value={importDocSearch}
+                  onChange={(e) => setImportDocSearch(e.target.value)}
+                  placeholder="搜索我的文档..."
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-2 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)]"
+                />
+              </div>
+
+              <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-800">
+                {activeDocsForImport.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-slate-400">未找到匹配的文档</div>
+                ) : (
+                  activeDocsForImport.slice(0, 60).map((doc) => {
+                    const folderName = doc.folderId
+                      ? folders.find((f) => f.id === doc.folderId)?.name || '根目录'
+                      : '根目录';
+                    const nodeCount = countOutlineNodes(doc.nodes);
+                    return (
+                      <div
+                        key={doc.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate">
+                            {doc.title || '无标题文档'}
+                          </div>
+                          <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
+                            <span className="inline-flex items-center gap-0.5">
+                              <FolderOpen className="size-2.5" /> {folderName}
+                            </span>
+                            <span>·</span>
+                            <span>{nodeCount} 个节点</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleImportDocAsTemplate(doc.id, true)}
+                            className="rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                          >
+                            编辑后保存
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleImportDocAsTemplate(doc.id, false)}
+                            className="rounded-lg bg-[var(--ui-accent)] text-white px-2.5 py-1 text-[11px] font-medium hover:opacity-90"
+                          >
+                            直接设为模板
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

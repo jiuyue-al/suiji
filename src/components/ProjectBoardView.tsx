@@ -64,6 +64,20 @@ export const ProjectBoardView: React.FC = () => {
   } = useWorkspaceStore();
 
   const rightInset = sidePreviewDocId || aiAssistantOpen ? 460 : 0;
+  const boardRootRef = useRef<HTMLDivElement>(null);
+  const [boardWidth, setBoardWidth] = useState<number>(0);
+  useEffect(() => {
+    const el = boardRootRef.current;
+    if (!el) return;
+    const update = () => setBoardWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => update());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const isCompactBoard = boardWidth > 0 ? boardWidth < 780 : rightInset > 0;
+  const isUltraNarrowBoard = boardWidth > 0 ? boardWidth < 540 : false;
 
   const subView = viewMemory.kanbanSubView;
   const setSubView = (next: 'kanban' | 'timeline' | 'calendar') =>
@@ -85,6 +99,59 @@ export const ProjectBoardView: React.FC = () => {
   const [colColorPickerId, setColColorPickerId] = useState<string | null>(null);
   const [cardColorPickerId, setCardColorPickerId] = useState<string | null>(null);
   const [draggingColId, setDraggingColId] = useState<string | null>(null);
+  // Persisted per-column card ordering so pointer drag supports both cross-column and in-column placement
+  const [kanbanCardOrder, setKanbanCardOrder] = useState<Record<string, string[]>>(() => {
+    try {
+      const raw = localStorage.getItem('suiji-kanban-card-order-v1');
+      return raw ? (JSON.parse(raw) as Record<string, string[]>) : {};
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('suiji-kanban-card-order-v1', JSON.stringify(kanbanCardOrder));
+    } catch {
+      // ignore storage quota
+    }
+  }, [kanbanCardOrder]);
+
+  // Pointer-based live Kanban card drag (feels like Timeline: pick up the actual block & open an interactive slot!)
+  const [kanbanCardDrag, setKanbanCardDrag] = useState<{
+    docId: string;
+    sourceColId: string;
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+    offsetX: number;
+    offsetY: number;
+    width: number;
+    height: number;
+    moved: boolean;
+    targetColId: string;
+    insertIndex: number;
+  } | null>(null);
+  const kanbanCardDragRef = useRef(kanbanCardDrag);
+  kanbanCardDragRef.current = kanbanCardDrag;
+
+  // Pointer-based Calendar event drag (replaces flaky HTML5 button DnD)
+  const [calEventDrag, setCalEventDrag] = useState<{
+    docId: string;
+    title: string;
+    color: string;
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+    offsetX: number;
+    offsetY: number;
+    width: number;
+    moved: boolean;
+    targetDateStr: string | null;
+  } | null>(null);
+  const calEventDragRef = useRef(calEventDrag);
+  calEventDragRef.current = calEventDrag;
 
   // Timeline state + left-click drag on date header to shift dates smoothly!
   const timelineScrollRef = useRef<HTMLDivElement>(null);
@@ -627,6 +694,178 @@ export const ProjectBoardView: React.FC = () => {
     };
   }, [headerDrag, panState, dragBar, dayWidth, updateDocumentPatch]);
 
+  // Helper: get ordered cards in a Kanban column
+  const getOrderedColumnItems = (colId: string) => {
+    const raw = projectDocs.filter((d) => d.projectStatus === colId);
+    const order = kanbanCardOrder[colId];
+    if (!order || order.length === 0) return raw;
+    const rank = new Map(order.map((id, idx) => [id, idx]));
+    return [...raw].sort((a, b) => {
+      const ra = rank.has(a.id) ? rank.get(a.id)! : 999999;
+      const rb = rank.has(b.id) ? rank.get(b.id)! : 999999;
+      return ra - rb;
+    });
+  };
+
+  // Window-level pointer listeners for Kanban live-card dragging (pick up the actual card + open interactive slot)
+  useEffect(() => {
+    if (!kanbanCardDrag) return;
+    const onMove = (e: PointerEvent) => {
+      const cur = kanbanCardDragRef.current;
+      if (!cur) return;
+      const dist = Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY);
+      const moved = cur.moved || dist > 5;
+      if (!moved) return;
+
+      // Hit-test Kanban columns by bounding rect (generous vertical tolerance below short columns)
+      const colEls = Array.from(document.querySelectorAll<HTMLElement>('[data-kanban-col]'));
+      let targetColId = cur.targetColId;
+      let matchedColEl: HTMLElement | null = null;
+      for (const el of colEls) {
+        const r = el.getBoundingClientRect();
+        if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 80) {
+          targetColId = el.getAttribute('data-kanban-col') || targetColId;
+          matchedColEl = el;
+          break;
+        }
+      }
+
+      // Compute exact insertion index inside matched column
+      let insertIndex = cur.insertIndex;
+      if (matchedColEl) {
+        const cardEls = Array.from(matchedColEl.querySelectorAll<HTMLElement>('[data-kanban-card]')).filter(
+          (el) => el.getAttribute('data-kanban-card') !== cur.docId
+        );
+        let idx = cardEls.length;
+        for (let i = 0; i < cardEls.length; i++) {
+          const cr = cardEls[i].getBoundingClientRect();
+          if (e.clientY < cr.top + cr.height / 2) {
+            idx = i;
+            break;
+          }
+        }
+        insertIndex = idx;
+      }
+
+      setKanbanCardDrag((prev) =>
+        prev
+          ? {
+              ...prev,
+              curX: e.clientX,
+              curY: e.clientY,
+              moved: true,
+              targetColId,
+              insertIndex,
+            }
+          : null
+      );
+    };
+
+    const onUp = () => {
+      const cur = kanbanCardDragRef.current;
+      if (cur && cur.moved && cur.targetColId) {
+        const allDocs = useWorkspaceStore.getState().documents;
+        const draggedDoc = allDocs.find((d) => d.id === cur.docId);
+        if (draggedDoc) {
+          if (draggedDoc.projectStatus !== cur.targetColId) {
+            updateDocumentPatch(cur.docId, {
+              projectStatus: cur.targetColId,
+              startDate: draggedDoc.startDate ?? todayStr,
+              endDate: draggedDoc.endDate ?? addDays(todayStr, 3),
+            });
+          }
+          setKanbanCardOrder((prev) => {
+            const next = { ...prev };
+            // Remove from source column list
+            const srcBase =
+              prev[cur.sourceColId] ??
+              allDocs
+                .filter((d) => !d.deleted && d.projectStatus === cur.sourceColId)
+                .map((d) => d.id);
+            next[cur.sourceColId] = srcBase.filter((id) => id !== cur.docId);
+
+            // Insert at exact index in target column list
+            const dstBase =
+              cur.targetColId === cur.sourceColId
+                ? next[cur.sourceColId]
+                : (
+                    prev[cur.targetColId] ??
+                    allDocs
+                      .filter((d) => !d.deleted && d.projectStatus === cur.targetColId)
+                      .map((d) => d.id)
+                  ).filter((id) => id !== cur.docId);
+            const clampedIdx = Math.max(0, Math.min(cur.insertIndex, dstBase.length));
+            const nextDst = [...dstBase];
+            nextDst.splice(clampedIdx, 0, cur.docId);
+            next[cur.targetColId] = nextDst;
+            return next;
+          });
+        }
+      }
+      setKanbanCardDrag(null);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [Boolean(kanbanCardDrag), todayStr, updateDocumentPatch]);
+
+  // Window-level pointer listeners for Calendar event dragging (reliable across all dates!)
+  useEffect(() => {
+    if (!calEventDrag) return;
+    const onMove = (e: PointerEvent) => {
+      const cur = calEventDragRef.current;
+      if (!cur) return;
+      const dist = Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY);
+      const moved = cur.moved || dist > 4;
+      if (!moved) return;
+
+      const elUnder = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const cellEl = elUnder?.closest('[data-cal-date]') as HTMLElement | null;
+      const targetDateStr = cellEl?.getAttribute('data-cal-date') || null;
+      setDragOverDateStr(targetDateStr);
+      setCalEventDrag((prev) =>
+        prev ? { ...prev, curX: e.clientX, curY: e.clientY, moved: true, targetDateStr } : null
+      );
+    };
+
+    const onUp = () => {
+      const cur = calEventDragRef.current;
+      setDragOverDateStr(null);
+      if (cur) {
+        if (cur.moved && cur.targetDateStr) {
+          const orig = useWorkspaceStore.getState().documents.find((d) => d.id === cur.docId);
+          if (orig) {
+            const origStart = orig.startDate || todayStr;
+            const origEnd = orig.endDate || origStart;
+            const span = Math.max(0, diffDays(origStart, origEnd));
+            updateDocumentPatch(cur.docId, {
+              startDate: cur.targetDateStr,
+              endDate: addDays(cur.targetDateStr, span),
+            });
+          }
+        } else if (!cur.moved) {
+          setSidePreviewDocId(cur.docId);
+        }
+      }
+      setCalEventDrag(null);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [Boolean(calEventDrag), todayStr, updateDocumentPatch, setSidePreviewDocId]);
+
   const openScheduleMenu = (e: React.MouseEvent, payload: { dateStr?: string; docId?: string }) => {
     e.preventDefault();
     e.stopPropagation();
@@ -645,6 +884,7 @@ export const ProjectBoardView: React.FC = () => {
 
   return (
     <div
+      ref={boardRootRef}
       className="flex-1 h-full flex flex-col bg-white dark:bg-slate-900 overflow-hidden animate-fade-slide"
     >
       {/* Header */}
@@ -717,35 +957,42 @@ export const ProjectBoardView: React.FC = () => {
           onContextMenu={openKanbanBgMenu}
           className="flex-1 overflow-y-auto overflow-x-hidden p-6"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start pb-20">
+          <div
+            className={`grid gap-4 items-start pb-20 ${
+              isUltraNarrowBoard
+                ? 'grid-cols-1'
+                : isCompactBoard
+                ? 'grid-cols-1 sm:grid-cols-2'
+                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+            }`}
+          >
             {kanbanColumns.map((col) => {
-              const items = projectDocs.filter((d) => d.projectStatus === col.id);
+              const items = getOrderedColumnItems(col.id);
               const isEditingThisCol = editingColId === col.id;
+              const isCardDropTarget = Boolean(kanbanCardDrag?.moved && kanbanCardDrag.targetColId === col.id);
 
               return (
                 <div
                   key={col.id}
-                  onDragOver={(e) => e.preventDefault()}
+                  data-kanban-col={col.id}
+                  onDragOver={(e) => {
+                    if (draggingColId) e.preventDefault();
+                  }}
                   onDrop={(e) => {
                     e.preventDefault();
                     const draggedCol = e.dataTransfer.getData('application/x-mubu-kanban-col');
                     if (draggedCol && draggedCol !== col.id) {
                       reorderKanbanColumns(draggedCol, col.id);
                       setDraggingColId(null);
-                      return;
-                    }
-                    const docId = e.dataTransfer.getData('text/plain');
-                    if (docId) {
-                      updateDocumentPatch(docId, {
-                        projectStatus: col.id,
-                        startDate: documents.find((d) => d.id === docId)?.startDate ?? todayStr,
-                        endDate: documents.find((d) => d.id === docId)?.endDate ?? addDays(todayStr, 3),
-                      });
                     }
                   }}
                   style={{ borderTopColor: col.color }}
-                  className={`flex flex-col rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 border-t-4 p-3 shadow-xs transition ${
+                  className={`flex flex-col rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 border-t-4 p-3 shadow-xs transition-all duration-150 ${
                     draggingColId === col.id ? 'opacity-60 scale-[0.98]' : ''
+                  } ${
+                    isCardDropTarget
+                      ? 'ring-2 ring-[var(--ui-accent)]/55 bg-[var(--ui-accent-soft)]/50 dark:bg-[var(--ui-accent-soft)]/25 shadow-md'
+                      : ''
                   }`}
                 >
                   {/* Column Header */}
@@ -913,118 +1160,200 @@ export const ProjectBoardView: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Cards */}
-                  <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-0.5">
-                    {items.map((doc) => {
-                      const cardAccent = doc.timelineColor || col.color;
-                      return (
-                        <div
-                          key={doc.id}
-                          draggable
-                          onDragStart={(e) => {
-                            e.stopPropagation();
-                            e.dataTransfer.setData('text/plain', doc.id);
-                          }}
-                          onContextMenu={(e) => openScheduleMenu(e, { docId: doc.id })}
-                          style={{ borderLeftColor: cardAccent }}
-                          className="card-interactive group relative rounded-xl border border-slate-200/80 dark:border-slate-800 border-l-4 bg-white dark:bg-slate-900 p-3 shadow-xs cursor-grab active:cursor-grabbing"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  {/* Cards (smoothly animated collapsible drop slots so cards glide up & down!) */}
+                  <div className="max-h-[560px] overflow-y-auto pr-0.5">
+                    {(() => {
+                      const visibleItems = kanbanCardDrag?.moved
+                        ? items.filter((d) => d.id !== kanbanCardDrag.docId)
+                        : items;
+                      const showSlot = isCardDropTarget && kanbanCardDrag?.moved;
+                      const slotIndex = showSlot
+                        ? Math.max(0, Math.min(kanbanCardDrag!.insertIndex, visibleItems.length))
+                        : -1;
+                      const slotHeight = kanbanCardDrag ? Math.max(88, Math.min(180, kanbanCardDrag.height)) : 110;
+
+                      const renderCollapsibleSlot = (idx: number) => {
+                        const active = showSlot && slotIndex === idx;
+                        const isEndSlot = idx === visibleItems.length;
+                        return (
+                          <div
+                            key={`slot-${col.id}-${idx}`}
+                            style={{
+                              height: active ? slotHeight : 0,
+                              marginTop: active && isEndSlot && visibleItems.length > 0 ? 10 : 0,
+                              marginBottom: active && !isEndSlot ? 10 : 0,
+                              opacity: active ? 1 : 0,
+                              transition:
+                                'height 240ms cubic-bezier(0.22, 1, 0.36, 1), margin-top 240ms cubic-bezier(0.22, 1, 0.36, 1), margin-bottom 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
+                            }}
+                            className="overflow-hidden pointer-events-none"
+                          >
+                            <div className="h-full w-full rounded-xl border-2 border-dashed border-[var(--ui-accent)]/60 bg-[var(--ui-accent-soft)]/55 flex items-center justify-center text-[11px] font-medium text-[var(--ui-accent-text)]">
+                              松手放入「{col.label}」
+                            </div>
+                          </div>
+                        );
+                      };
+
+                      const nodes: React.ReactNode[] = [];
+                      visibleItems.forEach((doc, idx) => {
+                        nodes.push(renderCollapsibleSlot(idx));
+                        const cardAccent = doc.timelineColor || col.color;
+                        const startVal = doc.startDate || todayStr;
+                        const endVal = doc.endDate || addDays(startVal, 3);
+                        nodes.push(
+                          <div
+                            key={doc.id}
+                            data-kanban-card={doc.id}
+                            onPointerDown={(e) => {
+                              if (e.button !== 0) return;
+                              const target = e.target as HTMLElement | null;
+                              if (target?.closest('button, input, textarea, label, select, a')) return;
+                              const r = e.currentTarget.getBoundingClientRect();
+                              setKanbanCardDrag({
+                                docId: doc.id,
+                                sourceColId: col.id,
+                                startX: e.clientX,
+                                startY: e.clientY,
+                                curX: e.clientX,
+                                curY: e.clientY,
+                                offsetX: e.clientX - r.left,
+                                offsetY: e.clientY - r.top,
+                                width: r.width,
+                                height: r.height,
+                                moved: false,
+                                targetColId: col.id,
+                                insertIndex: idx,
+                              });
+                            }}
+                            onContextMenu={(e) => openScheduleMenu(e, { docId: doc.id })}
+                            style={{ borderLeftColor: cardAccent }}
+                            className={`card-interactive group relative ${idx < visibleItems.length - 1 ? 'mb-2.5' : ''} rounded-xl border border-slate-200/80 dark:border-slate-800 border-l-4 bg-white dark:bg-slate-900 p-3 shadow-xs cursor-grab active:cursor-grabbing overflow-hidden select-none transition-all duration-200`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setCardColorPickerId(cardColorPickerId === doc.id ? null : doc.id);
+                                  }}
+                                  title="自定义卡片颜色"
+                                  className="w-2.5 h-2.5 rounded-full shrink-0 hover:scale-125 transition"
+                                  style={{ backgroundColor: cardAccent }}
+                                />
+                                <h3 className="text-[13px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                  {doc.title || '无标题文档'}
+                                </h3>
+                              </div>
                               <button
                                 type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setCardColorPickerId(cardColorPickerId === doc.id ? null : doc.id);
-                                }}
-                                title="自定义卡片颜色"
-                                className="w-2.5 h-2.5 rounded-full shrink-0 hover:scale-125 transition"
-                                style={{ backgroundColor: cardAccent }}
-                              />
-                              <h3 className="text-[13px] font-semibold text-slate-800 dark:text-slate-100 truncate">
-                                {doc.title || '无标题文档'}
-                              </h3>
+                                onClick={() => updateDocumentPatch(doc.id, { projectStatus: 'none' })}
+                                title="移出看板（文档保留）"
+                                className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-red-500"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => updateDocumentPatch(doc.id, { projectStatus: 'none' })}
-                              title="移出看板（文档保留）"
-                              className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-red-500"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
 
-                          {cardColorPickerId === doc.id && (
-                            <div className="mt-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5 flex flex-wrap items-center gap-1.5 animate-pop">
-                              {MORANDI_KANBAN_SWATCHES.map((hex) => (
-                                <button
-                                  key={hex}
-                                  type="button"
-                                  onClick={() => {
-                                    updateDocumentPatch(doc.id, { timelineColor: hex });
-                                    setCardColorPickerId(null);
-                                  }}
-                                  className="w-4 h-4 rounded-full border border-black/10"
-                                  style={{ backgroundColor: hex }}
-                                />
-                              ))}
-                              <label className="inline-flex items-center gap-0.5 text-[10px] text-slate-500 cursor-pointer">
-                                <Palette className="w-3 h-3" />
+                            {cardColorPickerId === doc.id && (
+                              <div className="mt-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5 flex flex-wrap items-center gap-1.5 animate-pop">
+                                {MORANDI_KANBAN_SWATCHES.map((hex) => (
+                                  <button
+                                    key={hex}
+                                    type="button"
+                                    onClick={() => {
+                                      updateDocumentPatch(doc.id, { timelineColor: hex });
+                                      setCardColorPickerId(null);
+                                    }}
+                                    className="w-4 h-4 rounded-full border border-black/10"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                ))}
+                                <label className="inline-flex items-center gap-0.5 text-[10px] text-slate-500 cursor-pointer">
+                                  <Palette className="w-3 h-3" />
+                                  <input
+                                    type="color"
+                                    value={cardAccent}
+                                    onChange={(e) => updateDocumentPatch(doc.id, { timelineColor: e.target.value })}
+                                    className="sr-only"
+                                  />
+                                  自选
+                                </label>
+                              </div>
+                            )}
+
+                            <textarea
+                              rows={2}
+                              value={doc.summary ?? ''}
+                              onChange={(e) => updateDocumentPatch(doc.id, { summary: e.target.value })}
+                              placeholder="点击这里快速记录要点..."
+                              className="mt-1.5 w-full resize-none bg-transparent text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 outline-none placeholder:text-slate-300 dark:placeholder:text-slate-600 select-text"
+                            />
+
+                            {/* Crisp non-clipping date range pills */}
+                            <div className="mt-2 flex items-center gap-1.5 text-[10.5px] text-slate-600 dark:text-slate-300">
+                              <label className="relative flex-1 min-w-0 inline-flex items-center justify-center rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 px-1.5 py-1 cursor-pointer transition">
+                                <span className="tabular-nums font-medium whitespace-nowrap">
+                                  {startVal.replace(/-/g, '/')}
+                                </span>
                                 <input
-                                  type="color"
-                                  value={cardAccent}
-                                  onChange={(e) => updateDocumentPatch(doc.id, { timelineColor: e.target.value })}
-                                  className="sr-only"
+                                  type="date"
+                                  value={startVal}
+                                  onClick={(e) => {
+                                    try {
+                                      (e.currentTarget as HTMLInputElement).showPicker?.();
+                                    } catch {
+                                      // ignore
+                                    }
+                                  }}
+                                  onChange={(e) => updateDocumentPatch(doc.id, { startDate: e.target.value })}
+                                  className="absolute inset-0 opacity-0 cursor-pointer"
                                 />
-                                自选
+                              </label>
+                              <span className="shrink-0 text-slate-400 text-[10px]">→</span>
+                              <label className="relative flex-1 min-w-0 inline-flex items-center justify-center rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 px-1.5 py-1 cursor-pointer transition">
+                                <span className="tabular-nums font-medium whitespace-nowrap">
+                                  {endVal.replace(/-/g, '/')}
+                                </span>
+                                <input
+                                  type="date"
+                                  value={endVal}
+                                  onClick={(e) => {
+                                    try {
+                                      (e.currentTarget as HTMLInputElement).showPicker?.();
+                                    } catch {
+                                      // ignore
+                                    }
+                                  }}
+                                  onChange={(e) => updateDocumentPatch(doc.id, { endDate: e.target.value })}
+                                  className="absolute inset-0 opacity-0 cursor-pointer"
+                                />
                               </label>
                             </div>
-                          )}
 
-                          <textarea
-                            rows={2}
-                            value={doc.summary ?? ''}
-                            onChange={(e) => updateDocumentPatch(doc.id, { summary: e.target.value })}
-                            placeholder="点击这里快速记录要点..."
-                            className="mt-1.5 w-full resize-none bg-transparent text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 outline-none placeholder:text-slate-300 dark:placeholder:text-slate-600"
-                          />
-
-                          <div className="mt-2 flex items-center gap-1 text-[10px] text-slate-500">
-                            <input
-                              type="date"
-                              value={doc.startDate || todayStr}
-                              onChange={(e) => updateDocumentPatch(doc.id, { startDate: e.target.value })}
-                              className="bg-slate-100 dark:bg-slate-800 rounded px-1 py-0.5 outline-none"
-                            />
-                            <span>→</span>
-                            <input
-                              type="date"
-                              value={doc.endDate || addDays(doc.startDate || todayStr, 3)}
-                              onChange={(e) => updateDocumentPatch(doc.id, { endDate: e.target.value })}
-                              className="bg-slate-100 dark:bg-slate-800 rounded px-1 py-0.5 outline-none"
-                            />
+                            <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => setSidePreviewDocId(doc.id)}
+                                className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 font-medium"
+                              >
+                                <PanelRightOpen className="w-3 h-3" /> 侧边栏编辑
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => selectDocument(doc.id)}
+                                className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-200 hover:underline"
+                              >
+                                详细编辑 <ExternalLink className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
-
-                          <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
-                            <button
-                              type="button"
-                              onClick={() => setSidePreviewDocId(doc.id)}
-                              className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 font-medium"
-                            >
-                              <PanelRightOpen className="w-3 h-3" /> 侧边栏编辑
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => selectDocument(doc.id)}
-                              className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-200 hover:underline"
-                            >
-                              详细编辑 <ExternalLink className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      });
+                      nodes.push(renderCollapsibleSlot(visibleItems.length));
+                      return nodes;
+                    })()}
                   </div>
                 </div>
               );
@@ -1061,6 +1390,52 @@ export const ProjectBoardView: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* Floating live Kanban card following cursor via Portal */}
+          {kanbanCardDrag?.moved &&
+            (() => {
+              const draggedDoc = documents.find((d) => d.id === kanbanCardDrag.docId);
+              if (!draggedDoc) return null;
+              const srcCol = kanbanColumns.find((c) => c.id === kanbanCardDrag.sourceColId);
+              const cardAccent = draggedDoc.timelineColor || srcCol?.color || MORANDI_KANBAN_SWATCHES[1];
+              const startVal = draggedDoc.startDate || todayStr;
+              const endVal = draggedDoc.endDate || addDays(startVal, 3);
+              return createPortal(
+                <div
+                  style={{
+                    left: Math.round(kanbanCardDrag.curX - kanbanCardDrag.offsetX),
+                    top: Math.round(kanbanCardDrag.curY - kanbanCardDrag.offsetY),
+                    width: Math.round(kanbanCardDrag.width),
+                    borderLeftColor: cardAccent,
+                  }}
+                  className="fixed z-[120] pointer-events-none rounded-xl border border-slate-200 dark:border-slate-700 border-l-4 bg-white dark:bg-slate-900 p-3 shadow-2xl ring-2 ring-[var(--ui-accent)]/60 scale-[1.02] rotate-[1deg]"
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cardAccent }} />
+                    <h3 className="text-[13px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                      {draggedDoc.title || '无标题文档'}
+                    </h3>
+                  </div>
+                  {draggedDoc.summary ? (
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 line-clamp-2">
+                      {draggedDoc.summary}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-[11px] text-slate-300 dark:text-slate-600">点击这里快速记录要点...</p>
+                  )}
+                  <div className="mt-2 flex items-center gap-1.5 text-[10.5px] text-slate-600 dark:text-slate-300">
+                    <span className="flex-1 text-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-1 tabular-nums font-medium">
+                      {startVal.replace(/-/g, '/')}
+                    </span>
+                    <span className="text-slate-400 text-[10px]">→</span>
+                    <span className="flex-1 text-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-1 tabular-nums font-medium">
+                      {endVal.replace(/-/g, '/')}
+                    </span>
+                  </div>
+                </div>,
+                document.body
+              );
+            })()}
         </div>
       )}
 
@@ -1775,11 +2150,13 @@ export const ProjectBoardView: React.FC = () => {
       {/* 3. CONTINUOUS VERTICAL SCROLL CALENDAR VIEW */}
       {subView === 'calendar' && (
         <div className="flex-1 flex flex-col overflow-hidden select-none">
-          <div className="px-3 sm:px-6 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs shrink-0">
-            <span className="hidden lg:inline text-[11px] text-slate-400">
-              上下滚动页面浏览全年日期 · 拖动日程卡片到其他日期改排期 · 右键日期新建或删除 · 含农历与二十四节气
-            </span>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full lg:w-auto pb-0.5">
+          <div className="px-3 sm:px-6 py-2.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+            {!isCompactBoard && (
+              <span className="hidden xl:inline text-[11px] text-slate-400">
+                上下滚动页面浏览全年日期 · 拖动日程卡片到其他日期改排期 · 右键日期新建或删除 · 含农历与二十四节气
+              </span>
+            )}
+            <div className="flex flex-wrap items-center gap-1.5 w-full xl:w-auto">
               <button
                 type="button"
                 disabled={monthRange.start <= minMonthOffset}
@@ -1840,8 +2217,12 @@ export const ProjectBoardView: React.FC = () => {
                   )}
                 </div>
 
-                {/* Mobile Compact Weekday Header (prevents per-cell vertical wrapping!) */}
-                <div className="grid grid-cols-7 sm:hidden text-center text-[11px] font-medium text-slate-400 pb-1.5">
+                {/* Compact Weekday Header — shown on mobile AND whenever the right sidebar squeezes the calendar! */}
+                <div
+                  className={`grid grid-cols-7 text-center text-[11px] font-medium text-slate-400 pb-1.5 ${
+                    isCompactBoard ? '' : 'sm:hidden'
+                  }`}
+                >
                   {['日', '一', '二', '三', '四', '五', '六'].map((w, idx) => (
                     <span key={w} className={idx === 0 || idx === 6 ? 'text-rose-400' : ''}>
                       {w}
@@ -1857,39 +2238,19 @@ export const ProjectBoardView: React.FC = () => {
                       return cell.dateStr >= s && cell.dateStr <= e;
                     });
                     const isToday = cell.dateStr === todayStr;
-                    const isHoveredCell = hoveredDateStr === cell.dateStr;
+                    const cellHoverKey = `${m.year}-${m.month}-${cell.dateStr}`;
+                    const isHoveredCell = hoveredDateStr === cellHoverKey;
                     const hasHoveredEvent = hoveredDocId && dayDocs.some((d) => d.id === hoveredDocId);
                     const isDragTarget = dragOverDateStr === cell.dateStr;
 
                     return (
                       <div
                         key={`${m.month}-${cell.dateStr}`}
-                        onMouseEnter={() => setHoveredDateStr(cell.dateStr)}
-                        onMouseLeave={() => setHoveredDateStr((cur) => (cur === cell.dateStr ? null : cur))}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          setDragOverDateStr(cell.dateStr);
-                        }}
-                        onDragLeave={() => setDragOverDateStr((cur) => (cur === cell.dateStr ? null : cur))}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setDragOverDateStr(null);
-                          const draggedDocId = e.dataTransfer.getData('application/x-mubu-cal-doc');
-                          if (draggedDocId) {
-                            const orig = documents.find((d) => d.id === draggedDocId);
-                            if (orig) {
-                              const origStart = orig.startDate || todayStr;
-                              const origEnd = orig.endDate || origStart;
-                              const span = Math.max(0, diffDays(origStart, origEnd));
-                              updateDocumentPatch(draggedDocId, {
-                                startDate: cell.dateStr,
-                                endDate: addDays(cell.dateStr, span),
-                              });
-                            }
-                          }
-                        }}
+                        data-cal-date={cell.dateStr}
+                        onMouseEnter={() => setHoveredDateStr(cellHoverKey)}
+                        onMouseLeave={() => setHoveredDateStr((cur) => (cur === cellHoverKey ? null : cur))}
                         onContextMenu={(e) => openScheduleMenu(e, { dateStr: cell.dateStr })}
-                        className={`group/cell min-h-[78px] sm:min-h-[104px] p-1 sm:p-1.5 border-r border-b border-slate-200 dark:border-slate-800 transition-colors duration-150 flex flex-col ${
+                        className={`group/cell min-w-0 overflow-hidden min-h-[78px] sm:min-h-[104px] p-1 sm:p-1.5 border-r border-b border-slate-200 dark:border-slate-800 transition-colors duration-150 flex flex-col ${
                           isDragTarget
                             ? 'bg-sky-50 dark:bg-sky-950/40 ring-2 ring-inset ring-sky-400'
                             : hasHoveredEvent
@@ -1903,9 +2264,13 @@ export const ProjectBoardView: React.FC = () => {
                             : 'bg-slate-50/70 dark:bg-slate-950/40 opacity-45'
                         }`}
                       >
-                        <div className="flex flex-col sm:flex-row items-center sm:justify-between gap-0.5 sm:gap-1 mb-1">
+                        <div
+                          className={`flex items-center justify-between gap-1 mb-1 min-w-0 ${
+                            isUltraNarrowBoard ? 'flex-col' : 'flex-row'
+                          }`}
+                        >
                           <div
-                            className={`text-xs w-6 h-6 flex items-center justify-center rounded-full transition-transform shrink-0 ${
+                            className={`text-xs w-6 h-6 flex items-center justify-center rounded-full shrink-0 ${
                               isToday
                                 ? 'bg-[var(--ui-accent)] text-white font-bold shadow-xs'
                                 : isHoveredCell
@@ -1915,16 +2280,18 @@ export const ProjectBoardView: React.FC = () => {
                           >
                             {cell.day}
                           </div>
-                          <span
-                            className={`hidden sm:inline text-[10px] mr-auto whitespace-nowrap ${
-                              cell.isWeekend ? 'text-rose-400 dark:text-rose-300' : 'text-slate-400 dark:text-slate-500'
-                            } ${isToday ? 'font-bold' : ''}`}
-                          >
-                            {isToday ? '今天 · ' : ''}周{['日', '一', '二', '三', '四', '五', '六'][new Date(`${cell.dateStr}T00:00:00`).getDay()]}
-                          </span>
+                          {!isCompactBoard && (
+                            <span
+                              className={`hidden sm:inline text-[10px] mr-auto whitespace-nowrap truncate ${
+                                cell.isWeekend ? 'text-rose-400 dark:text-rose-300' : 'text-slate-400 dark:text-slate-500'
+                              } ${isToday ? 'font-bold' : ''}`}
+                            >
+                              {isToday ? '今天 · ' : ''}周{['日', '一', '二', '三', '四', '五', '六'][new Date(`${cell.dateStr}T00:00:00`).getDay()]}
+                            </span>
+                          )}
 
                           <span
-                            className={`text-[10px] leading-tight whitespace-nowrap px-1 rounded ${
+                            className={`text-[10px] leading-tight whitespace-nowrap truncate max-w-full px-1 rounded ${
                               cell.cn.badgeType === 'festival'
                                 ? 'bg-rose-100/80 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-medium'
                                 : cell.cn.badgeType === 'term'
@@ -1936,47 +2303,43 @@ export const ProjectBoardView: React.FC = () => {
                           </span>
                         </div>
 
-                        <div className="space-y-1 flex-1 overflow-y-auto">
+                        <div className="space-y-1 flex-1 overflow-hidden">
                           {dayDocs.slice(0, 4).map((d) => {
                             const isThisHovered = hoveredDocId === d.id;
+                            const isDraggingThis = Boolean(calEventDrag?.moved && calEventDrag.docId === d.id);
+                            const pillColor = d.timelineColor || MORANDI_KANBAN_SWATCHES[1];
                             return (
                               <button
                                 key={d.id}
                                 type="button"
-                                draggable
-                                onDragStart={(e) => {
+                                onPointerDown={(e) => {
+                                  if (e.button !== 0) return;
                                   e.stopPropagation();
-                                  e.dataTransfer.setData('application/x-mubu-cal-doc', d.id);
-                                  // Use a crisp rounded-pill drag preview so Chromium never shows a square bounding box
                                   const rect = e.currentTarget.getBoundingClientRect();
-                                  const ghost = document.createElement('div');
-                                  ghost.textContent = d.title || '无标题文档';
-                                  ghost.style.position = 'fixed';
-                                  ghost.style.top = '-9999px';
-                                  ghost.style.left = '-9999px';
-                                  ghost.style.width = `${Math.round(rect.width)}px`;
-                                  ghost.style.padding = '3px 8px';
-                                  ghost.style.borderRadius = '8px';
-                                  ghost.style.backgroundColor = d.timelineColor || MORANDI_KANBAN_SWATCHES[1];
-                                  ghost.style.color = '#ffffff';
-                                  ghost.style.fontSize = '11px';
-                                  ghost.style.fontWeight = '600';
-                                  ghost.style.whiteSpace = 'nowrap';
-                                  ghost.style.overflow = 'hidden';
-                                  ghost.style.textOverflow = 'ellipsis';
-                                  ghost.style.boxShadow = '0 6px 16px rgba(15,23,42,0.22)';
-                                  document.body.appendChild(ghost);
-                                  e.dataTransfer.setDragImage(ghost, Math.round(rect.width / 2), 12);
-                                  requestAnimationFrame(() => ghost.remove());
+                                  setCalEventDrag({
+                                    docId: d.id,
+                                    title: d.title || '无标题文档',
+                                    color: pillColor,
+                                    startX: e.clientX,
+                                    startY: e.clientY,
+                                    curX: e.clientX,
+                                    curY: e.clientY,
+                                    offsetX: e.clientX - rect.left,
+                                    offsetY: e.clientY - rect.top,
+                                    width: rect.width,
+                                    moved: false,
+                                    targetDateStr: cell.dateStr,
+                                  });
                                 }}
                                 onMouseEnter={() => setHoveredDocId(d.id)}
                                 onMouseLeave={() => setHoveredDocId(null)}
                                 onContextMenu={(e) => openScheduleMenu(e, { docId: d.id, dateStr: cell.dateStr })}
-                                onClick={() => setSidePreviewDocId(d.id)}
-                                style={{ backgroundColor: d.timelineColor || MORANDI_KANBAN_SWATCHES[1] }}
-                                className={`w-full text-left truncate rounded-md px-1.5 py-0.5 text-[10px] font-medium text-white cursor-grab active:cursor-grabbing transition-all ${
-                                  isThisHovered
-                                    ? 'brightness-110 ring-2 ring-slate-700/40 dark:ring-white/60 scale-[1.02]'
+                                style={{ backgroundColor: pillColor }}
+                                className={`w-full text-left truncate rounded-md px-1.5 py-0.5 text-[10px] font-medium text-white cursor-grab active:cursor-grabbing transition-[opacity,filter,box-shadow] duration-150 ${
+                                  isDraggingThis
+                                    ? 'opacity-30'
+                                    : isThisHovered
+                                    ? 'brightness-110 ring-2 ring-inset ring-white/80 shadow-xs'
                                     : 'hover:opacity-95'
                                 }`}
                               >
@@ -2006,6 +2369,23 @@ export const ProjectBoardView: React.FC = () => {
               </div>
             ))}
           </div>
+
+          {/* Floating live Calendar event pill following cursor via Portal */}
+          {calEventDrag?.moved &&
+            createPortal(
+              <div
+                style={{
+                  left: Math.round(calEventDrag.curX - calEventDrag.offsetX),
+                  top: Math.round(calEventDrag.curY - calEventDrag.offsetY),
+                  width: Math.max(88, Math.round(calEventDrag.width)),
+                  backgroundColor: calEventDrag.color,
+                }}
+                className="fixed z-[120] pointer-events-none rounded-md px-2 py-1 text-[11px] font-semibold text-white shadow-xl ring-2 ring-white/85 truncate"
+              >
+                {calEventDrag.title}
+              </div>,
+              document.body
+            )}
         </div>
       )}
 

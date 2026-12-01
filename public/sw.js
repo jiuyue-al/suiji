@@ -1,4 +1,4 @@
-const CACHE_NAME = 'suiji-pwa-v1.3.0';
+const CACHE_NAME = 'suiji-pwa-v1.6.7';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

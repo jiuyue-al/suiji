@@ -12,9 +12,11 @@ import {
   ChevronRight,
   Check,
   ArrowLeft,
+  ScanLine,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { createDocumentFromImport, parseMarkdown } from '../utils/importExport';
+import { openMobileScanner } from '../utils/documentScanner';
 import { CloverAIIcon } from './CloverAIIcon';
 
 interface MobileCreateSheetProps {
@@ -199,6 +201,16 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
       onClick: () => fileInputRef.current?.click(),
     },
     {
+      id: 'scan',
+      label: '拍照扫描',
+      icon: ScanLine,
+      tone: 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)]/70',
+      onClick: () => {
+        closeAndReset();
+        openMobileScanner({ targetDocId: null });
+      },
+    },
+    {
       id: 'paste',
       label: '粘贴文字',
       icon: ClipboardPaste,
@@ -218,13 +230,6 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
       icon: StickyNote,
       tone: 'bg-slate-100/90 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70',
       onClick: handleNewSticky,
-    },
-    {
-      id: 'ai',
-      label: 'AI 创作',
-      icon: CloverAIIcon,
-      tone: 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)]/70',
-      onClick: handleAICreate,
     },
   ];
 
@@ -319,7 +324,19 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
               })}
             </div>
 
-            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <button
+                type="button"
+                onClick={handleAICreate}
+                className="mobile-spring-btn w-full py-2.5 px-3.5 rounded-2xl flex items-center justify-between gap-2 text-sm font-semibold text-[var(--ui-accent-text)] bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)]/70 active:scale-[0.99] transition"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <CloverAIIcon className="size-4 text-[var(--ui-accent)]" />
+                  <span>AI 创作 · 一键生成大纲</span>
+                </span>
+                <ChevronRight className="size-4 opacity-75" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => {

@@ -1279,7 +1279,7 @@ ${workspaceSummary}
         <div className="mt-1.5 text-center text-[10px] text-slate-400">
           {isMobile
             ? '由自定义模型生成，支持直接操作文档与随时撤销'
-            : '当前内容由自定义模型生成，支持直接应用操作并随时 Ctrl+Z 撤销'}
+            : '当前内容由自定义模型生成，支持直接应用操作并随时撤销'}
         </div>
       </div>
 

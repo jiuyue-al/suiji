@@ -174,6 +174,23 @@ jobs:
             g = g.replace(/versionName\s+"[^"]+"/, "versionName \"" + pkg.version + "\"");
             fs.writeFileSync(gradlePath, g);
             console.log("Synced Android version:", pkg.version, "versionCode:", code);
+
+            // Inject CAMERA & RECORD_AUDIO permissions into AndroidManifest.xml for document scanner & voice input
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            if (fs.existsSync(manifestPath)) {
+              let m = fs.readFileSync(manifestPath, "utf8");
+              const perms = [
+                `<uses-permission android:name="android.permission.CAMERA" />`,
+                `<uses-permission android:name="android.permission.RECORD_AUDIO" />`,
+              ];
+              for (const p of perms) {
+                if (!m.includes(p)) {
+                  m = m.replace("<application", `    ${p}\n    <application`);
+                }
+              }
+              fs.writeFileSync(manifestPath, m);
+              console.log("Ensured Android CAMERA & RECORD_AUDIO permissions");
+            }
           '
 
       - name: Assemble debug APK (可直装)
@@ -246,6 +263,15 @@ jobs:
         run: |
           if [ ! -d ios ]; then npx cap add ios; fi
           npx cap sync ios
+          PLIST="ios/App/App/Info.plist"
+          if [ -f "$PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 随记需要使用相机进行拍照扫描文档与文字提取" "$PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 随记需要使用相机进行拍照扫描文档与文字提取" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription 随记需要访问相册以导入图片和保存扫描文档" "$PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 随记需要访问相册以导入图片和保存扫描文档" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 随记需要使用麦克风进行语音转文字速记" "$PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 随记需要使用麦克风进行语音转文字速记" "$PLIST"
+          fi
 
       - name: Build unsigned IPA (无需证书)
         run: |

@@ -3,6 +3,7 @@ import { MindMapLayout } from '../types';
 import { UI_THEME_PALETTES } from './colors';
 import { callAIChat } from './aiClient';
 import { exportToMarkdown, parseMarkdown } from './importExport';
+import { openMobileScanner } from './documentScanner';
 import { createNode } from './tree';
 
 export type SpotlightMode = 'auto' | 'outline' | 'note' | 'kanban';
@@ -209,6 +210,10 @@ export async function executeSpotlightCommand(
       if (/^(全局)?搜索$/.test(prompt)) {
         store.setCommandPaletteOpen(true);
         return { ok: true, summary: '已打开全局搜索' };
+      }
+      if (/^(打开?)?(拍照|拍文档|扫描文档|扫文档|拍照扫描|提取文字|识字)$/.test(prompt)) {
+        openMobileScanner({ targetDocId: store.activeDocumentId });
+        return { ok: true, summary: '已打开「拍照扫描与文字提取」' };
       }
 
       // Folder & Current Document Operations

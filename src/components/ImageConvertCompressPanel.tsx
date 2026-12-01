@@ -27,7 +27,7 @@ interface QueueItem {
 
 export const ImageConvertCompressPanel: React.FC = () => {
   const [items, setItems] = useState<QueueItem[]>([]);
-  const [format, setFormat] = useState<TargetImageFormat>('webp');
+  const [format, setFormat] = useState<TargetImageFormat>('jpeg');
   const [quality, setQuality] = useState<number>(94); // 50 .. 100
   const [maxDimension, setMaxDimension] = useState<number>(0); // 0 = keep original
   const [processing, setProcessing] = useState(false);
@@ -148,7 +148,7 @@ export const ImageConvertCompressPanel: React.FC = () => {
       >
         <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
           <Upload className="size-4 text-[var(--ui-accent)]" />
-          <span>点击选择 / 拖拽多张图片到这里，或按 Ctrl+V 粘贴（纯本地处理，不上传）</span>
+          <span>点击选择或拖入多张图片（纯本地处理，不上传）</span>
         </div>
         <div className="text-[11px] text-slate-400 mt-1">
           支持 PNG / JPG / WebP / BMP / AVIF 批量互转与无损级体积压缩
@@ -162,9 +162,9 @@ export const ImageConvertCompressPanel: React.FC = () => {
             <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">输出格式</span>
             {(
               [
-                { id: 'webp', label: 'WebP（推荐）' },
+                { id: 'jpeg', label: 'JPG（推荐）' },
+                { id: 'webp', label: 'WebP' },
                 { id: 'png', label: 'PNG' },
-                { id: 'jpeg', label: 'JPG' },
               ] as const
             ).map((opt) => (
               <button

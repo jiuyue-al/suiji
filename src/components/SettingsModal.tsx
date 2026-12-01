@@ -2391,7 +2391,7 @@ export const SettingsModal: React.FC = () => {
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <div className="font-semibold text-slate-700 dark:text-slate-200">
-                            全局智能调板（Ctrl+Space）自定义外观
+                            全局智能调板自定义外观
                           </div>
                           <div className="text-[11px] text-slate-400">
                             自由捏出喜欢的质感：透明度、柔光玻璃、圆角、描边、顶部高亮流光边与默认行数
@@ -2929,9 +2929,11 @@ export const SettingsModal: React.FC = () => {
                           ? '请介绍合作方向（如品牌联名、内容测评、团队私有化定制、插件/主题共建）、预计周期与具体需求…'
                           : feedbackKind === 'bug'
                             ? '请描述遇到的问题：你在做什么操作、实际发生了什么、期望怎样表现…'
-                            : feedbackKind === 'praise'
-                              ? '欢迎分享你最喜欢的功能或日常使用体验…'
-                              : '补充细节：希望新增什么功能、使用场景以及理想交互方式…'
+                            : feedbackKind === 'question'
+                              ? '请描述你在使用过程中遇到的疑问或希望了解的功能用法…'
+                              : feedbackKind === 'ui'
+                                ? '请描述界面排版、配色或交互细节上的体验与改进建议…'
+                                : '补充细节：希望新增什么功能、使用场景以及理想交互方式…'
                       }
                       className="w-full resize-y rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/80 px-3 py-2.5 text-xs text-slate-900 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] transition leading-relaxed"
                     />
@@ -3753,7 +3755,6 @@ export const SettingsModal: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
-                            setSettingsOpen(false);
                             openCdPlayer(undefined, unlockedCount >= TOTAL_ACHIEVEMENTS);
                           }}
                           className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-accent-hover)] text-[var(--ui-accent-text)] px-3 py-1.5 text-xs font-semibold transition"
@@ -3771,7 +3772,6 @@ export const SettingsModal: React.FC = () => {
                             key={c.id}
                             type="button"
                             onClick={() => {
-                              setSettingsOpen(false);
                               openCdPlayer(c.id, false);
                             }}
                             className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-200 transition"
@@ -3826,8 +3826,8 @@ export const SettingsModal: React.FC = () => {
                     </p>
                   </div>
 
-                  {/* 37 Achievements Grid (Solid Cards + Vector Icons + Click/Long-Press Copy) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {/* 37 Achievements Grid (Refined Collector Medallion Cards — Desktop, Tablet & Mobile) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {filteredAch.map((ach) => {
                       const unlockedAt = unlockedAchievements[ach.id];
                       const isUn = Boolean(unlockedAt);
@@ -3857,40 +3857,53 @@ export const SettingsModal: React.FC = () => {
                             if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
                           }}
                           title={canCopy ? '点击或长按即可复制神秘注音代码' : undefined}
-                          className={`rounded-xl border p-2.5 flex items-center gap-2.5 transition ${
-                            canCopy ? 'cursor-pointer hover:border-[var(--ui-accent)]' : ''
+                          className={`group relative rounded-2xl border p-3 flex items-start gap-3 transition-all ${
+                            canCopy
+                              ? 'cursor-pointer hover:border-[var(--ui-accent)] hover:shadow-[0_4px_14px_rgba(15,23,42,0.06)]'
+                              : ''
                           } ${
                             isUn
-                              ? 'border-slate-200 dark:border-slate-700/90 bg-[var(--app-bg)] dark:bg-slate-800/95 shadow-2xs'
-                              : 'border-slate-200/70 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] text-slate-400'
+                              ? 'border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#212531] shadow-[0_2px_8px_rgba(15,23,42,0.03)]'
+                              : 'border-slate-200/65 dark:border-slate-800/80 bg-slate-50/75 dark:bg-slate-900/45'
                           }`}
                         >
                           <div
-                            className={`size-9 shrink-0 rounded-xl flex items-center justify-center border ${
+                            className={`size-10 shrink-0 rounded-xl flex items-center justify-center border transition-transform ${
                               isUn
-                                ? 'bg-[var(--ui-accent-soft)] border-[var(--ui-accent-border)] text-[var(--ui-accent-text)]'
-                                : 'bg-slate-100 dark:bg-slate-800 border-slate-200/80 dark:border-slate-700 text-slate-400'
+                                ? 'bg-[var(--ui-accent-soft)] border-[var(--ui-accent-border)] text-[var(--ui-accent-text)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-none'
+                                : 'bg-white/80 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700/70 text-slate-400'
                             }`}
                           >
                             <AchievementIcon
                               iconKey={ach.iconKey}
                               locked={!isUn && Boolean(ach.secret)}
-                              className="size-4"
+                              className="size-[18px]"
                             />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1">
-                              <span
-                                className={`text-xs font-bold truncate ${
-                                  isUn
-                                    ? 'text-slate-800 dark:text-slate-100'
-                                    : 'text-slate-500 dark:text-slate-400'
-                                }`}
-                              >
-                                #{String(ach.index).padStart(2, '0')} {ach.title}
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums shrink-0 ${
+                                    isUn
+                                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300'
+                                      : 'bg-slate-200/60 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500'
+                                  }`}
+                                >
+                                  #{String(ach.index).padStart(2, '0')}
+                                </span>
+                                <span
+                                  className={`text-[13px] font-semibold truncate ${
+                                    isUn
+                                      ? 'text-slate-900 dark:text-slate-100'
+                                      : 'text-slate-500 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {ach.title}
+                                </span>
                               </span>
                               {canCopy ? (
-                                <span className="inline-flex items-center gap-0.5 rounded-md bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ui-accent-text)] shrink-0">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ui-accent-soft)] border border-[var(--ui-accent-border)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-accent-text)] shrink-0">
                                   {isCopied ? (
                                     <>
                                       <Check className="size-2.5" /> 已复制
@@ -3902,10 +3915,15 @@ export const SettingsModal: React.FC = () => {
                                   )}
                                 </span>
                               ) : isUn ? (
-                                <span className="text-[10px] text-[var(--ui-accent-text)] font-semibold shrink-0">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ui-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-accent-text)] shrink-0">
+                                  <span className="size-1.5 rounded-full bg-[var(--ui-accent)]" />
                                   已达成
                                 </span>
-                              ) : null}
+                              ) : (
+                                <span className="rounded-full bg-slate-200/70 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-400 dark:text-slate-500 shrink-0">
+                                  未解锁
+                                </span>
+                              )}
                             </div>
                             <p
                               style={
@@ -3916,7 +3934,7 @@ export const SettingsModal: React.FC = () => {
                                     }
                                   : undefined
                               }
-                              className={`text-[11px] truncate mt-0.5 ${
+                              className={`text-[11.5px] leading-relaxed line-clamp-2 mt-1.5 ${
                                 isUn
                                   ? 'text-slate-600 dark:text-slate-300'
                                   : 'text-slate-400 dark:text-slate-500'

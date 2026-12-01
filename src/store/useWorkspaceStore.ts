@@ -301,6 +301,7 @@ interface WorkspaceState extends WorkspaceData {
   addAIOutlinePreset: (label: string, instruction: string) => void;
   deleteAIOutlinePreset: (id: string) => void;
   addCustomTemplate: (tpl: Omit<SavedTemplate, 'id' | 'createdAt'>) => string;
+  updateCustomTemplate: (id: string, patch: Partial<Omit<SavedTemplate, 'id' | 'createdAt'>>) => void;
   deleteCustomTemplate: (id: string) => void;
 
   // Categories
@@ -1148,21 +1149,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     closeCdPlayer: () => set({ cdModalOpen: false, cdFinaleMode: false }),
     setActiveCdId: (activeCdId) => set({ activeCdId }),
     setAiModalOpen: (aiModalOpen, mode) =>
-      set((s) => {
-        if (!aiModalOpen) return { aiModalOpen: false };
-        const tabId = buildTabId('ai-create');
-        const openTabs = upsertTab(s.openTabs, {
-          id: tabId,
-          kind: 'ai-create',
-          title: 'AI 智能创建',
-        });
-        return {
-          aiModalOpen: false,
-          aiModalMode: mode ?? 'document',
-          mainView: 'ai-create',
-          openTabs,
-          activeTabId: tabId,
-        };
+      set({
+        aiModalOpen,
+        ...(mode ? { aiModalMode: mode } : aiModalOpen ? { aiModalMode: 'document' } : {}),
       }),
     setAiAssistantOpen: (aiAssistantOpen) => {
       if (aiAssistantOpen) get().unlockAchievement('ach_ai_open');
@@ -1516,6 +1505,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       }));
       scheduleSave(get().persist);
       return id;
+    },
+
+    updateCustomTemplate: (id, patch) => {
+      set((s) => ({
+        customTemplates: s.customTemplates.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+        saveStatus: 'saving',
+      }));
+      scheduleSave(get().persist);
     },
 
     deleteCustomTemplate: (id) => {

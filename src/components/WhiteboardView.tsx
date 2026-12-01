@@ -1146,7 +1146,7 @@ export const WhiteboardView: React.FC = () => {
   const [journalTheme, setJournalTheme] = useState<JournalTheme>('collage');
   const [variantIdx, setVariantIdx] = useState(0);
   const [paletteIdx, setPaletteIdx] = useState(0);
-  const [showDoodles, setShowDoodles] = useState(true);
+  const [showDoodles, setShowDoodles] = useState(false);
   // 'replace' prevents overlap; 'compare' places new board neatly beside old one!
   const [applyMode, setApplyMode] = useState<'replace' | 'compare'>('replace');
   const [aiDesigning, setAiDesigning] = useState(false);
@@ -1163,7 +1163,12 @@ export const WhiteboardView: React.FC = () => {
   const [embedUrl, setEmbedUrl] = useState('');
   const [embedType, setEmbedType] = useState<MediaEmbedType>('bilibili');
 
-  const [barPos, setBarPos] = useState<{ left: number | null; top: number }>({ left: null, top: 74 });
+  const [barPos, setBarPos] = useState<{ left: number | null; top: number }>({ left: null, top: 104 });
+  const [dockSide, setDockSide] = useState<'left' | 'right' | null>(null);
+  const [dockPreview, setDockPreview] = useState<'left' | 'right' | null>(null);
+  const dockPreviewRef = useRef<'left' | 'right' | null>(null);
+  const lastDragClientRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [activeTopLayer, setActiveTopLayer] = useState<'excalidraw' | 'studio'>('excalidraw');
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [draggingBar, setDraggingBar] = useState<{
     startX: number;
@@ -1188,9 +1193,23 @@ export const WhiteboardView: React.FC = () => {
   const doc = documents.find((d) => d.id === activeDocumentId);
   const mediaItems: WhiteboardMediaItem[] = doc?.whiteboard?.mediaItems ?? [];
 
+  const [excalidrawTool, setExcalidrawTool] = useState<string>('selection');
   const handleChange = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (elements: readonly any[], appState: { viewBackgroundColor?: string; scrollX?: number; scrollY?: number; zoom?: { value: number } }) => {
+    (
+      elements: readonly any[],
+      appState: {
+        viewBackgroundColor?: string;
+        scrollX?: number;
+        scrollY?: number;
+        zoom?: { value: number };
+        activeTool?: { type?: string };
+      }
+    ) => {
+      const toolType = appState.activeTool?.type;
+      if (toolType) {
+        setExcalidrawTool((prev) => (prev === toolType ? prev : toolType));
+      }
       if (
         typeof appState.scrollX === 'number' &&
         typeof appState.scrollY === 'number' &&
@@ -1509,6 +1528,109 @@ export const WhiteboardView: React.FC = () => {
           inp.placeholder = '搜索...';
         }
       });
+      root.querySelectorAll<HTMLElement>('.sidebar-trigger__label').forEach((el) => {
+        if (el.textContent?.trim() === 'Library') {
+          el.textContent = '素材库';
+        }
+      });
+      root.querySelectorAll<HTMLElement>('.HintViewer span').forEach((el) => {
+        if (el.textContent?.includes('To move canvas, hold mouse wheel')) {
+          el.textContent = '要移动画布，请按住鼠标滚轮或空格键同时拖拽鼠标，或使用抓手工具。';
+        }
+      });
+
+      // Enhance Excalidraw's right-side color swatch popover with unified Custom Color Picker + Common Presets
+      root.querySelectorAll<HTMLElement>('.color-picker-popover').forEach((pop) => {
+        if (pop.querySelector('.suiji-custom-color-block')) return;
+        const hexInput = pop.querySelector<HTMLInputElement>('input.color-input');
+        if (!hexInput) return;
+
+        const applyHexToExcalidraw = (hex: string) => {
+          const clean = hex.replace(/^#/, '').trim();
+          const nativeSetter = Object.getOwnPropertyDescriptor(
+            window.HTMLInputElement.prototype,
+            'value'
+          )?.set;
+          if (nativeSetter) {
+            nativeSetter.call(hexInput, clean);
+          } else {
+            hexInput.value = clean;
+          }
+          hexInput.dispatchEvent(new Event('input', { bubbles: true }));
+          hexInput.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'suiji-custom-color-block';
+        wrapper.style.cssText =
+          'margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid rgba(148,163,184,0.22);display:flex;flex-direction:column;gap:8px;';
+
+        const topRow = document.createElement('div');
+        topRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+
+        const title = document.createElement('span');
+        title.textContent = '自定义颜色';
+        title.style.cssText = 'font-size:11px;font-weight:600;color:#64748b;';
+
+        const pickerLabel = document.createElement('label');
+        pickerLabel.style.cssText =
+          'display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:3px 8px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);font-size:11px;font-weight:500;color:#334155;background:rgba(248,250,252,0.9);';
+        const curHex = /^[0-9a-f]{6}$/i.test(hexInput.value) ? `#${hexInput.value}` : '#4f46e5';
+        const colorInp = document.createElement('input');
+        colorInp.type = 'color';
+        colorInp.value = curHex;
+        colorInp.style.cssText =
+          'width:18px;height:18px;border:none;padding:0;background:transparent;cursor:pointer;';
+        colorInp.addEventListener('input', () => applyHexToExcalidraw(colorInp.value));
+        const pickerText = document.createElement('span');
+        pickerText.textContent = '调色板';
+        pickerLabel.appendChild(colorInp);
+        pickerLabel.appendChild(pickerText);
+
+        topRow.appendChild(title);
+        topRow.appendChild(pickerLabel);
+        wrapper.appendChild(topRow);
+
+        const commonTitle = document.createElement('div');
+        commonTitle.textContent = '常用配色';
+        commonTitle.style.cssText = 'font-size:10.5px;color:#94a3b8;';
+        wrapper.appendChild(commonTitle);
+
+        const grid = document.createElement('div');
+        grid.style.cssText = 'display:grid;grid-template-columns:repeat(6,1fr);gap:6px;';
+        const presets = [
+          { hex: '#1e293b', name: '墨黑' },
+          { hex: '#64748b', name: '石板灰' },
+          { hex: '#4f46e5', name: '星芒蓝紫' },
+          { hex: '#2563eb', name: '天空蓝' },
+          { hex: '#16a34a', name: '森林绿' },
+          { hex: '#eab308', name: '暖阳黄' },
+          { hex: '#f97316', name: '活力橙' },
+          { hex: '#e11d48', name: '玫瑰红' },
+          { hex: '#9333ea', name: '紫罗兰' },
+          { hex: '#f5efe6', name: '手账米白' },
+          { hex: '#ffffff', name: '纯白' },
+          { hex: 'transparent', name: '透明无色' },
+        ];
+        presets.forEach((p) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.title = p.name;
+          btn.style.cssText =
+            p.hex === 'transparent'
+              ? 'width:24px;height:24px;border-radius:7px;border:1px solid rgba(148,163,184,0.45);background:repeating-conic-gradient(#e2e8f0 0% 25%,#ffffff 0% 50%) 50%/8px 8px;cursor:pointer;'
+              : `width:24px;height:24px;border-radius:7px;border:1px solid rgba(15,23,42,0.12);background:${p.hex};cursor:pointer;`;
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            applyHexToExcalidraw(p.hex);
+            if (p.hex !== 'transparent') colorInp.value = p.hex;
+          });
+          grid.appendChild(btn);
+        });
+        wrapper.appendChild(grid);
+
+        pop.insertBefore(wrapper, pop.firstChild);
+      });
     };
 
     const onTopUiPointerDown = (e: PointerEvent) => {
@@ -1521,7 +1643,13 @@ export const WhiteboardView: React.FC = () => {
         target.closest('.excalidraw-button') ||
         target.closest('.sidebar')
       ) {
-        setActiveBrush('selection');
+        // Keep brush dock open when clicking Excalidraw's Freedraw (7) or Eraser (0) button
+        const btn = target.closest('label, button') as HTMLElement | null;
+        const hint = `${btn?.getAttribute('title') || ''} ${btn?.getAttribute('aria-label') || ''} ${btn?.textContent || ''}`;
+        const isDrawOrErase = /画笔|自由绘制|橡皮|freedraw|draw|eraser|\b7\b|\b0\b/i.test(hint);
+        if (!isDrawOrErase) {
+          setActiveBrush('selection');
+        }
       }
     };
 
@@ -1601,6 +1729,38 @@ export const WhiteboardView: React.FC = () => {
   useEffect(() => {
     if (!dragItem && !draggingBar) return;
     const onUp = () => {
+      if (draggingBar) {
+        const preview = dockPreviewRef.current;
+        const boardRect = boardRef.current?.getBoundingClientRect();
+        const boardW = boardRect ? boardRect.width : 1200;
+        const boardH = boardRect ? boardRect.height : 700;
+        const DOCK_W = 168;
+        const dy = lastDragClientRef.current.y - draggingBar.startY;
+        const targetTop = Math.round(
+          Math.max(56, Math.min(boardH - 290, draggingBar.origTop + dy))
+        );
+        if (preview === 'left') {
+          setDockSide('left');
+          setBarPos({ left: 12, top: targetTop });
+        } else if (preview === 'right') {
+          setDockSide('right');
+          setBarPos({ left: Math.max(12, Math.round(boardW - DOCK_W - 12)), top: targetTop });
+        } else if (dockSide !== null) {
+          // Released in middle area after being docked -> smoothly unfold back to horizontal bar
+          const relX = boardRect ? lastDragClientRef.current.x - boardRect.left : boardW / 2;
+          const approxBarW = Math.min(boardW - 24, 740);
+          const nextLeft = Math.round(
+            Math.max(12, Math.min(boardW - approxBarW - 12, relX - approxBarW / 2))
+          );
+          setDockSide(null);
+          setBarPos({
+            left: nextLeft,
+            top: Math.round(Math.max(56, Math.min(boardH - 64, draggingBar.origTop + dy))),
+          });
+        }
+        dockPreviewRef.current = null;
+        setDockPreview(null);
+      }
       setDragItem(null);
       setDraggingBar(null);
     };
@@ -1611,14 +1771,36 @@ export const WhiteboardView: React.FC = () => {
         return;
       }
       if (draggingBar) {
+        lastDragClientRef.current = { x: e.clientX, y: e.clientY };
         const dx = e.clientX - draggingBar.startX;
         const dy = e.clientY - draggingBar.startY;
         const boardRect = boardRef.current?.getBoundingClientRect();
-        const maxLeft = boardRect ? Math.max(8, boardRect.width - draggingBar.barW - 8) : 1200;
-        const maxTop = boardRect ? Math.max(8, boardRect.height - draggingBar.barH - 8) : 700;
+        const boardW = boardRect ? boardRect.width : 1200;
+        const boardH = boardRect ? boardRect.height : 700;
+        const relX = boardRect ? e.clientX - boardRect.left : draggingBar.origLeft + dx;
+
+        const maxLeft = Math.max(8, boardW - draggingBar.barW - 8);
+        const maxTop = Math.max(8, boardH - draggingBar.barH - 8);
+        const rawLeft = draggingBar.origLeft + dx;
+
+        // Detect magnetic edge using EITHER cursor position OR the bar's left/right edge
+        // (so dragging a wide bar by its left grip handle to the right edge triggers reliably!)
+        const hitLeft = relX <= 72 || rawLeft <= 20;
+        const hitRight =
+          relX >= boardW - 72 || rawLeft + draggingBar.barW >= boardW - 20;
+        const nextPreview: 'left' | 'right' | null = hitLeft
+          ? 'left'
+          : hitRight
+          ? 'right'
+          : null;
+        if (nextPreview !== dockPreviewRef.current) {
+          dockPreviewRef.current = nextPreview;
+          setDockPreview(nextPreview);
+        }
+
         setBarPos({
-          left: Math.round(Math.max(8, Math.min(maxLeft, draggingBar.origLeft + dx))),
-          top: Math.round(Math.max(8, Math.min(maxTop, draggingBar.origTop + dy))),
+          left: Math.round(Math.max(8, Math.min(maxLeft, rawLeft))),
+          top: Math.round(Math.max(56, Math.min(maxTop, draggingBar.origTop + dy))),
         });
         return;
       }
@@ -1656,13 +1838,21 @@ export const WhiteboardView: React.FC = () => {
       window.removeEventListener('mouseup', onUp);
       window.removeEventListener('blur', onUp);
     };
-  }, [dragItem, draggingBar, doc, mediaItems, viewport.zoom, updateDocumentWhiteboardMedia]);
+  }, [dragItem, draggingBar, dockSide, doc, mediaItems, viewport.zoom, updateDocumentWhiteboardMedia]);
 
   const curThemeDef = JOURNAL_THEMES.find((t) => t.id === journalTheme) ?? JOURNAL_THEMES[0];
 
   return (
     <div
       ref={boardRef}
+      onPointerDownCapture={(e) => {
+        const t = e.target as Node | null;
+        if (toolbarRef.current && t && toolbarRef.current.contains(t)) {
+          setActiveTopLayer('studio');
+        } else {
+          setActiveTopLayer('excalidraw');
+        }
+      }}
       className={`relative flex-1 h-full w-full overflow-hidden ${
         activeBrush !== 'selection' ? 'whiteboard-brush-active' : ''
       }`}
@@ -1679,21 +1869,45 @@ export const WhiteboardView: React.FC = () => {
           }`}
         />
       )}
-      {/* Freely Draggable Floating Aesthetic Studio Toolbar (starts cleanly below Excalidraw's top toolbar) */}
+      {/* Magnetic edge dock preview ghost while dragging near left/right edge */}
+      {draggingBar && dockPreview && (
+        <div
+          style={{
+            top: Math.max(56, Math.min((boardRef.current?.clientHeight ?? 700) - 290, barPos.top)),
+            ...(dockPreview === 'left' ? { left: 12 } : { right: 12 }),
+          }}
+          className="pointer-events-none absolute z-[42] w-[168px] h-[276px] rounded-2xl border-2 border-dashed border-[var(--ui-accent)]/60 bg-[var(--ui-accent-soft)]/55 backdrop-blur-xs flex items-center justify-center text-[11px] font-medium text-[var(--ui-accent-text)] transition-all duration-150"
+        >
+          松手贴边折叠
+        </div>
+      )}
+      {/* Freely Draggable Floating Aesthetic Studio Toolbar (smoothly morphs maxWidth from horizontal bar <-> compact square panel!) */}
       <div
         ref={toolbarRef}
-        style={
-          barPos.left === null
+        onPointerDown={() => setActiveTopLayer('studio')}
+        style={{
+          ...(barPos.left === null
             ? { left: '50%', transform: 'translateX(-50%)', top: barPos.top }
-            : { left: barPos.left, top: barPos.top }
-        }
-        className="absolute z-[18] flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur px-2 py-1.5 shadow-md text-xs select-none"
+            : { left: barPos.left, top: barPos.top }),
+          maxWidth: dockSide ? '176px' : 'min(940px, calc(100% - 24px))',
+        }}
+        className={`absolute ${
+          activeTopLayer === 'studio' || draggingBar ? 'z-[45]' : 'z-[18]'
+        } flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur shadow-md text-xs select-none overflow-visible ${
+          dockSide ? 'p-2' : 'px-2.5 py-1.5 w-max'
+        } ${
+          draggingBar
+            ? 'shadow-xl ring-2 ring-[var(--ui-accent)]/25'
+            : 'transition-[left,top,max-width,padding,border-radius,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+        }`}
       >
         <div
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.preventDefault();
             e.stopPropagation();
+            setActiveTopLayer('studio');
+            lastDragClientRef.current = { x: e.clientX, y: e.clientY };
             const rect = toolbarRef.current?.getBoundingClientRect();
             const parentRect = boardRef.current?.getBoundingClientRect();
             const currentLeft =
@@ -1711,10 +1925,31 @@ export const WhiteboardView: React.FC = () => {
               barH: rect?.height ?? 42,
             });
           }}
-          title="按住拖动此工具栏到画板任意位置，松手即固定"
-          className="cursor-grab active:cursor-grabbing p-0.5 text-slate-400 hover:text-slate-600 touch-none"
+          title="按住拖动到任意位置；贴靠左右边缘自动折叠为方形面板"
+          className={`cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 touch-none ${
+            dockSide
+              ? 'flex items-center justify-between w-full px-1 pb-1 border-b border-slate-200/70 dark:border-slate-700/70'
+              : 'p-0.5'
+          }`}
         >
-          <GripVertical className="w-3.5 h-3.5" />
+          <span className="inline-flex items-center gap-1">
+            <GripVertical className="w-3.5 h-3.5" />
+            {dockSide && <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-300">画板工具</span>}
+          </span>
+          {dockSide && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => {
+                setDockSide(null);
+                setBarPos({ left: null, top: 104 });
+              }}
+              title="还原居中横排"
+              className="rounded-md px-1.5 py-0.5 text-[10px] font-medium text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200"
+            >
+              展开
+            </button>
+          )}
         </div>
 
         {/* 5 Aesthetic Themes */}
@@ -2314,12 +2549,15 @@ export const WhiteboardView: React.FC = () => {
         </div>
       )}
 
-      {/* Bottom Floating Chinese Drawing Brush & Eraser Dock */}
-      <div
-        onMouseDown={(e) => e.stopPropagation()}
-        onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-slate-200/95 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-1.5 shadow-xl max-w-[95%]"
-      >
+      {/* Bottom Floating Chinese Drawing Brush & Eraser Dock (only shown when Freedraw/Eraser tool or artistic brush is active!) */}
+      {(excalidrawTool === 'freedraw' ||
+        excalidrawTool === 'eraser' ||
+        activeBrush !== 'selection') && (
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-slate-200/95 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-1.5 shadow-xl max-w-[95%] animate-pop"
+        >
         <div className="flex items-center gap-0.5 flex-nowrap">
           {WHITEBOARD_BRUSHES.map((b) => {
             const isActive = activeBrush === b.id;
@@ -2411,6 +2649,7 @@ export const WhiteboardView: React.FC = () => {
           </>
         )}
       </div>
+      )}
     </div>
   );
 };

@@ -51,6 +51,7 @@ import {
   Feather,
   ListFilter,
   Briefcase,
+  ScanLine,
 } from 'lucide-react';
 import { useDeviceMode } from '../utils/platform';
 import { BlockBgColor, HeadingLevel, OutlineNode } from '../types';
@@ -98,6 +99,7 @@ import { confirmDialog } from './ConfirmDialog';
 import { compressImageBySetting } from '../utils/imageCompress';
 import { ThemedSelect } from './ThemedSelect';
 import { openInAppSpotlight } from '../utils/spotlightExecutor';
+import { openMobileScanner } from '../utils/documentScanner';
 
 const BATCH_COLORS: { id: BlockBgColor; dot: string }[] = [
   { id: 'none', dot: '#ffffff' },
@@ -156,6 +158,7 @@ export const OutlineEditor: React.FC = () => {
     toggleTheme,
     setSettingsOpen,
     categories,
+    addCategory,
     updateDocumentPatch,
     setViewMode,
     setMainView,
@@ -555,6 +558,9 @@ export const OutlineEditor: React.FC = () => {
   const [quickCardOpenOverride, setQuickCardOpenOverride] = useState<boolean | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [catMenuOpen, setCatMenuOpen] = useState(false);
+  const [addingCustomCat, setAddingCustomCat] = useState(false);
+  const [customCatInput, setCustomCatInput] = useState('');
+  const [mobileMetaExpanded, setMobileMetaExpanded] = useState(false);
 
   const activeNoteBg = useMemo(() => {
     const d = documents.find((x) => x.id === activeDocumentId);
@@ -2148,32 +2154,48 @@ export const OutlineEditor: React.FC = () => {
               }`}
             />
             <div
-              className={`mb-4 flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300 ${
+              className={`${isMobile ? 'mb-2.5' : 'mb-4'} flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300 ${
                 settings.showMetaBar === false ? 'hidden' : 'flex'
               }`}
             >
               <div className="relative" onMouseDown={(e) => e.stopPropagation()}>
                 <button
                   type="button"
-                  onClick={() => setCatMenuOpen((v) => !v)}
+                  onClick={() => {
+                    setCatMenuOpen((v) => {
+                      if (v) {
+                        setAddingCustomCat(false);
+                        setCustomCatInput('');
+                      }
+                      return !v;
+                    });
+                  }}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                     doc.category
                       ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
                       : 'border-slate-200/90 dark:border-slate-700 bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
                 >
-                  <span>{doc.category || '+ 选择分类'}</span>
+                  <span className="max-w-[96px] truncate">{doc.category || '+ 选择分类'}</span>
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform ${catMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {catMenuOpen && (
                   <>
-                    <div className="fixed inset-0 z-30" onClick={() => setCatMenuOpen(false)} />
-                    <div className="absolute left-0 top-full mt-1.5 z-40 min-w-[148px] max-h-64 overflow-y-auto rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md p-1 shadow-xl animate-pop">
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => {
+                        setCatMenuOpen(false);
+                        setAddingCustomCat(false);
+                        setCustomCatInput('');
+                      }}
+                    />
+                    <div className="absolute left-0 top-full mt-1.5 z-40 min-w-[164px] max-h-72 overflow-y-auto rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md p-1 shadow-xl animate-pop">
                       <button
                         type="button"
                         onClick={() => {
                           updateDocumentPatch(doc.id, { category: undefined });
                           setCatMenuOpen(false);
+                          setAddingCustomCat(false);
                         }}
                         className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
                           !doc.category
@@ -2193,6 +2215,7 @@ export const OutlineEditor: React.FC = () => {
                             onClick={() => {
                               updateDocumentPatch(doc.id, { category: c });
                               setCatMenuOpen(false);
+                              setAddingCustomCat(false);
                             }}
                             className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
                               active
@@ -2205,125 +2228,354 @@ export const OutlineEditor: React.FC = () => {
                           </button>
                         );
                       })}
+
+                      <div className="my-1 border-t border-slate-100 dark:border-slate-700/70" />
+                      {addingCustomCat ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const clean = customCatInput.trim();
+                            if (!clean) {
+                              setAddingCustomCat(false);
+                              return;
+                            }
+                            addCategory(clean);
+                            updateDocumentPatch(doc.id, { category: clean });
+                            setCustomCatInput('');
+                            setAddingCustomCat(false);
+                            setCatMenuOpen(false);
+                          }}
+                          className="flex items-center gap-1 px-1 py-1"
+                        >
+                          <input
+                            autoFocus
+                            type="text"
+                            value={customCatInput}
+                            onChange={(e) => setCustomCatInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                setAddingCustomCat(false);
+                                setCustomCatInput('');
+                              }
+                            }}
+                            placeholder="输入自定义分类..."
+                            className="w-28 flex-1 min-w-0 rounded-lg border border-[var(--ui-accent-border)] bg-slate-50 dark:bg-slate-900 px-2 py-1 text-xs text-slate-800 dark:text-slate-100 outline-none"
+                          />
+                          <button
+                            type="submit"
+                            aria-label="确认添加分类"
+                            className="size-6 shrink-0 rounded-lg bg-[var(--ui-accent)] text-white flex items-center justify-center active:scale-95 transition"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddingCustomCat(true);
+                            setCustomCatInput('');
+                          }}
+                          className="w-full flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-[var(--ui-accent-text)] hover:bg-[var(--ui-accent-soft)] transition"
+                        >
+                          <Plus className="w-3.5 h-3.5 shrink-0" />
+                          <span>自定义分类</span>
+                        </button>
+                      )}
                     </div>
                   </>
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const today = new Date().toISOString().slice(0, 10);
-                  if (!doc.projectStatus || doc.projectStatus === 'none') {
-                    updateDocumentPatch(doc.id, { projectStatus: 'idea', startDate: today, endDate: today });
-                  }
-                  setMainView('kanban');
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 hover:border-slate-300 hover:text-slate-900 dark:hover:bg-slate-700 hover:shadow-xs transition"
-              >
-                <Kanban className="w-3.5 h-3.5" />
-                {doc.projectStatus && doc.projectStatus !== 'none' ? '已在项目看板中' : '加入项目看板'}
-              </button>
+              {!isMobile && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = new Date().toISOString().slice(0, 10);
+                      if (!doc.projectStatus || doc.projectStatus === 'none') {
+                        updateDocumentPatch(doc.id, { projectStatus: 'idea', startDate: today, endDate: today });
+                      }
+                      setMainView('kanban');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 hover:border-slate-300 hover:text-slate-900 dark:hover:bg-slate-700 hover:shadow-xs transition"
+                  >
+                    <Kanban className="w-3.5 h-3.5" />
+                    {doc.projectStatus && doc.projectStatus !== 'none' ? '已在项目看板中' : '加入项目看板'}
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  tidyActiveDocument();
-                  flash('已一键规整空节点、格式与层级（Ctrl+Z 可撤销）');
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 dark:border-slate-700 bg-slate-100/85 dark:bg-slate-800/85 text-slate-700 dark:text-slate-100 px-3 py-1.5 text-xs font-semibold hover:bg-[var(--ui-accent-soft)] hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)] hover:shadow-xs transition"
-              >
-                <Wand2 className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> 一键规整
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      tidyActiveDocument();
+                      flash('已一键规整空节点、格式与层级（Ctrl+Z 可撤销）');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 dark:border-slate-700 bg-slate-100/85 dark:bg-slate-800/85 text-slate-700 dark:text-slate-100 px-3 py-1.5 text-xs font-semibold hover:bg-[var(--ui-accent-soft)] hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)] hover:shadow-xs transition"
+                  >
+                    <Wand2 className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> 一键规整
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
                 disabled={aiOrganizing}
                 onClick={handleAIOrganize}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 px-3 py-1.5 text-xs font-semibold hover:bg-[var(--ui-accent-soft)] hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)] hover:shadow-xs disabled:opacity-50 transition"
+                className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 ${
+                  isMobile ? 'px-2.5 py-1.5' : 'px-3 py-1.5'
+                } text-xs font-semibold hover:bg-[var(--ui-accent-soft)] hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)] hover:shadow-xs disabled:opacity-50 transition`}
               >
                 {aiOrganizing ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--ui-accent)]" />
                 ) : (
                   <CloverAIIcon className="w-3.5 h-3.5 text-[var(--ui-accent)]" />
                 )}
-                AI 智能整理
+                {isMobile ? 'AI 整理' : 'AI 智能整理'}
               </button>
 
               <button
                 type="button"
                 onClick={() => setShareDocId(doc.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-transparent hover:border-slate-300 dark:hover:border-slate-600 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-200/90 hover:text-slate-900 dark:hover:bg-slate-700 hover:shadow-xs transition"
+                className={`inline-flex items-center gap-1.5 rounded-lg border border-transparent hover:border-slate-300 dark:hover:border-slate-600 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 ${
+                  isMobile ? 'px-2.5 py-1.5' : 'px-3 py-1.5'
+                } text-xs font-semibold hover:bg-slate-200/90 hover:text-slate-900 dark:hover:bg-slate-700 hover:shadow-xs transition`}
               >
                 <Share2 className="w-3.5 h-3.5" /> 分享
               </button>
 
-              <label
-                title="导入 .suiji 分享包 / Markdown / OPML / TXT 到当前文档（也支持直接拖入窗口）"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-transparent hover:border-slate-300 dark:hover:border-slate-600 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-200/90 hover:text-slate-900 dark:hover:bg-slate-700 hover:shadow-xs cursor-pointer transition"
-              >
-                <Download className="w-3.5 h-3.5 rotate-180" /> 导入
-                <input
-                  type="file"
-                  accept=".suiji,.md,.markdown,.opml,.txt,.json"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (!file || !doc) return;
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                      const raw = String(reader.result || '');
-                      let importedTitle = '';
-                      let importedNodes: OutlineNode[] = [];
-                      if (/\.suiji$/i.test(file.name) || raw.trim().startsWith('{"kind":"suiji-share')) {
-                        try {
-                          const parsed = JSON.parse(raw);
-                          const firstDoc = Array.isArray(parsed.documents) ? parsed.documents[0] : null;
-                          if (firstDoc && Array.isArray(firstDoc.nodes)) {
-                            importedTitle = String(firstDoc.title || '');
-                            importedNodes = firstDoc.nodes as OutlineNode[];
-                          }
-                        } catch {
-                          // fallback below
-                        }
-                      }
-                      if (importedNodes.length === 0) {
-                        const extMatch = file.name.toLowerCase().match(/\.(opml|md|markdown|txt|json)$/);
-                        const ext = extMatch ? (extMatch[1] === 'markdown' ? '.md' : `.${extMatch[1]}`) : '.md';
-                        const created = createDocumentFromImport(file.name, ext, raw, doc.folderId ?? null);
-                        importedTitle = created.title;
-                        importedNodes = created.nodes;
-                      }
-                      if (importedNodes.length === 0) {
-                        flash('未识别到可导入的笔记内容');
-                        return;
-                      }
-                      const isBlankCurrent =
-                        doc.nodes.length === 1 &&
-                        !stripHtml(doc.nodes[0].content).trim() &&
-                        doc.nodes[0].children.length === 0;
-                      updateNodes(isBlankCurrent ? importedNodes : [...doc.nodes, ...importedNodes]);
-                      if ((!doc.title || doc.title === '无标题文档') && importedTitle) {
-                        renameDocument(doc.id, importedTitle);
-                      }
-                      flash(`已导入「${importedTitle || file.name}」到当前文档（Ctrl+Z 可撤回）`);
-                    };
-                    reader.readAsText(file);
-                  }}
-                />
-              </label>
+              {isMobile && (
+                <button
+                  type="button"
+                  onClick={() => setMobileMetaExpanded((v) => !v)}
+                  className={`ml-auto inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                    mobileMetaExpanded || searchQuery
+                      ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                      : 'border-slate-200/90 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <span>{mobileMetaExpanded ? '收起' : '更多'}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${mobileMetaExpanded ? 'rotate-180' : ''}`} />
+                </button>
+              )}
 
-              <span className="text-xs font-medium text-slate-400 ml-auto">
-                创建于 {new Date(doc.createdAt).toLocaleDateString('zh-CN')}
-              </span>
+              {!isMobile && (
+                <>
+                  <label
+                    title="导入 .suiji 分享包 / Markdown / OPML / TXT 到当前文档（也支持直接拖入窗口）"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-transparent hover:border-slate-300 dark:hover:border-slate-600 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-200/90 hover:text-slate-900 dark:hover:bg-slate-700 hover:shadow-xs cursor-pointer transition"
+                  >
+                    <Download className="w-3.5 h-3.5 rotate-180" /> 导入
+                    <input
+                      type="file"
+                      accept=".suiji,.md,.markdown,.opml,.txt,.json"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file || !doc) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const raw = String(reader.result || '');
+                          let importedTitle = '';
+                          let importedNodes: OutlineNode[] = [];
+                          if (/\.suiji$/i.test(file.name) || raw.trim().startsWith('{"kind":"suiji-share')) {
+                            try {
+                              const parsed = JSON.parse(raw);
+                              const firstDoc = Array.isArray(parsed.documents) ? parsed.documents[0] : null;
+                              if (firstDoc && Array.isArray(firstDoc.nodes)) {
+                                importedTitle = String(firstDoc.title || '');
+                                importedNodes = firstDoc.nodes as OutlineNode[];
+                              }
+                            } catch {
+                              // fallback below
+                            }
+                          }
+                          if (importedNodes.length === 0) {
+                            const extMatch = file.name.toLowerCase().match(/\.(opml|md|markdown|txt|json)$/);
+                            const ext = extMatch ? (extMatch[1] === 'markdown' ? '.md' : `.${extMatch[1]}`) : '.md';
+                            const created = createDocumentFromImport(file.name, ext, raw, doc.folderId ?? null);
+                            importedTitle = created.title;
+                            importedNodes = created.nodes;
+                          }
+                          if (importedNodes.length === 0) {
+                            flash('未识别到可导入的笔记内容');
+                            return;
+                          }
+                          const isBlankCurrent =
+                            doc.nodes.length === 1 &&
+                            !stripHtml(doc.nodes[0].content).trim() &&
+                            doc.nodes[0].children.length === 0;
+                          updateNodes(isBlankCurrent ? importedNodes : [...doc.nodes, ...importedNodes]);
+                          if ((!doc.title || doc.title === '无标题文档') && importedTitle) {
+                            renameDocument(doc.id, importedTitle);
+                          }
+                          flash(`已导入「${importedTitle || file.name}」到当前文档（Ctrl+Z 可撤回）`);
+                        };
+                        reader.readAsText(file);
+                      }}
+                    />
+                  </label>
+
+                  <span className="text-xs font-medium text-slate-400 ml-auto">
+                    创建于 {new Date(doc.createdAt).toLocaleDateString('zh-CN')}
+                  </span>
+                </>
+              )}
             </div>
+
+            {/* Mobile Collapsible Secondary Actions Card */}
+            {isMobile && mobileMetaExpanded && settings.showMetaBar !== false && (
+              <div className="mb-3 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/85 dark:bg-slate-800/50 p-2.5 space-y-2.5 animate-pop">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = new Date().toISOString().slice(0, 10);
+                      if (!doc.projectStatus || doc.projectStatus === 'none') {
+                        updateDocumentPatch(doc.id, { projectStatus: 'idea', startDate: today, endDate: today });
+                      }
+                      setMainView('kanban');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2.5 py-1.5 text-xs font-semibold active:scale-95 transition"
+                  >
+                    <Kanban className="w-3.5 h-3.5" />
+                    {doc.projectStatus && doc.projectStatus !== 'none' ? '已在看板' : '加入看板'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      tidyActiveDocument();
+                      flash('已一键规整空节点、格式与层级');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 px-2.5 py-1.5 text-xs font-semibold active:scale-95 transition"
+                  >
+                    <Wand2 className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> 一键规整
+                  </button>
+
+                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2.5 py-1.5 text-xs font-semibold cursor-pointer active:scale-95 transition">
+                    <Download className="w-3.5 h-3.5 rotate-180" /> 导入
+                    <input
+                      type="file"
+                      accept=".suiji,.md,.markdown,.opml,.txt,.json"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file || !doc) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const raw = String(reader.result || '');
+                          let importedTitle = '';
+                          let importedNodes: OutlineNode[] = [];
+                          if (/\.suiji$/i.test(file.name) || raw.trim().startsWith('{"kind":"suiji-share')) {
+                            try {
+                              const parsed = JSON.parse(raw);
+                              const firstDoc = Array.isArray(parsed.documents) ? parsed.documents[0] : null;
+                              if (firstDoc && Array.isArray(firstDoc.nodes)) {
+                                importedTitle = String(firstDoc.title || '');
+                                importedNodes = firstDoc.nodes as OutlineNode[];
+                              }
+                            } catch {
+                              // fallback below
+                            }
+                          }
+                          if (importedNodes.length === 0) {
+                            const extMatch = file.name.toLowerCase().match(/\.(opml|md|markdown|txt|json)$/);
+                            const ext = extMatch ? (extMatch[1] === 'markdown' ? '.md' : `.${extMatch[1]}`) : '.md';
+                            const created = createDocumentFromImport(file.name, ext, raw, doc.folderId ?? null);
+                            importedTitle = created.title;
+                            importedNodes = created.nodes;
+                          }
+                          if (importedNodes.length === 0) {
+                            flash('未识别到可导入的笔记内容');
+                            return;
+                          }
+                          const isBlankCurrent =
+                            doc.nodes.length === 1 &&
+                            !stripHtml(doc.nodes[0].content).trim() &&
+                            doc.nodes[0].children.length === 0;
+                          updateNodes(isBlankCurrent ? importedNodes : [...doc.nodes, ...importedNodes]);
+                          if ((!doc.title || doc.title === '无标题文档') && importedTitle) {
+                            renameDocument(doc.id, importedTitle);
+                          }
+                          flash(`已导入「${importedTitle || file.name}」到当前文档`);
+                        };
+                        reader.readAsText(file);
+                      }}
+                    />
+                  </label>
+
+                  <span className="text-[11px] font-medium text-slate-400 ml-auto">
+                    {new Date(doc.createdAt).toLocaleDateString('zh-CN')}
+                  </span>
+                </div>
+
+                {/* Mobile folded search / select / collapse / settings row */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
+                  <div className="relative flex items-center flex-1 min-w-[130px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                    <input
+                      ref={searchInputRef}
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="筛选本页..."
+                      className="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 pl-7 pr-6 py-1.5 text-xs text-slate-700 dark:text-slate-200 outline-none focus:ring-1 focus:ring-[var(--ui-accent)]"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        className="absolute right-1.5 text-slate-400 hover:text-slate-600"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedNodeIds(selectedNodeIds.length === visibleIds.length ? [] : visibleIds)}
+                    className="rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap"
+                  >
+                    {selectedNodeIds.length === visibleIds.length && visibleIds.length > 0 ? '取消全选' : '全选'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleCollapseAll(false)}
+                    title="全部展开"
+                    className="p-1.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500"
+                  >
+                    <ChevronsUpDown className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleCollapseAll(true)}
+                    title="全部折叠"
+                    className="p-1.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500"
+                  >
+                    <ChevronsDownUp className="w-3.5 h-3.5" />
+                  </button>
+                  <DocSettingsPopover />
+                </div>
+              </div>
+            )}
           </>
         )}
 
         {/* Filter bar + tags */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div
+          className={`${
+            isMobile ? 'mb-4 pb-2.5' : 'mb-6 pb-3'
+          } flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800`}
+        >
+          <div
+            className={
+              isMobile
+                ? 'flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full py-0.5'
+                : 'flex flex-wrap items-center gap-1.5'
+            }
+          >
             {tags.map((tag) =>
               renamingTag?.oldTag === tag ? (
                 <form
@@ -2363,14 +2615,23 @@ export const OutlineEditor: React.FC = () => {
                 <button
                   key={tag}
                   type="button"
-                  title="左键筛选此标签 · 右键重命名、定位或删除"
-                  onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                  title={isMobile ? undefined : '左键筛选此标签 · 右键重命名、定位或删除'}
+                  onClick={(e) => {
+                    setActiveTag(activeTag === tag ? null : tag);
+                    if (isMobile) {
+                      e.currentTarget.scrollIntoView({
+                        behavior: 'smooth',
+                        inline: 'center',
+                        block: 'nearest',
+                      });
+                    }
+                  }}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     setTagCtxMenu({ tag, x: e.clientX, y: e.clientY });
                   }}
-                  className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-xs font-medium transition ${
+                  className={`shrink-0 inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-xs font-medium transition ${
                     activeTag === tag
                       ? 'bg-[var(--ui-accent)] text-white shadow-xs'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)]'
@@ -2429,7 +2690,7 @@ export const OutlineEditor: React.FC = () => {
                   setAddingTag(true);
                 }}
                 title="为当前选中节点（或首个章节）添加 #标签，也可直接在正文输入 #关键词"
-                className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-slate-300 dark:border-slate-700 px-2 py-0.5 text-xs text-slate-500 dark:text-slate-400 hover:border-[var(--ui-accent-border)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] transition"
+                className="shrink-0 inline-flex items-center gap-0.5 rounded-full border border-dashed border-slate-300 dark:border-slate-700 px-2 py-0.5 text-xs text-slate-500 dark:text-slate-400 hover:border-[var(--ui-accent-border)] hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] transition"
               >
                 <Plus className="w-3 h-3" />
                 <span>#标签</span>
@@ -2531,54 +2792,56 @@ export const OutlineEditor: React.FC = () => {
             )}
           </AnchoredMenu>
 
-          <div className="flex flex-wrap items-center gap-1.5 ml-auto">
-            <button
-              type="button"
-              onClick={() => setSelectedNodeIds(selectedNodeIds.length === visibleIds.length ? [] : visibleIds)}
-              className="rounded-lg px-2.5 py-1.5 sm:px-2 sm:py-1 text-xs sm:text-[11px] text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
-            >
-              {selectedNodeIds.length === visibleIds.length && visibleIds.length > 0 ? '取消全选' : '全选节点'}
-            </button>
+          {!isMobile && (
+            <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+              <button
+                type="button"
+                onClick={() => setSelectedNodeIds(selectedNodeIds.length === visibleIds.length ? [] : visibleIds)}
+                className="rounded-lg px-2.5 py-1.5 sm:px-2 sm:py-1 text-xs sm:text-[11px] text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                {selectedNodeIds.length === visibleIds.length && visibleIds.length > 0 ? '取消全选' : '全选节点'}
+              </button>
 
-            <div className="relative flex items-center">
-              <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-slate-400 absolute left-2.5 sm:left-2 pointer-events-none" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="筛选本页..."
-                className="w-36 sm:w-32 focus:w-44 transition-all rounded-lg bg-slate-100 dark:bg-slate-800 pl-8 sm:pl-7 pr-6 py-1.5 sm:py-1 text-xs text-slate-700 dark:text-slate-200 outline-none focus:ring-1 focus:ring-blue-500"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-1.5 text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
-                </button>
-              )}
+              <div className="relative flex items-center">
+                <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-slate-400 absolute left-2.5 sm:left-2 pointer-events-none" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="筛选本页..."
+                  className="w-36 sm:w-32 focus:w-44 transition-all rounded-lg bg-slate-100 dark:bg-slate-800 pl-8 sm:pl-7 pr-6 py-1.5 sm:py-1 text-xs text-slate-700 dark:text-slate-200 outline-none focus:ring-1 focus:ring-blue-500"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-1.5 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => toggleCollapseAll(false)}
+                title="全部展开"
+                className="p-2 sm:p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+              >
+                <ChevronsUpDown className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleCollapseAll(true)}
+                title="全部折叠"
+                className="p-2 sm:p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+              >
+                <ChevronsDownUp className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              </button>
+              <DocSettingsPopover />
             </div>
-
-            <button
-              type="button"
-              onClick={() => toggleCollapseAll(false)}
-              title="全部展开"
-              className="p-2 sm:p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
-            >
-              <ChevronsUpDown className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleCollapseAll(true)}
-              title="全部折叠"
-              className="p-2 sm:p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
-            >
-              <ChevronsDownUp className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-            </button>
-            <DocSettingsPopover />
-          </div>
+          )}
         </div>
 
         {/* Outline Tree */}
@@ -2609,7 +2872,7 @@ export const OutlineEditor: React.FC = () => {
             doc.nodes.length === 1 &&
             !stripHtml(doc.nodes[0].content).trim() &&
             doc.nodes[0].children.length === 0;
-          const isCardExpanded = quickCardOpenOverride !== null ? quickCardOpenOverride : isBlankDoc;
+          const isCardExpanded = quickCardOpenOverride === true;
           return (
             <div className="mt-6 max-w-lg">
               {!isCardExpanded ? (
@@ -2626,7 +2889,11 @@ export const OutlineEditor: React.FC = () => {
                 <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/45 p-4 animate-pop space-y-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-400">
-                      {isBlankDoc ? '按回车开始编辑，或从下方选择页面类型' : '快捷工具与 AI 文稿润色（随时可折叠）'}
+                      {isBlankDoc
+                        ? isMobile || isTablet
+                          ? '点击上方直接开始输入，或选择快捷功能'
+                          : '按回车开始编辑，或从下方选择页面类型'
+                        : '快捷工具与 AI 文稿润色（随时可折叠）'}
                     </span>
                     <button
                       type="button"
@@ -2639,17 +2906,28 @@ export const OutlineEditor: React.FC = () => {
 
                   {/* AI Polish & Custom Rewrite Section (shown whenever document has content!) */}
                   {!isBlankDoc && (
-                    <div className="rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white/95 dark:bg-slate-900/80 p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-100">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Wand2 className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> AI 优化文稿与智能润色
-                        </span>
+                    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/75 bg-white dark:bg-[#1d2029] p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="size-6 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/70 flex items-center justify-center text-slate-700 dark:text-slate-200">
+                            <Wand2 className="w-3.5 h-3.5" />
+                          </span>
+                          <div>
+                            <div className="text-[12.5px] font-semibold text-slate-800 dark:text-slate-100 leading-none">
+                              AI 文稿润色
+                            </div>
+                            <div className="text-[10.5px] text-slate-400 mt-0.5 leading-none">
+                              一键优化当前大纲结构与行文表达
+                            </div>
+                          </div>
+                        </div>
                         {aiPolishing && (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ui-accent-text)]">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> 润色中…
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ui-accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--ui-accent-text)]">
+                            <Loader2 className="w-3 h-3 animate-spin" /> 润色中…
                           </span>
                         )}
                       </div>
+
                       <div className="grid grid-cols-2 gap-2">
                         {[
                           {
@@ -2657,44 +2935,24 @@ export const OutlineEditor: React.FC = () => {
                             sub: '理顺逻辑与行文质感',
                             prompt: '全面优化全文逻辑、通顺度与表达质感，补全过渡并修正错别字',
                             icon: Sparkles,
-                            cardClass:
-                              'bg-[#f4f7fa]/95 dark:bg-[#1a222c]/75 border-[#d8e3ed] dark:border-[#2e3e50] hover:border-[#5e81a3]/75 hover:bg-[#ebf1f7] dark:hover:bg-[#212d3b]',
-                            badgeClass:
-                              'bg-[#5e81a3]/15 text-[#4a6d8f] dark:bg-[#5e81a3]/25 dark:text-[#96badf]',
-                            titleClass: 'text-[#2c445c] dark:text-[#d7e6f5]',
                           },
                           {
                             label: '自然流畅润色',
                             sub: '增强语感与画面节奏',
                             prompt: '润色文字使其更自然流畅、有画面感，不改变原意',
                             icon: Feather,
-                            cardClass:
-                              'bg-[#f3f8f5]/95 dark:bg-[#18241e]/75 border-[#d4e5db] dark:border-[#2c4337] hover:border-[#5a8a6f]/75 hover:bg-[#e9f3ed] dark:hover:bg-[#1f2f27]',
-                            badgeClass:
-                              'bg-[#5a8a6f]/15 text-[#426e55] dark:bg-[#5a8a6f]/25 dark:text-[#8fc8a8]',
-                            titleClass: 'text-[#294a38] dark:text-[#d4ecdf]',
                           },
                           {
                             label: '提炼精简要点',
                             sub: '删繁就简浓缩核心',
                             prompt: '删繁就简，提炼高密度核心要点与金句',
                             icon: ListFilter,
-                            cardClass:
-                              'bg-[#faf6ef]/95 dark:bg-[#262018]/75 border-[#e8dcc8] dark:border-[#443726] hover:border-[#b58a4b]/75 hover:bg-[#f4ecdf] dark:hover:bg-[#30281d]',
-                            badgeClass:
-                              'bg-[#b58a4b]/15 text-[#91692f] dark:bg-[#c59a5a]/25 dark:text-[#e2c08a]',
-                            titleClass: 'text-[#57401f] dark:text-[#f0dfc2]',
                           },
                           {
                             label: '专业书面表达',
                             sub: '克制严谨与清晰结构',
                             prompt: '改写为更专业、克制、结构严谨的书面表达',
                             icon: Briefcase,
-                            cardClass:
-                              'bg-[#f7f5fa]/95 dark:bg-[#211c29]/75 border-[#e0d8ea] dark:border-[#3a3147] hover:border-[#7d6b94]/75 hover:bg-[#efeaf5] dark:hover:bg-[#2b2436]',
-                            badgeClass:
-                              'bg-[#7d6b94]/15 text-[#624f79] dark:bg-[#8d7aa6]/25 dark:text-[#c2b2d9]',
-                            titleClass: 'text-[#3e314f] dark:text-[#e3daf0]',
                           },
                         ].map((preset) => {
                           const IconComp = preset.icon;
@@ -2704,26 +2962,26 @@ export const OutlineEditor: React.FC = () => {
                               type="button"
                               disabled={aiPolishing}
                               onClick={() => void handleAIPolish(preset.prompt)}
-                              className={`group flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left disabled:opacity-40 transition-all hover:-translate-y-[0.5px] hover:shadow-xs ${preset.cardClass}`}
+                              className="group flex items-center gap-2.5 rounded-xl border border-slate-200/75 dark:border-slate-700/70 bg-slate-50/75 dark:bg-slate-800/45 hover:bg-white dark:hover:bg-slate-800/90 hover:border-slate-300 dark:hover:border-slate-600 hover:shadow-[0_2px_8px_rgba(15,23,42,0.05)] px-3 py-2.5 text-left disabled:opacity-40 transition-all"
                             >
-                              <span
-                                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${preset.badgeClass}`}
-                              >
+                              <span className="size-8 rounded-lg bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center shrink-0 text-slate-500 dark:text-slate-300 group-hover:text-[var(--ui-accent-text)] group-hover:border-[var(--ui-accent-border)] transition-colors">
                                 <IconComp className="w-3.5 h-3.5" />
                               </span>
-                              <span className="min-w-0 flex flex-col">
-                                <span className={`text-xs font-semibold leading-tight ${preset.titleClass}`}>
+                              <span className="min-w-0 flex-1 flex flex-col">
+                                <span className="text-[12.5px] font-semibold leading-tight text-slate-800 dark:text-slate-100 group-hover:text-slate-950 dark:group-hover:text-white">
                                   {preset.label}
                                 </span>
-                                <span className="text-[10.5px] leading-tight text-slate-500/85 dark:text-slate-400/80 mt-0.5 truncate">
+                                <span className="text-[11px] leading-tight text-slate-400 dark:text-slate-400 mt-1 truncate">
                                   {preset.sub}
                                 </span>
                               </span>
+                              <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all shrink-0" />
                             </button>
                           );
                         })}
                       </div>
-                      <div className="flex items-center gap-2 pt-0.5">
+
+                      <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/85 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-900/70 focus-within:border-[var(--ui-accent)] focus-within:bg-white dark:focus-within:bg-slate-900 pl-3 pr-1.5 py-1 transition-colors">
                         <input
                           value={polishInstruction}
                           onChange={(e) => setPolishInstruction(e.target.value)}
@@ -2733,14 +2991,14 @@ export const OutlineEditor: React.FC = () => {
                               void handleAIPolish(polishInstruction);
                             }
                           }}
-                          placeholder="输入你的专属润色要求（如：更口语化 / 像电影解说 / 补充案例）..."
-                          className="flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-[var(--ui-accent)] focus:bg-white dark:focus:bg-slate-900"
+                          placeholder="输入专属润色要求，如：更口语化 / 像电影解说 / 补充案例…"
+                          className="flex-1 min-w-0 bg-transparent py-1 text-xs text-slate-700 dark:text-slate-200 placeholder:text-slate-400 outline-none"
                         />
                         <button
                           type="button"
                           disabled={aiPolishing || !polishInstruction.trim()}
                           onClick={() => void handleAIPolish(polishInstruction)}
-                          className="rounded-lg bg-[var(--ui-accent)] text-white px-3.5 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-40 shrink-0 transition"
+                          className="rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-3 py-1.5 text-[11.5px] font-medium hover:opacity-90 disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 shrink-0 transition"
                         >
                           按要求润色
                         </button>
@@ -2816,9 +3074,11 @@ export const OutlineEditor: React.FC = () => {
               共 {stats.nodeCount} 个节点 · {stats.wordCount} 字
               {stats.completedCount > 0 ? ` · 已完成 ${stats.completedCount} 项` : ''}
             </span>
-            <span className="hidden lg:inline truncate pr-44">
-              Shift+Enter 下一层级 · 空白处拖拽框选 · 选中文字右键调样式/剪贴 · 左侧手柄设标题/待办
-            </span>
+            {!isMobile && !isTablet && (
+              <span className="hidden lg:inline truncate pr-44">
+                Shift+Enter 下一层级 · 空白处拖拽框选 · 选中文字右键调样式/剪贴 · 左侧手柄设标题/待办
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -4051,7 +4311,22 @@ export const OutlineEditor: React.FC = () => {
 
           {/* Upward Collapsible More Tools Popover */}
           {mobileBarMoreOpen && (
-            <div className="absolute bottom-13 right-0 w-52 whitespace-normal rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-[var(--app-bg)]/98 dark:bg-slate-900/98 shadow-2xl p-2 grid grid-cols-2 gap-1.5 text-xs animate-pop">
+            <div className="absolute bottom-13 right-0 w-56 whitespace-normal rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-[var(--app-bg)]/98 dark:bg-slate-900/98 shadow-2xl p-2 space-y-1.5 text-xs animate-pop">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileBarMoreOpen(false);
+                  setFoldMenuOpen(false);
+                  setQuickSettingsOpen(false);
+                  openMobileScanner({ targetDocId: doc.id });
+                }}
+                className="w-full flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2.5 font-semibold bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] border border-[var(--ui-accent-border)]/60 active:scale-95 transition"
+              >
+                <ScanLine className="size-4 text-[var(--ui-accent)]" />
+                <span>拍照扫描 · 提取文字</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -4111,6 +4386,7 @@ export const OutlineEditor: React.FC = () => {
                 <ChevronDown className="size-4" />
                 <span className="text-[11px]">收起底栏</span>
               </button>
+              </div>
             </div>
           )}
 

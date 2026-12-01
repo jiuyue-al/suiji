@@ -5,6 +5,7 @@ import { useWorkspaceStore } from './store/useWorkspaceStore';
 import { MobileBottomBar } from './components/MobileBottomBar';
 import { MobileCreateSheet } from './components/MobileCreateSheet';
 import { MobileSpotlightModal } from './components/MobileSpotlightModal';
+import { MobileScanModal } from './components/MobileScanModal';
 import { MobileProfileView } from './components/MobileProfileView';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
@@ -1063,6 +1064,7 @@ const MainApp: React.FC = () => {
       )}
       <MobileCreateSheet open={mobileCreateOpen} onClose={() => setMobileCreateOpen(false)} />
       <MobileSpotlightModal />
+      <MobileScanModal />
 
       <CommandPalette />
       <SettingsModal />
@@ -1081,17 +1083,18 @@ const MainApp: React.FC = () => {
       />
       <OnboardingWizard />
 
-      {/* Bottom-Right Floating Voice Button (shown on non-Outline views; OutlineEditor mounts its own rich outline-node voice button in the exact same docked spot!) */}
+      {/* Bottom-Right Floating Voice Button (shown on non-Outline & non-AI-Create views) */}
       {!isMobile &&
         !presentationMode &&
+        mainView !== 'ai-create' &&
         !(mainView === 'editor' && (viewMode === 'outline' || viewMode === 'split')) && (
           <GlobalVoiceButton
             elevatedBottom={mainView === 'editor' && viewMode === 'mindmap'}
           />
         )}
 
-      {/* Bottom-Right Floating AI Assistant Pill (Desktop only; mobile & tablet have AI in bottom bar / top bar) */}
-      {!isMobile && !isTablet && !presentationMode && !aiAssistantOpen && (
+      {/* Bottom-Right Floating AI Assistant Pill (Desktop only; hidden on AI Create page so it never blocks submit buttons) */}
+      {!isMobile && !isTablet && !presentationMode && !aiAssistantOpen && mainView !== 'ai-create' && (
         <button
           type="button"
           onClick={() => setAiAssistantOpen(true)}

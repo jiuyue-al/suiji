@@ -3511,102 +3511,127 @@ export const MindMapView: React.FC = () => {
       {/* Wire-Drop Node Level & Type Picker Popover */}
       {wireCreateMenu &&
         createPortal(
-          <>
-            <div className="fixed inset-0 z-[92]" onClick={() => setWireCreateMenu(null)} />
-            <div
-              style={{ left: wireCreateMenu.clientX, top: wireCreateMenu.clientY }}
-              onMouseDown={(e) => e.stopPropagation()}
-              className="fixed z-[95] w-48 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-2xl text-xs space-y-0.5 animate-pop"
-            >
-              <div className="px-2.5 py-1 text-[10px] font-semibold text-slate-400">
-                选择要建立的节点级别
-              </div>
-              {(
-                [
-                  {
-                    id: 'child',
-                    label: '新建子节点（下级）',
-                    show: wireCreateMenu.sourceId !== '__root__',
-                  },
-                  {
-                    id: 'sibling',
-                    label: '新建同级节点（并列）',
-                    show: wireCreateMenu.sourceId !== '__root__',
-                  },
-                  {
-                    id: 'top',
-                    label:
-                      wireCreateMenu.portSide === 'left'
-                        ? '新建左侧一级主题'
-                        : wireCreateMenu.portSide === 'right'
-                        ? '新建右侧一级主题'
-                        : '新建一级主题（顶层）',
-                    show: true,
-                  },
-                  {
-                    id: 'todo',
-                    label: '新建待办节点',
-                    show: true,
-                  },
-                ] as const
-              )
-                .filter((o) => o.show)
-                .map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      const m = wireCreateMenu;
-                      setWireCreateMenu(null);
-                      let created: string | null = null;
-                      const chosenSide: 'left' | 'right' =
-                        m.portSide ?? (mindMapLayout === 'logic-left' ? 'left' : 'right');
+          (() => {
+            const m = wireCreateMenu;
+            const isRootSource = m.sourceId === '__root__';
+            const isTopLevelSource = doc?.nodes.some((n) => n.id === m.sourceId) ?? false;
+            const hasTopNodes = (doc?.nodes.length ?? 0) > 0;
+            const canCreateTop =
+              !zoomNodeId && hasTopNodes && (isRootSource || !isTopLevelSource);
+            const topLabel =
+              mindMapLayout === 'mindmap-both'
+                ? m.portSide === 'left'
+                  ? '新建左侧一级主题'
+                  : '新建右侧一级主题'
+                : '新建一级主题（顶层）';
 
-                      if (opt.id === 'top' && doc && doc.nodes.length > 0) {
-                        const lastTop = doc.nodes[doc.nodes.length - 1];
-                        created = insertSiblingAfter(lastTop.id, '新主题');
-                        if (created && mindMapLayout === 'mindmap-both') {
-                          updateNodePatch(created, { mindMapSide: chosenSide });
-                        }
-                      } else if (opt.id === 'sibling' && m.sourceId !== '__root__') {
-                        created = insertSiblingAfter(m.sourceId, '同级节点');
-                      } else {
-                        const targetParentId =
-                          m.sourceId === '__root__'
-                            ? zoomNodeId ?? doc?.nodes[0]?.id
-                            : m.sourceId;
-                        if (targetParentId) {
+            const options: Array<{
+              id: 'child' | 'sibling' | 'top' | 'todo';
+              label: string;
+            }> = [];
+
+            if (!isRootSource) {
+              options.push({ id: 'child', label: '新建子节点（下级）' });
+              options.push({ id: 'sibling', label: '新建同级节点（并列）' });
+              options.push({ id: 'todo', label: '新建待办子节点' });
+            }
+            if (canCreateTop) {
+              options.push({ id: 'top', label: topLabel });
+            }
+            if (isRootSource && hasTopNodes && !zoomNodeId) {
+              options.push({ id: 'todo', label: '新建待办主题' });
+            }
+
+            if (options.length === 0) return null;
+
+            return (
+              <>
+                <div
+                  className="fixed inset-0 z-[9990]"
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    setWireCreateMenu(null);
+                  }}
+                />
+                <div
+                  style={{ left: m.clientX, top: m.clientY }}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  className="fixed z-[9995] w-48 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-2xl text-xs space-y-0.5 animate-pop"
+                >
+                  <div className="px-2.5 py-1 text-[10px] font-semibold text-slate-400">
+                    选择要建立的节点级别
+                  </div>
+                  {options.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setWireCreateMenu(null);
+                        let created: string | null = null;
+                        const chosenSide: 'left' | 'right' =
+                          m.portSide ?? (mindMapLayout === 'logic-left' ? 'left' : 'right');
+
+                        if (opt.id === 'top' && doc && doc.nodes.length > 0) {
+                          const lastTop = doc.nodes[doc.nodes.length - 1];
+                          created = insertSiblingAfter(lastTop.id, '新主题');
+                          if (created && mindMapLayout === 'mindmap-both') {
+                            updateNodePatch(created, { mindMapSide: chosenSide });
+                          }
+                        } else if (opt.id === 'sibling' && !isRootSource) {
+                          created = insertSiblingAfter(m.sourceId, '同级节点');
+                          if (created && isTopLevelSource && mindMapLayout === 'mindmap-both') {
+                            const srcNode = doc?.nodes.find((n) => n.id === m.sourceId);
+                            if (srcNode?.mindMapSide) {
+                              updateNodePatch(created, { mindMapSide: srcNode.mindMapSide });
+                            }
+                          }
+                        } else if (opt.id === 'todo' && isRootSource && doc && doc.nodes.length > 0) {
+                          const lastTop = doc.nodes[doc.nodes.length - 1];
+                          created = insertSiblingAfter(lastTop.id, '待办事项');
+                          if (created) {
+                            updateNodePatch(created, {
+                              isTodo: true,
+                              completed: false,
+                              ...(mindMapLayout === 'mindmap-both'
+                                ? { mindMapSide: chosenSide }
+                                : {}),
+                            });
+                          }
+                        } else if (!isRootSource) {
                           created = insertChildNode(
-                            targetParentId,
+                            m.sourceId,
                             opt.id === 'todo' ? '待办事项' : '新节点'
                           );
                           if (created && opt.id === 'todo') {
                             updateNodePatch(created, { isTodo: true, completed: false });
                           }
                         }
-                      }
 
-                      if (created) {
-                        setSelectedIds([created]);
-                        setEditingId(created);
-                        setEditingText(
-                          opt.id === 'top'
-                            ? '新主题'
-                            : opt.id === 'sibling'
-                            ? '同级节点'
-                            : opt.id === 'todo'
-                            ? '待办事项'
-                            : '新节点'
-                        );
-                      }
-                    }}
-                    className="w-full text-left rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] font-medium transition"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-            </div>
-          </>,
+                        if (created) {
+                          setSelectedIds([created]);
+                          setEditingId(created);
+                          setEditingText(
+                            opt.id === 'top'
+                              ? '新主题'
+                              : opt.id === 'sibling'
+                              ? '同级节点'
+                              : opt.id === 'todo'
+                              ? '待办事项'
+                              : '新节点'
+                          );
+                        }
+                      }}
+                      className="w-full cursor-pointer text-left rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] font-medium transition"
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            );
+          })(),
           document.body
         )}
     </div>
