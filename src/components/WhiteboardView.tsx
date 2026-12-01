@@ -1687,7 +1687,7 @@ export const WhiteboardView: React.FC = () => {
             ? { left: '50%', transform: 'translateX(-50%)', top: barPos.top }
             : { left: barPos.left, top: barPos.top }
         }
-        className="absolute z-[25] flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur px-2 py-1.5 shadow-md text-xs select-none"
+        className="absolute z-[18] flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur px-2 py-1.5 shadow-md text-xs select-none"
       >
         <div
           onPointerDown={(e) => {

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ListTree, Pin, PinOff, X } from 'lucide-react';
 import { OutlineNode } from '../types';
 import { stripHtml } from '../utils/tree';
@@ -54,7 +55,7 @@ export const OutlineNavigator: React.FC<{
   const [pinned, setPinned] = useState(() => localStorage.getItem(PIN_KEY) === '1');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [hoverY, setHoverY] = useState<number>(0);
+  const [hoverPos, setHoverPos] = useState<{ top: number; right: number }>({ top: 120, right: 44 });
 
   const rafRef = useRef(0);
   const clickLockUntilRef = useRef(0);
@@ -242,12 +243,13 @@ export const OutlineNavigator: React.FC<{
                     onClick={() => goTo(it.id)}
                     onMouseEnter={(e) => {
                       setHoveredIdx(idx);
-                      if (railRef.current) {
-                        const railRect = railRef.current.getBoundingClientRect();
-                        const btnRect = e.currentTarget.getBoundingClientRect();
-                        const rawTop = btnRect.top - railRect.top - 14;
-                        setHoverY(Math.round(Math.max(0, rawTop)));
-                      }
+                      const btnRect = e.currentTarget.getBoundingClientRect();
+                      const cardH = 88;
+                      const clampedTop = Math.round(
+                        Math.max(56, Math.min(window.innerHeight - cardH - 16, btnRect.top - 16))
+                      );
+                      const rightPx = Math.round(window.innerWidth - btnRect.left + 8);
+                      setHoverPos({ top: clampedTop, right: Math.max(36, rightPx) });
                     }}
                     className="group flex items-center justify-end w-8 py-[3px] pr-0.5 cursor-pointer focus:outline-none"
                     aria-label={it.text}
@@ -269,22 +271,24 @@ export const OutlineNavigator: React.FC<{
               })}
             </div>
 
-            {/* Smooth gliding floating preview card (integer top + opaque surface preserves crisp Windows ClearType!) */}
-            {hoveredItem && (
-              <div
-                style={{ top: `${hoverY}px` }}
-                className="pointer-events-none absolute right-9 w-[280px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 shadow-[0_8px_28px_rgba(15,23,42,0.12)] transition-[top] duration-150 ease-out"
-              >
-                <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-50 truncate leading-snug">
-                  {hoveredItem.text}
-                </div>
-                {hoveredItem.preview && (
-                  <div className="mt-1 text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                    {hoveredItem.preview}
+            {/* Smooth gliding floating preview card (Portaled to body & clamped inside viewport so bottom ticks NEVER clip!) */}
+            {hoveredItem &&
+              createPortal(
+                <div
+                  style={{ top: `${hoverPos.top}px`, right: `${hoverPos.right}px` }}
+                  className="pointer-events-none fixed z-[85] w-[280px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 shadow-[0_8px_28px_rgba(15,23,42,0.14)] transition-[top] duration-150 ease-out"
+                >
+                  <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-50 truncate leading-snug">
+                    {hoveredItem.text}
                   </div>
-                )}
-              </div>
-            )}
+                  {hoveredItem.preview && (
+                    <div className="mt-1 text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                      {hoveredItem.preview}
+                    </div>
+                  )}
+                </div>,
+                document.body
+              )}
           </div>
         )}
       </div>

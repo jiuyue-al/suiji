@@ -608,8 +608,12 @@ function computeLayout(
   }
 
   const { w, h } = measureNodeBox(rootTitle, 0, baseFontSize, [], [], false);
-  const rightRaw = effectiveNodes.filter((_, i) => i % 2 === 0);
-  const leftRaw = effectiveNodes.filter((_, i) => i % 2 === 1);
+  const rightRaw = effectiveNodes.filter((n, i) =>
+    n.mindMapSide ? n.mindMapSide === 'right' : i % 2 === 0
+  );
+  const leftRaw = effectiveNodes.filter((n, i) =>
+    n.mindMapSide ? n.mindMapSide === 'left' : i % 2 === 1
+  );
 
   const rightChildren = rightRaw.map((c, idx) =>
     buildHorizontalTree(c.id, stripHtml(c.content), c.children, 1, idx * 2, 'right', baseFontSize, {
@@ -792,14 +796,24 @@ export const MindMapView: React.FC = () => {
   } | null>(null);
   const [liveOffsets, setLiveOffsets] = useState<Record<string, { dx: number; dy: number }>>({});
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [dropPosition, setDropPosition] = useState<'inside' | 'before' | 'after'>('inside');
   const [wireConnect, setWireConnect] = useState<{
     sourceId: string;
+    portSide?: 'left' | 'right';
     startX: number;
     startY: number;
     curX: number;
     curY: number;
     moved: boolean;
     hoverTargetId: string | null;
+  } | null>(null);
+  const [wireCreateMenu, setWireCreateMenu] = useState<{
+    sourceId: string;
+    portSide?: 'left' | 'right';
+    clientX: number;
+    clientY: number;
+    worldX: number;
+    worldY: number;
   } | null>(null);
 
   const basePalette = THEMES[mindMapTheme] ?? THEMES.ocean;
@@ -1501,20 +1515,41 @@ export const MindMapView: React.FC = () => {
       });
       setLiveOffsets(nextLive);
 
-      if (e.shiftKey && draggingNodes.items.length === 1 && containerRef.current) {
+      // Direct drag-and-drop hierarchy reparenting & sibling reordering (no Shift needed!):
+      // Drag onto target center -> become child ('inside'); top/bottom edge -> reorder as sibling ('before'/'after').
+      if (
+        draggingNodes.items.length === 1 &&
+        draggingNodes.leadId !== '__root__' &&
+        containerRef.current
+      ) {
         const rect = containerRef.current.getBoundingClientRect();
         const worldX = (e.clientX - rect.left - pan.x) / scale;
         const worldY = (e.clientY - rect.top - pan.y) / scale;
+        const hitPadY = 8;
         const hit = allNodes.find(
           (n) =>
             n.id !== draggingNodes.leadId &&
             n.id !== '__root__' &&
-            worldX >= n.x &&
-            worldX <= n.x + n.w &&
-            worldY >= n.y &&
-            worldY <= n.y + n.h
+            worldX >= n.x - 6 &&
+            worldX <= n.x + n.w + 6 &&
+            worldY >= n.y - hitPadY &&
+            worldY <= n.y + n.h + hitPadY
         );
-        setDropTargetId(hit?.id ?? null);
+        if (hit) {
+          const relY = (worldY - hit.y) / Math.max(1, hit.h);
+          const pos: 'inside' | 'before' | 'after' =
+            hit.depth === 0
+              ? 'inside'
+              : relY < 0.24
+              ? 'before'
+              : relY > 0.76
+              ? 'after'
+              : 'inside';
+          setDropTargetId(hit.id);
+          setDropPosition(pos);
+        } else {
+          setDropTargetId(null);
+        }
       } else {
         setDropTargetId(null);
       }
@@ -1552,9 +1587,9 @@ export const MindMapView: React.FC = () => {
     }
   };
 
-  const handleCanvasMouseUp = () => {
+  const handleCanvasMouseUp = (e?: React.MouseEvent) => {
     if (wireConnect) {
-      const { sourceId, moved, hoverTargetId, curX, curY } = wireConnect;
+      const { sourceId, portSide, moved, hoverTargetId, curX, curY } = wireConnect;
       setWireConnect(null);
       setDropTargetId(null);
       if (moved && hoverTargetId && sourceId !== '__root__') {
@@ -1562,6 +1597,45 @@ export const MindMapView: React.FC = () => {
         moveNodeByDrag(hoverTargetId, sourceId, 'inside');
         updateNodeOffset(hoverTargetId, 0, 0);
         setSelectedIds([hoverTargetId]);
+      } else if (moved) {
+        // Dragged wire to empty space: pop up level & type picker right at the drop point!
+        const cx = e?.clientX ?? window.innerWidth / 2;
+        const cy = e?.clientY ?? window.innerHeight / 2;
+        setWireCreateMenu({
+          sourceId,
+          portSide,
+          clientX: Math.max(12, Math.min(window.innerWidth - 200, cx + 6)),
+          clientY: Math.max(12, Math.min(window.innerHeight - 190, cy + 6)),
+          worldX: curX,
+          worldY: curY,
+        });
+      } else if (sourceId === '__root__' && !zoomNodeId && doc && doc.nodes.length > 0) {
+        // Clicking or dragging + from the center root creates a brand-new TOP-LEVEL branch on the chosen side!
+        const lastTop = doc.nodes[doc.nodes.length - 1];
+        const created = insertSiblingAfter(lastTop.id, '新节点');
+        if (created) {
+          const chosenSide: 'left' | 'right' =
+            portSide ?? (mindMapLayout === 'logic-left' ? 'left' : 'right');
+          if (mindMapLayout === 'mindmap-both') {
+            updateNodePatch(created, { mindMapSide: chosenSide });
+          }
+          if (moved) {
+            const rootN = allNodes.find((n) => n.id === '__root__');
+            if (rootN) {
+              const approxNewW = 92;
+              const approxNewH = 38;
+              const defaultX =
+                chosenSide === 'left' ? rootN.x - 64 - approxNewW : rootN.x + rootN.w + 64;
+              const defaultY = rootN.y + rootN.h / 2 - approxNewH / 2;
+              const desiredX = chosenSide === 'left' ? curX - approxNewW : curX;
+              const desiredY = curY - approxNewH / 2;
+              updateNodeOffset(created, Math.round(desiredX - defaultX), Math.round(desiredY - defaultY));
+            }
+          }
+          setSelectedIds([created]);
+          setEditingId(created);
+          setEditingText('新节点');
+        }
       } else {
         const targetParentId = sourceId === '__root__' ? zoomNodeId ?? doc?.nodes[0]?.id : sourceId;
         if (targetParentId) {
@@ -1606,12 +1680,34 @@ export const MindMapView: React.FC = () => {
     if (draggingNodes) {
       if (draggingNodes.moved) {
         if (dropTargetId && draggingNodes.items.length === 1) {
-          moveNodeByDrag(draggingNodes.leadId, dropTargetId, 'inside');
+          moveNodeByDrag(draggingNodes.leadId, dropTargetId, dropPosition);
           updateNodeOffset(draggingNodes.leadId, 0, 0);
         } else {
+          const rootNode = allNodes.find((n) => n.id === '__root__');
           draggingNodes.items.forEach((it) => {
             const offset = liveOffsets[it.id];
             if (offset) {
+              // In bidirectional mode, dragging a depth-1 branch across the center flips its side cleanly!
+              const nodeMeta = allNodes.find((n) => n.id === it.id);
+              if (
+                mindMapLayout === 'mindmap-both' &&
+                nodeMeta &&
+                nodeMeta.depth === 1 &&
+                rootNode
+              ) {
+                const centerRootX = rootNode.x + rootNode.w / 2;
+                const draggedCenterX = nodeMeta.x + nodeMeta.w / 2 + (offset.dx - it.origDx);
+                if (nodeMeta.side === 'right' && draggedCenterX < centerRootX - 20) {
+                  updateNodePatch(it.id, { mindMapSide: 'left' });
+                  updateNodeOffset(it.id, 0, Math.round(offset.dy));
+                  return;
+                }
+                if (nodeMeta.side === 'left' && draggedCenterX > centerRootX + 20) {
+                  updateNodePatch(it.id, { mindMapSide: 'right' });
+                  updateNodeOffset(it.id, 0, Math.round(offset.dy));
+                  return;
+                }
+              }
               updateNodeOffset(it.id, Math.round(offset.dx), Math.round(offset.dy));
             }
           });
@@ -2324,7 +2420,7 @@ export const MindMapView: React.FC = () => {
       )}
       {!isTablet && (
         <div className="hidden md:block absolute bottom-3 left-3 z-10 rounded-lg bg-white/85 dark:bg-slate-800/85 backdrop-blur px-2.5 py-1 text-[11px] text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700 pointer-events-none">
-          左键拖拽框选 · 中键 / 空格+拖拽平移画布 · 右键菜单 · Shift+拖节点重组父子 · 双击编辑
+          左键拖拽框选 · 中键 / 空格+拖拽平移画布 · 右键菜单 · 直接拖节点到其他节点上改层级/排序 · 双击编辑
         </div>
       )}
 
@@ -2963,6 +3059,10 @@ export const MindMapView: React.FC = () => {
                       startClientY: e.clientY,
                       moved: false,
                     });
+                  } else {
+                    // Dragging the center title block smoothly moves the entire mind map!
+                    setIsPanning(true);
+                    panStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
                   }
                 }}
                 onDoubleClick={(e) => {
@@ -2987,9 +3087,15 @@ export const MindMapView: React.FC = () => {
                   height={n.h}
                   rx={n.depth === 0 ? Math.min(20, nodeRadius + 2) : nodeRadius}
                   fill={fill}
-                  stroke={stroke}
-                  strokeDasharray={isDropTarget ? '5 3' : undefined}
-                  strokeWidth={isDropTarget || isSelected ? 2.4 : n.depth <= 1 ? 2 : 1.2}
+                  stroke={isDropTarget && dropPosition === 'inside' ? 'var(--ui-accent)' : stroke}
+                  strokeDasharray={isDropTarget && dropPosition === 'inside' ? '5 3' : undefined}
+                  strokeWidth={
+                    (isDropTarget && dropPosition === 'inside') || isSelected
+                      ? 2.4
+                      : n.depth <= 1
+                      ? 2
+                      : 1.2
+                  }
                   style={{
                     filter:
                       isEditing
@@ -3001,6 +3107,55 @@ export const MindMapView: React.FC = () => {
                         : undefined,
                   }}
                 />
+
+                {/* Drop indicator bar / badge when dragging another node onto this node */}
+                {isDropTarget && draggingNodes && dropPosition === 'inside' && (
+                  <g className="pointer-events-none">
+                    <rect
+                      x={n.x + n.w / 2 - 42}
+                      y={n.y - 24}
+                      width={84}
+                      height={18}
+                      rx={9}
+                      fill="var(--ui-accent)"
+                    />
+                    <text
+                      x={n.x + n.w / 2}
+                      y={n.y - 11.5}
+                      textAnchor="middle"
+                      fontSize={10}
+                      fontWeight={600}
+                      fill="#ffffff"
+                    >
+                      松手设为子节点
+                    </text>
+                  </g>
+                )}
+                {isDropTarget && draggingNodes && (dropPosition === 'before' || dropPosition === 'after') && (
+                  <g className="pointer-events-none">
+                    <line
+                      x1={n.x - 6}
+                      y1={dropPosition === 'before' ? n.y - 6 : n.y + n.h + 6}
+                      x2={n.x + n.w + 6}
+                      y2={dropPosition === 'before' ? n.y - 6 : n.y + n.h + 6}
+                      stroke="var(--ui-accent)"
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                    />
+                    <circle
+                      cx={n.x - 6}
+                      cy={dropPosition === 'before' ? n.y - 6 : n.y + n.h + 6}
+                      r={4}
+                      fill="var(--ui-accent)"
+                    />
+                    <circle
+                      cx={n.x + n.w + 6}
+                      cy={dropPosition === 'before' ? n.y - 6 : n.y + n.h + 6}
+                      r={4}
+                      fill="var(--ui-accent)"
+                    />
+                  </g>
+                )}
 
                 {isEditing && !isMobile ? (
                   <foreignObject x={n.x + 8} y={n.y + 5} width={Math.max(24, n.w - 16)} height={Math.max(24, n.h - 10)}>
@@ -3189,70 +3344,106 @@ export const MindMapView: React.FC = () => {
                   (() => {
                     const isDown = mindMapLayout === 'org-down';
                     const isUp = mindMapLayout === 'org-up';
-                    const isLeft = !isDown && !isUp && n.side === 'left';
-                    const gap = n.hasChildren && n.id !== '__root__' ? 26 : 12;
-                    const portX =
-                      isDown || isUp
-                        ? n.x + n.w / 2
-                        : isLeft
-                        ? n.x - gap
-                        : n.x + n.w + gap;
-                    const portY = isDown
-                      ? n.y + n.h + gap
-                      : isUp
-                      ? n.y - gap
-                      : n.y + n.h / 2;
-                    const stubStartX =
-                      isDown || isUp ? n.x + n.w / 2 : isLeft ? n.x : n.x + n.w;
-                    const stubStartY = isDown ? n.y + n.h : isUp ? n.y : n.y + n.h / 2;
+                    const isBothRoot = n.id === '__root__' && mindMapLayout === 'mindmap-both';
+                    const ports: Array<{ side?: 'left' | 'right'; portX: number; portY: number; stubX: number; stubY: number; tip: string }> = isBothRoot
+                      ? [
+                          {
+                            side: 'left',
+                            portX: n.x - 14,
+                            portY: n.y + n.h / 2,
+                            stubX: n.x,
+                            stubY: n.y + n.h / 2,
+                            tip: '单击或拖线在左侧新建分支',
+                          },
+                          {
+                            side: 'right',
+                            portX: n.x + n.w + 14,
+                            portY: n.y + n.h / 2,
+                            stubX: n.x + n.w,
+                            stubY: n.y + n.h / 2,
+                            tip: '单击或拖线在右侧新建分支',
+                          },
+                        ]
+                      : (() => {
+                          const isLeft = !isDown && !isUp && (n.side === 'left' || (n.id === '__root__' && mindMapLayout === 'logic-left'));
+                          const gap = n.hasChildren && n.id !== '__root__' ? 26 : 14;
+                          const portX =
+                            isDown || isUp
+                              ? n.x + n.w / 2
+                              : isLeft
+                              ? n.x - gap
+                              : n.x + n.w + gap;
+                          const portY = isDown
+                            ? n.y + n.h + gap
+                            : isUp
+                            ? n.y - gap
+                            : n.y + n.h / 2;
+                          const stubX =
+                            isDown || isUp ? n.x + n.w / 2 : isLeft ? n.x : n.x + n.w;
+                          const stubY = isDown ? n.y + n.h : isUp ? n.y : n.y + n.h / 2;
+                          return [
+                            {
+                              side: isLeft ? 'left' : 'right',
+                              portX,
+                              portY,
+                              stubX,
+                              stubY,
+                              tip: '单击快速新建子节点 · 按住拖拽拉出连线新建或连接节点',
+                            },
+                          ];
+                        })();
 
                     return (
-                      <g
-                        data-mindmap-action="true"
-                        className="cursor-crosshair"
-                        onMouseDown={(e) => {
-                          if (e.button !== 0) return;
-                          e.stopPropagation();
-                          e.preventDefault();
-                          setWireConnect({
-                            sourceId: n.id,
-                            startX: portX,
-                            startY: portY,
-                            curX: portX,
-                            curY: portY,
-                            moved: false,
-                            hoverTargetId: null,
-                          });
-                        }}
-                      >
-                        <title>单击快速新建子节点 · 按住拖拽拉出连线新建或连接节点</title>
-                        {/* Short connector stub from node edge to center-side + socket */}
-                        <line
-                          x1={stubStartX}
-                          y1={stubStartY}
-                          x2={portX}
-                          y2={portY}
-                          stroke={branchColor}
-                          strokeWidth={1.6}
-                          opacity={0.75}
-                        />
-                        {/* Generous invisible hit area for effortless clicking & wire-dragging */}
-                        <circle cx={portX} cy={portY} r={14} fill="transparent" />
-                        <circle
-                          cx={portX}
-                          cy={portY}
-                          r={9.5}
-                          fill={branchColor}
-                          stroke={palette.nodeFill}
-                          strokeWidth={1.8}
-                        />
-                        <path
-                          d={`M ${portX - 4} ${portY} H ${portX + 4} M ${portX} ${portY - 4} V ${portY + 4}`}
-                          stroke="#ffffff"
-                          strokeWidth={1.7}
-                          strokeLinecap="round"
-                        />
-                      </g>
+                      <>
+                        {ports.map((pt, idx) => (
+                          <g
+                            key={pt.side ?? idx}
+                            data-mindmap-action="true"
+                            className="cursor-crosshair"
+                            onMouseDown={(e) => {
+                              if (e.button !== 0) return;
+                              e.stopPropagation();
+                              e.preventDefault();
+                              setWireConnect({
+                                sourceId: n.id,
+                                portSide: pt.side,
+                                startX: pt.portX,
+                                startY: pt.portY,
+                                curX: pt.portX,
+                                curY: pt.portY,
+                                moved: false,
+                                hoverTargetId: null,
+                              });
+                            }}
+                          >
+                            <title>{pt.tip}</title>
+                            <line
+                              x1={pt.stubX}
+                              y1={pt.stubY}
+                              x2={pt.portX}
+                              y2={pt.portY}
+                              stroke={branchColor}
+                              strokeWidth={1.6}
+                              opacity={0.75}
+                            />
+                            <circle cx={pt.portX} cy={pt.portY} r={14} fill="transparent" />
+                            <circle
+                              cx={pt.portX}
+                              cy={pt.portY}
+                              r={9.5}
+                              fill={branchColor}
+                              stroke={palette.nodeFill}
+                              strokeWidth={1.8}
+                            />
+                            <path
+                              d={`M ${pt.portX - 4} ${pt.portY} H ${pt.portX + 4} M ${pt.portX} ${pt.portY - 4} V ${pt.portY + 4}`}
+                              stroke="#ffffff"
+                              strokeWidth={1.7}
+                              strokeLinecap="round"
+                            />
+                          </g>
+                        ))}
+                      </>
                     );
                   })()}
               </g>
@@ -3316,6 +3507,108 @@ export const MindMapView: React.FC = () => {
           })()}
         </g>
       </svg>
+
+      {/* Wire-Drop Node Level & Type Picker Popover */}
+      {wireCreateMenu &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-[92]" onClick={() => setWireCreateMenu(null)} />
+            <div
+              style={{ left: wireCreateMenu.clientX, top: wireCreateMenu.clientY }}
+              onMouseDown={(e) => e.stopPropagation()}
+              className="fixed z-[95] w-48 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-2xl text-xs space-y-0.5 animate-pop"
+            >
+              <div className="px-2.5 py-1 text-[10px] font-semibold text-slate-400">
+                选择要建立的节点级别
+              </div>
+              {(
+                [
+                  {
+                    id: 'child',
+                    label: '新建子节点（下级）',
+                    show: wireCreateMenu.sourceId !== '__root__',
+                  },
+                  {
+                    id: 'sibling',
+                    label: '新建同级节点（并列）',
+                    show: wireCreateMenu.sourceId !== '__root__',
+                  },
+                  {
+                    id: 'top',
+                    label:
+                      wireCreateMenu.portSide === 'left'
+                        ? '新建左侧一级主题'
+                        : wireCreateMenu.portSide === 'right'
+                        ? '新建右侧一级主题'
+                        : '新建一级主题（顶层）',
+                    show: true,
+                  },
+                  {
+                    id: 'todo',
+                    label: '新建待办节点',
+                    show: true,
+                  },
+                ] as const
+              )
+                .filter((o) => o.show)
+                .map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      const m = wireCreateMenu;
+                      setWireCreateMenu(null);
+                      let created: string | null = null;
+                      const chosenSide: 'left' | 'right' =
+                        m.portSide ?? (mindMapLayout === 'logic-left' ? 'left' : 'right');
+
+                      if (opt.id === 'top' && doc && doc.nodes.length > 0) {
+                        const lastTop = doc.nodes[doc.nodes.length - 1];
+                        created = insertSiblingAfter(lastTop.id, '新主题');
+                        if (created && mindMapLayout === 'mindmap-both') {
+                          updateNodePatch(created, { mindMapSide: chosenSide });
+                        }
+                      } else if (opt.id === 'sibling' && m.sourceId !== '__root__') {
+                        created = insertSiblingAfter(m.sourceId, '同级节点');
+                      } else {
+                        const targetParentId =
+                          m.sourceId === '__root__'
+                            ? zoomNodeId ?? doc?.nodes[0]?.id
+                            : m.sourceId;
+                        if (targetParentId) {
+                          created = insertChildNode(
+                            targetParentId,
+                            opt.id === 'todo' ? '待办事项' : '新节点'
+                          );
+                          if (created && opt.id === 'todo') {
+                            updateNodePatch(created, { isTodo: true, completed: false });
+                          }
+                        }
+                      }
+
+                      if (created) {
+                        setSelectedIds([created]);
+                        setEditingId(created);
+                        setEditingText(
+                          opt.id === 'top'
+                            ? '新主题'
+                            : opt.id === 'sibling'
+                            ? '同级节点'
+                            : opt.id === 'todo'
+                            ? '待办事项'
+                            : '新节点'
+                        );
+                      }
+                    }}
+                    className="w-full text-left rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] font-medium transition"
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+            </div>
+          </>,
+          document.body
+        )}
     </div>
   );
 };

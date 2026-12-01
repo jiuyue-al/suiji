@@ -1020,10 +1020,10 @@ html[data-small-text-custom="1"] .text-xs {
 
 /* Whiteboard Excalidraw layering & overlap safeguards */
 .excalidraw .layer-ui__wrapper {
-  z-index: 12 !important;
+  z-index: 30 !important;
 }
 .excalidraw .sidebar {
-  z-index: 16 !important;
+  z-index: 35 !important;
 }
 .excalidraw .layer-ui__wrapper__footer-right,
 .excalidraw .help-icon {

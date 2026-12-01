@@ -63,6 +63,7 @@ export interface OutlineNode {
   imageWidths?: Record<number, number>;
   embeds?: MediaEmbed[]; // Embedded Bilibili / Netease Music / YouTube / Local video / Audio / Web bookmark
   mindMapOffset?: { dx: number; dy: number };
+  mindMapSide?: 'left' | 'right';
   children: OutlineNode[];
   createdAt: number;
   updatedAt: number;
@@ -156,6 +157,10 @@ export interface FolderItem {
 }
 
 export type StickyNoteStyle =
+  | 'apple-notes'
+  | 'apple-glass'
+  | 'minimal-card'
+  | 'polaroid'
   | 'memo'
   | 'checklist'
   | 'todo'
@@ -165,12 +170,23 @@ export type StickyNoteStyle =
   | 'wavy'
   | 'player';
 
+export interface StickyNoteCustomTheme {
+  bg: string;
+  ink: string;
+  accent: string;
+  headerBg?: string;
+  border?: string;
+  radius?: number;
+  label?: string;
+}
+
 export interface StickyNote {
   id: string;
   title?: string;
   content: string;
   color: 'yellow' | 'blue' | 'green' | 'pink' | 'purple';
   customBg?: string;
+  customTheme?: StickyNoteCustomTheme;
   style?: StickyNoteStyle;
   x?: number;
   y?: number;

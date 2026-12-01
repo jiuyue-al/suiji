@@ -126,7 +126,13 @@ export const ProjectBoardView: React.FC = () => {
     startX: number;
     origStart: string;
     origEnd: string;
+    label?: string;
+    color?: string;
+    width?: number;
+    grabOffsetX?: number;
+    grabOffsetY?: number;
   } | null>(null);
+  const [dragGhostPos, setDragGhostPos] = useState<{ x: number; y: number } | null>(null);
   const [previewDates, setPreviewDates] = useState<
     Record<string, { start: string; end: string; targetDocId?: string }>
   >({});
@@ -529,6 +535,7 @@ export const ProjectBoardView: React.FC = () => {
         // Cross-row drop detection for BOTH main project bars and daily task blocks when dragging vertically to another row
         let targetDocId: string | undefined = dragBar.docId;
         if (dragBar.mode === 'move') {
+          setDragGhostPos({ x: e.clientX, y: e.clientY });
           const elUnder = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
           const rowEl = elUnder?.closest('[data-timeline-row-doc-id]') as HTMLElement | null;
           const hoveredId = rowEl?.getAttribute('data-timeline-row-doc-id');
@@ -570,7 +577,8 @@ export const ProjectBoardView: React.FC = () => {
                   endDate: preview.end,
                   color: colColor,
                 };
-                updateDocumentPatch(srcDoc.id, { startDate: undefined, endDate: undefined });
+                // Explicitly clear with '' so the original row does NOT regenerate a duplicate fallback bar!
+                updateDocumentPatch(srcDoc.id, { startDate: '', endDate: '' });
                 updateDocumentPatch(dstDoc.id, {
                   timelineBlocks: [...(dstDoc.timelineBlocks ?? []), movedBlock],
                 });
@@ -605,6 +613,7 @@ export const ProjectBoardView: React.FC = () => {
           }
         }
         setDragBar(null);
+        setDragGhostPos(null);
         setPreviewDates({});
         dragMovedRef.current = false;
       }
@@ -1084,18 +1093,18 @@ export const ProjectBoardView: React.FC = () => {
               </span>
               <button
                 type="button"
-                onClick={() => setAnchorDate(addDays(todayStr, -4))}
-                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
-              >
-                回到今天
-              </button>
-              <button
-                type="button"
                 onClick={() => setAnchorDate(addDays(anchorDate, 7))}
                 title="下一周"
                 className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setAnchorDate(addDays(todayStr, -4))}
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
+              >
+                回到今天
               </button>
               <button
                 type="button"
@@ -1389,6 +1398,7 @@ export const ProjectBoardView: React.FC = () => {
                               if (e.button !== 0 || isEditingThis) return;
                               e.stopPropagation();
                               dragMovedRef.current = false;
+                              const r = e.currentTarget.getBoundingClientRect();
                               setDragBar({
                                 kind: 'block',
                                 docId: doc.id,
@@ -1397,7 +1407,13 @@ export const ProjectBoardView: React.FC = () => {
                                 startX: e.clientX,
                                 origStart: bEffStart,
                                 origEnd: bEffEnd,
+                                label: `${blk.title}${bSpan > 1 ? ` (${bSpan}天)` : ''}`,
+                                color: blk.color || barColor,
+                                width: bWidth,
+                                grabOffsetX: e.clientX - r.left,
+                                grabOffsetY: e.clientY - r.top,
                               });
+                              setDragGhostPos({ x: e.clientX, y: e.clientY });
                             }}
                             onDoubleClick={(e) => {
                               e.stopPropagation();
@@ -1417,8 +1433,12 @@ export const ProjectBoardView: React.FC = () => {
                               });
                             }}
                             title={`${blk.title}（${bEffStart} ~ ${bEffEnd}，${bSpan}天）· 拖动移动/跨行 · 左右拉宽 · 双击改字 · 右键改色/删除`}
-                            className={`absolute top-2.5 z-[6] h-9 rounded-xl text-white shadow-sm flex items-center px-3 cursor-grab active:cursor-grabbing hover:shadow-md hover:brightness-105 border border-white/25 ${
-                              isDraggingThis ? 'opacity-85 ring-2 ring-white/80 z-[15]' : 'transition-[filter,box-shadow]'
+                            className={`absolute top-2.5 z-[6] h-9 rounded-xl text-white shadow-sm flex items-center px-3 cursor-grab active:cursor-grabbing hover:shadow-md hover:brightness-105 border border-white/25 transition-opacity duration-150 ${
+                              isDraggingThis && dragBar?.mode === 'move' && dragGhostPos
+                                ? 'opacity-25 scale-[0.98]'
+                                : isDraggingThis
+                                ? 'opacity-90 ring-2 ring-white/80 z-[15]'
+                                : ''
                             }`}
                           >
                             {/* Left resize handle */}
@@ -1498,6 +1518,7 @@ export const ProjectBoardView: React.FC = () => {
                         );
                       })}
 
+                      {doc.startDate !== '' && (
                       <div
                         style={{
                           left: leftPx + 3,
@@ -1509,6 +1530,7 @@ export const ProjectBoardView: React.FC = () => {
                           if (e.button !== 0 || editingBarId === doc.id) return;
                           e.stopPropagation();
                           dragMovedRef.current = false;
+                          const r = e.currentTarget.getBoundingClientRect();
                           setDragBar({
                             kind: 'doc',
                             docId: doc.id,
@@ -1516,14 +1538,24 @@ export const ProjectBoardView: React.FC = () => {
                             startX: e.clientX,
                             origStart: effStart,
                             origEnd: effEnd,
+                            label: `${doc.title || '无标题文档'} (${spanDays}天)`,
+                            color: barColor,
+                            width: Math.max(44, widthPx),
+                            grabOffsetX: e.clientX - r.left,
+                            grabOffsetY: e.clientY - r.top,
                           });
+                          setDragGhostPos({ x: e.clientX, y: e.clientY });
                         }}
                         onDoubleClick={(e) => {
                           e.stopPropagation();
                           setEditingBarId(doc.id);
                           setEditingBarText(doc.title);
                         }}
-                        className="absolute top-2.5 h-9 rounded-xl text-white shadow-sm flex items-center px-3 cursor-grab active:cursor-grabbing hover:shadow-md hover:brightness-105"
+                        className={`absolute top-2.5 h-9 rounded-xl text-white shadow-sm flex items-center px-3 cursor-grab active:cursor-grabbing hover:shadow-md hover:brightness-105 transition-opacity duration-150 ${
+                          dragBar?.kind === 'doc' && dragBar.docId === doc.id && dragBar.mode === 'move' && dragGhostPos
+                            ? 'opacity-25 scale-[0.98]'
+                            : ''
+                        }`}
                       >
                         <div
                           onMouseDown={(e) => {
@@ -1583,10 +1615,26 @@ export const ProjectBoardView: React.FC = () => {
                           className="absolute right-0 top-0 bottom-0 w-2.5 cursor-ew-resize rounded-r-xl hover:bg-black/20"
                         />
                       </div>
+                      )}
                     </div>
                   </div>
                 );
               })}
+
+              {/* Silky 60fps floating dragged timeline block following cursor smoothly across rows */}
+              {dragBar && dragBar.mode === 'move' && dragGhostPos && (
+                <div
+                  style={{
+                    left: dragGhostPos.x - (dragBar.grabOffsetX ?? 40),
+                    top: dragGhostPos.y - (dragBar.grabOffsetY ?? 18),
+                    width: Math.max(64, dragBar.width ?? 120),
+                    backgroundColor: dragBar.color || 'var(--ui-accent)',
+                  }}
+                  className="fixed z-[95] h-9 rounded-xl text-white px-3 flex items-center text-xs font-semibold shadow-2xl ring-2 ring-white/80 pointer-events-none scale-[1.04] transition-transform duration-75"
+                >
+                  <span className="truncate">{dragBar.label || '拖动日程块'}</span>
+                </div>
+              )}
 
               {/* Left-side Inline Add Topic Row (Auto-syncs to chosen Kanban Column!) */}
               <div className="flex min-h-[76px] border-b border-slate-100 dark:border-slate-800/60">

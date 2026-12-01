@@ -22,10 +22,12 @@ import {
   ZoomOut,
   Maximize2,
 } from 'lucide-react';
-import { StickyNote, StickyNoteStyle } from '../types';
-import { useWorkspaceStore } from '../store/useWorkspaceStore';
+import { StickyNote, StickyNoteCustomTheme, StickyNoteStyle } from '../types';
+import { DEFAULT_AI_PROVIDERS, useWorkspaceStore } from '../store/useWorkspaceStore';
 import { createNode } from '../utils/tree';
 import { computePopupPosition } from '../utils/colors';
+import { callAIChat } from '../utils/aiClient';
+import { CloverAIIcon } from './CloverAIIcon';
 
 interface PaperPalette {
   id: StickyNote['color'];
@@ -85,15 +87,19 @@ const PAPER_PALETTES: PaperPalette[] = [
   },
 ];
 
-const NOTE_STYLE_META: { id: StickyNoteStyle; label: string; badge: string }[] = [
-  { id: 'checklist', label: 'Check List 清单', badge: 'check list' },
-  { id: 'memo', label: 'Memo 极简备忘', badge: 'memo' },
-  { id: 'todo', label: 'TO DO 圆点待办', badge: 'TO DO' },
-  { id: 'lined', label: '复古横线信纸', badge: 'ruled' },
-  { id: 'titlebox', label: 'Title 方框手账', badge: 'Title:' },
-  { id: 'weekly', label: 'WEEKLY 周计划', badge: 'WEEKLY' },
-  { id: 'wavy', label: '波浪线便签', badge: 'wavy' },
-  { id: 'player', label: '复古播放器卡片', badge: 'player' },
+const NOTE_STYLE_META: { id: StickyNoteStyle; label: string; badge: string; group: 'modern' | 'classic' }[] = [
+  { id: 'apple-notes', label: 'Apple 备忘录', badge: 'Apple', group: 'modern' },
+  { id: 'apple-glass', label: 'macOS 磨砂玻璃', badge: 'Glass', group: 'modern' },
+  { id: 'minimal-card', label: '瑞士极简卡片', badge: 'Minimal', group: 'modern' },
+  { id: 'polaroid', label: '拍立得灵感卡', badge: 'Polaroid', group: 'modern' },
+  { id: 'checklist', label: 'Check List 清单', badge: 'check list', group: 'classic' },
+  { id: 'memo', label: 'Memo 极简备忘', badge: 'memo', group: 'classic' },
+  { id: 'todo', label: 'TO DO 圆点待办', badge: 'TO DO', group: 'classic' },
+  { id: 'lined', label: '复古横线信纸', badge: 'ruled', group: 'classic' },
+  { id: 'titlebox', label: 'Title 方框手账', badge: 'Title:', group: 'classic' },
+  { id: 'weekly', label: 'WEEKLY 周计划', badge: 'WEEKLY', group: 'classic' },
+  { id: 'wavy', label: '波浪线便签', badge: 'wavy', group: 'classic' },
+  { id: 'player', label: '复古播放器卡片', badge: 'player', group: 'classic' },
 ];
 
 const WEEK_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
@@ -130,10 +136,16 @@ export const StickyNotesView: React.FC = () => {
   const noteRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const searchInputRef = useRef<HTMLInputElement>(null);
   const wallSettingsBtnRef = useRef<HTMLButtonElement>(null);
+  const styleStudioBtnRef = useRef<HTMLButtonElement>(null);
   const shortcutsBtnRef = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState('');
   const [wallSettingsOpen, setWallSettingsOpen] = useState(false);
   const [wallPopoverPos, setWallPopoverPos] = useState<{ top: number; left: number }>({ top: 100, left: 100 });
+  const [styleStudioOpen, setStyleStudioOpen] = useState(false);
+  const [styleStudioPos, setStyleStudioPos] = useState<{ top: number; left: number }>({ top: 100, left: 100 });
+  const [classicStylesExpanded, setClassicStylesExpanded] = useState(false);
+  const [aiStylePrompt, setAiStylePrompt] = useState('');
+  const [aiStyleBusy, setAiStyleBusy] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPos, setShortcutsPos] = useState<{ top: number; left: number }>({ top: 100, left: 100 });
 
@@ -193,13 +205,24 @@ export const StickyNotesView: React.FC = () => {
 
   const applyCameraToDom = () => {
     const { x, y, zoom } = camRef.current;
+    const rx = Math.round(x);
+    const ry = Math.round(y);
     if (worldRef.current) {
-      worldRef.current.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${zoom})`;
+      if (Math.abs(zoom - 1) < 0.001) {
+        // At 100% zoom, avoid CSS transform/scale so Windows ClearType subpixel rendering stays razor-sharp
+        worldRef.current.style.transform = 'none';
+        worldRef.current.style.left = `${rx}px`;
+        worldRef.current.style.top = `${ry}px`;
+      } else {
+        worldRef.current.style.left = '0px';
+        worldRef.current.style.top = '0px';
+        worldRef.current.style.transform = `translate(${rx}px, ${ry}px) scale(${zoom})`;
+      }
     }
     const bgEl = canvasRef.current;
     if (bgEl) {
       const kind = settings.stickyWallBg ?? 'dots';
-      bgEl.style.backgroundPosition = `${x}px ${y}px`;
+      bgEl.style.backgroundPosition = `${rx}px ${ry}px`;
       if (kind === 'dots') {
         const s = Math.max(8, 22 * zoom);
         bgEl.style.backgroundSize = `${s}px ${s}px`;
@@ -541,7 +564,9 @@ export const StickyNotesView: React.FC = () => {
         nd.curY = ny;
         const el = noteRefs.current[nd.id];
         if (el) {
-          el.style.transform = `translate3d(${nx}px, ${ny}px, 0) rotate(0deg) scale(1.02)`;
+          el.style.left = `${nx}px`;
+          el.style.top = `${ny}px`;
+          el.style.transform = 'scale(1.015)';
         }
         return;
       }
@@ -751,6 +776,287 @@ export const StickyNotesView: React.FC = () => {
 
           <div className="relative">
             <button
+              ref={styleStudioBtnRef}
+              type="button"
+              onClick={() => {
+                if (!styleStudioOpen && styleStudioBtnRef.current) {
+                  const r = styleStudioBtnRef.current.getBoundingClientRect();
+                  setStyleStudioPos({
+                    top: r.bottom + 8,
+                    left: Math.max(12, Math.min(window.innerWidth - 344, r.right - 332)),
+                  });
+                }
+                setStyleStudioOpen((v) => !v);
+                setWallSettingsOpen(false);
+                setShortcutsOpen(false);
+              }}
+              title="内置美学样式库（含 Apple 备忘录 / 玻璃拟态等）与 AI 定制便利贴"
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                styleStudioOpen
+                  ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-medium'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" /> 样式与 AI 定制
+            </button>
+
+            {styleStudioOpen &&
+              createPortal(
+                <>
+                  <div className="fixed inset-0 z-[105]" onClick={() => setStyleStudioOpen(false)} />
+                  <div
+                    style={{ top: styleStudioPos.top, left: styleStudioPos.left }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="fixed z-[110] w-[332px] rounded-2xl border border-slate-200/95 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 shadow-2xl text-xs space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-800 dark:text-slate-100">美学便利贴样式</span>
+                      <span className="text-[10px] text-slate-400">点击即刻新建</span>
+                    </div>
+
+                    {/* Modern Curated Styles (Apple Notes / Glass / Swiss Minimal / Polaroid) */}
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {NOTE_STYLE_META.filter((s) => s.group === 'modern').map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            const rect = canvasRef.current?.getBoundingClientRect();
+                            const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 130) : 120;
+                            const cy = rect ? Math.round((rect.height / 2 - camRef.current.y) / camRef.current.zoom - 100) : 90;
+                            addStickyNote('', 'yellow', {
+                              style: s.id,
+                              title: s.id === 'apple-notes' ? '备忘录' : '',
+                              x: cx + (stickyNotes.length % 4) * 20,
+                              y: cy + (stickyNotes.length % 4) * 20,
+                              width: s.id === 'apple-notes' || s.id === 'minimal-card' ? 264 : 252,
+                              rotation: 0,
+                            });
+                            setStyleStudioOpen(false);
+                          }}
+                          className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 hover:border-[var(--ui-accent)] hover:bg-[var(--ui-accent-soft)] px-2.5 py-2 text-left transition"
+                        >
+                          <span className="font-medium text-slate-700 dark:text-slate-200 truncate">{s.label}</span>
+                          <span className="text-[10px] font-mono text-slate-400 shrink-0 ml-1">{s.badge}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Collapsible Classic Stationery Styles */}
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setClassicStylesExpanded((v) => !v)}
+                        className="w-full flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 py-0.5"
+                      >
+                        <span>更多手账经典样式 ({NOTE_STYLE_META.filter((s) => s.group === 'classic').length})</span>
+                        <span>{classicStylesExpanded ? '收起 ▲' : '展开 ▼'}</span>
+                      </button>
+                      {classicStylesExpanded && (
+                        <div className="grid grid-cols-2 gap-1.5 mt-2">
+                          {NOTE_STYLE_META.filter((s) => s.group === 'classic').map((s) => (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => {
+                                const rect = canvasRef.current?.getBoundingClientRect();
+                                const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 122) : 120;
+                                const cy = rect ? Math.round((rect.height / 2 - camRef.current.y) / camRef.current.zoom - 100) : 90;
+                                addStickyNote('', pickRandom(PAPER_PALETTES).id, {
+                                  style: s.id,
+                                  x: cx + (stickyNotes.length % 4) * 20,
+                                  y: cy + (stickyNotes.length % 4) * 20,
+                                  rotation: 0,
+                                });
+                                setStyleStudioOpen(false);
+                              }}
+                              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:border-[var(--ui-accent)] px-2 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 text-left truncate transition"
+                            >
+                              {s.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* AI Custom Sticky Note Designer */}
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5 space-y-2">
+                      <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                        <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" />
+                        <span>AI 定制专属便利贴</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          value={aiStylePrompt}
+                          onChange={(e) => setAiStylePrompt(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && aiStylePrompt.trim() && !aiStyleBusy) {
+                              e.preventDefault();
+                              void (async () => {
+                                const prompt = aiStylePrompt.trim();
+                                setAiStyleBusy(true);
+                                let themeOut: StickyNoteCustomTheme = {
+                                  bg: isDark ? '#25262e' : '#fcfbf7',
+                                  ink: isDark ? '#f1f5f9' : '#1e293b',
+                                  accent: '#d99b1e',
+                                  headerBg: isDark ? '#332d1f' : '#fdf3d7',
+                                  border: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(217,155,30,0.28)',
+                                  radius: 16,
+                                  label: prompt.slice(0, 12),
+                                };
+                                if (/抹茶|绿|森林|清新/.test(prompt)) {
+                                  themeOut = { bg: '#f1f7f3', ink: '#1f3529', accent: '#3f7d58', headerBg: '#e1efe6', border: 'rgba(63,125,88,0.24)', radius: 14, label: prompt.slice(0, 12) };
+                                } else if (/暗夜|赛博|黑|紫/.test(prompt)) {
+                                  themeOut = { bg: '#1b1b26', ink: '#e8e8f4', accent: '#8b5cf6', headerBg: '#272638', border: 'rgba(139,92,246,0.35)', radius: 16, label: prompt.slice(0, 12) };
+                                } else if (/樱花|粉|浪漫|玫瑰/.test(prompt)) {
+                                  themeOut = { bg: '#fdf5f7', ink: '#4a2530', accent: '#d46a84', headerBg: '#fae6ec', border: 'rgba(212,106,132,0.28)', radius: 16, label: prompt.slice(0, 12) };
+                                } else if (/海|蓝|冷淡|极简/.test(prompt)) {
+                                  themeOut = { bg: '#f3f7fb', ink: '#1d3247', accent: '#3b73a5', headerBg: '#e5eff8', border: 'rgba(59,115,165,0.25)', radius: 14, label: prompt.slice(0, 12) };
+                                }
+                                try {
+                                  const providers = settings.aiProviders ?? DEFAULT_AI_PROVIDERS;
+                                  const activeProv = providers.find((p) => p.id === settings.activeProviderId) ?? providers[0];
+                                  if (activeProv?.apiKey?.trim()) {
+                                    const raw = await callAIChat(
+                                      activeProv,
+                                      [
+                                        {
+                                          role: 'system',
+                                          content:
+                                            '你是资深视觉设计师。请根据用户描述的风格，返回一个严格的 JSON 对象（不要 markdown 代码块），包含高可读性低饱和美学的便利贴配色：{"bg":"#hex","ink":"#hex","accent":"#hex","headerBg":"#hex","border":"rgba(...)","radius":14,"label":"风格短名"}。确保文字 ink 与 bg 对比度清晰。',
+                                        },
+                                        { role: 'user', content: prompt },
+                                      ],
+                                      { temperature: 0.7 }
+                                    );
+                                    const parsed = JSON.parse(raw.replace(/^```json?\s*/i, '').replace(/```\s*$/, '').trim());
+                                    if (parsed?.bg && parsed?.ink && parsed?.accent) {
+                                      themeOut = {
+                                        bg: String(parsed.bg),
+                                        ink: String(parsed.ink),
+                                        accent: String(parsed.accent),
+                                        headerBg: parsed.headerBg ? String(parsed.headerBg) : undefined,
+                                        border: parsed.border ? String(parsed.border) : undefined,
+                                        radius: typeof parsed.radius === 'number' ? Math.max(4, Math.min(24, parsed.radius)) : 14,
+                                        label: parsed.label ? String(parsed.label).slice(0, 14) : prompt.slice(0, 12),
+                                      };
+                                    }
+                                  }
+                                } catch {
+                                  // fallback to curated offline palette above
+                                } finally {
+                                  const rect = canvasRef.current?.getBoundingClientRect();
+                                  const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 132) : 120;
+                                  const cy = rect ? Math.round((rect.height / 2 - camRef.current.y) / camRef.current.zoom - 100) : 90;
+                                  addStickyNote('', 'yellow', {
+                                    style: 'apple-notes',
+                                    title: themeOut.label || 'AI 定制便签',
+                                    customBg: themeOut.bg,
+                                    customTheme: themeOut,
+                                    x: cx + (stickyNotes.length % 4) * 20,
+                                    y: cy + (stickyNotes.length % 4) * 20,
+                                    width: 264,
+                                    rotation: 0,
+                                  });
+                                  setAiStyleBusy(false);
+                                  setAiStylePrompt('');
+                                  setStyleStudioOpen(false);
+                                }
+                              })();
+                            }
+                          }}
+                          placeholder="输入想要的风格（如：京都抹茶 / 暗夜极光）"
+                          className="flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-[11px] outline-none focus:border-[var(--ui-accent)]"
+                        />
+                        <button
+                          type="button"
+                          disabled={!aiStylePrompt.trim() || aiStyleBusy}
+                          onClick={async () => {
+                            const prompt = aiStylePrompt.trim();
+                            if (!prompt || aiStyleBusy) return;
+                            setAiStyleBusy(true);
+                            let themeOut: StickyNoteCustomTheme = {
+                              bg: isDark ? '#25262e' : '#fcfbf7',
+                              ink: isDark ? '#f1f5f9' : '#1e293b',
+                              accent: '#d99b1e',
+                              headerBg: isDark ? '#332d1f' : '#fdf3d7',
+                              border: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(217,155,30,0.28)',
+                              radius: 16,
+                              label: prompt.slice(0, 12),
+                            };
+                            if (/抹茶|绿|森林|清新/.test(prompt)) {
+                              themeOut = { bg: '#f1f7f3', ink: '#1f3529', accent: '#3f7d58', headerBg: '#e1efe6', border: 'rgba(63,125,88,0.24)', radius: 14, label: prompt.slice(0, 12) };
+                            } else if (/暗夜|赛博|黑|紫/.test(prompt)) {
+                              themeOut = { bg: '#1b1b26', ink: '#e8e8f4', accent: '#8b5cf6', headerBg: '#272638', border: 'rgba(139,92,246,0.35)', radius: 16, label: prompt.slice(0, 12) };
+                            } else if (/樱花|粉|浪漫|玫瑰/.test(prompt)) {
+                              themeOut = { bg: '#fdf5f7', ink: '#4a2530', accent: '#d46a84', headerBg: '#fae6ec', border: 'rgba(212,106,132,0.28)', radius: 16, label: prompt.slice(0, 12) };
+                            } else if (/海|蓝|冷淡|极简/.test(prompt)) {
+                              themeOut = { bg: '#f3f7fb', ink: '#1d3247', accent: '#3b73a5', headerBg: '#e5eff8', border: 'rgba(59,115,165,0.25)', radius: 14, label: prompt.slice(0, 12) };
+                            }
+                            try {
+                              const providers = settings.aiProviders ?? DEFAULT_AI_PROVIDERS;
+                              const activeProv = providers.find((p) => p.id === settings.activeProviderId) ?? providers[0];
+                              if (activeProv?.apiKey?.trim()) {
+                                const raw = await callAIChat(
+                                  activeProv,
+                                  [
+                                    {
+                                      role: 'system',
+                                      content:
+                                        '你是资深视觉设计师。请根据用户描述的风格，返回一个严格的 JSON 对象（不要 markdown 代码块），包含高可读性低饱和美学的便利贴配色：{"bg":"#hex","ink":"#hex","accent":"#hex","headerBg":"#hex","border":"rgba(...)","radius":14,"label":"风格短名"}。确保文字 ink 与 bg 对比度清晰。',
+                                    },
+                                    { role: 'user', content: prompt },
+                                  ],
+                                  { temperature: 0.7 }
+                                );
+                                const parsed = JSON.parse(raw.replace(/^```json?\s*/i, '').replace(/```\s*$/, '').trim());
+                                if (parsed?.bg && parsed?.ink && parsed?.accent) {
+                                  themeOut = {
+                                    bg: String(parsed.bg),
+                                    ink: String(parsed.ink),
+                                    accent: String(parsed.accent),
+                                    headerBg: parsed.headerBg ? String(parsed.headerBg) : undefined,
+                                    border: parsed.border ? String(parsed.border) : undefined,
+                                    radius: typeof parsed.radius === 'number' ? Math.max(4, Math.min(24, parsed.radius)) : 14,
+                                    label: parsed.label ? String(parsed.label).slice(0, 14) : prompt.slice(0, 12),
+                                  };
+                                }
+                              }
+                            } catch {
+                              // fallback to curated offline palette
+                            } finally {
+                              const rect = canvasRef.current?.getBoundingClientRect();
+                              const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 132) : 120;
+                              const cy = rect ? Math.round((rect.height / 2 - camRef.current.y) / camRef.current.zoom - 100) : 90;
+                              addStickyNote('', 'yellow', {
+                                style: 'apple-notes',
+                                title: themeOut.label || 'AI 定制便签',
+                                customBg: themeOut.bg,
+                                customTheme: themeOut,
+                                x: cx + (stickyNotes.length % 4) * 20,
+                                y: cy + (stickyNotes.length % 4) * 20,
+                                width: 264,
+                                rotation: 0,
+                              });
+                              setAiStyleBusy(false);
+                              setAiStylePrompt('');
+                              setStyleStudioOpen(false);
+                            }
+                          }}
+                          className="shrink-0 rounded-lg bg-[var(--ui-accent)] text-white px-2.5 py-1.5 text-[11px] font-medium hover:brightness-95 disabled:opacity-40 transition whitespace-nowrap"
+                        >
+                          {aiStyleBusy ? '生成中...' : '生成'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </>,
+                document.body
+              )}
+          </div>
+
+          <div className="relative">
+            <button
               ref={wallSettingsBtnRef}
               type="button"
               onClick={() => {
@@ -882,7 +1188,7 @@ export const StickyNotesView: React.FC = () => {
                       <span className="text-slate-700 dark:text-slate-200">手账轻微倾斜效果</span>
                       <input
                         type="checkbox"
-                        checked={settings.stickyTilt !== false}
+                        checked={settings.stickyTilt === true}
                         onChange={(e) => updateSettings({ stickyTilt: e.target.checked })}
                       />
                     </label>
@@ -985,19 +1291,56 @@ export const StickyNotesView: React.FC = () => {
 
         <div
           ref={worldRef}
-          style={{
-            transform: `translate3d(${camRef.current.x}px, ${camRef.current.y}px, 0) scale(${camRef.current.zoom})`,
-            transformOrigin: '0 0',
-            willChange: 'transform',
-          }}
+          style={
+            Math.abs(camRef.current.zoom - 1) < 0.001
+              ? {
+                  left: Math.round(camRef.current.x),
+                  top: Math.round(camRef.current.y),
+                  transform: 'none',
+                  transformOrigin: '0 0',
+                }
+              : {
+                  left: 0,
+                  top: 0,
+                  transform: `translate(${Math.round(camRef.current.x)}px, ${Math.round(camRef.current.y)}px) scale(${camRef.current.zoom})`,
+                  transformOrigin: '0 0',
+                }
+          }
           className="absolute inset-0 overflow-visible"
         >
           {filteredNotes.map((note, idx) => {
             const layout = getNoteLayout(note, idx);
             const pal = PAPER_PALETTES.find((p) => p.id === note.color) ?? PAPER_PALETTES[0];
-            const paperBg = note.customBg || (isDark ? pal.darkBg : pal.bg);
-            const inkColor = isDark ? '#e6e2d8' : pal.ink;
-            const accentColor = isDark ? '#9ec2b8' : pal.accent;
+            const ct = note.customTheme;
+            const paperBg =
+              ct?.bg ||
+              note.customBg ||
+              (layout.style === 'apple-notes'
+                ? isDark
+                  ? '#1f1f23'
+                  : '#ffffff'
+                : layout.style === 'apple-glass'
+                ? isDark
+                  ? 'rgba(30, 32, 42, 0.86)'
+                  : 'rgba(255, 255, 255, 0.86)'
+                : layout.style === 'minimal-card' || layout.style === 'polaroid'
+                ? isDark
+                  ? '#20222a'
+                  : '#ffffff'
+                : isDark
+                ? pal.darkBg
+                : pal.bg);
+            const inkColor = ct?.ink || (isDark ? '#e6e2d8' : pal.ink);
+            const accentColor =
+              ct?.accent ||
+              (layout.style === 'apple-notes' ? '#e0a422' : isDark ? '#9ec2b8' : pal.accent);
+            const cardRadius =
+              ct?.radius ??
+              (layout.style === 'apple-notes' || layout.style === 'apple-glass'
+                ? 16
+                : layout.style === 'minimal-card'
+                ? 12
+                : 6);
             const isDraggingThis = draggingId === note.id;
 
             const startNoteDrag = (e: React.PointerEvent | React.MouseEvent) => {
@@ -1035,15 +1378,20 @@ export const StickyNotesView: React.FC = () => {
                 }}
                 onContextMenu={(e) => handleCanvasContextMenu(e, note.id)}
                 style={{
-                  left: 0,
-                  top: 0,
+                  left: Math.round(layout.x),
+                  top: Math.round(layout.y),
                   width: layout.width,
                   zIndex: isDraggingThis ? 800 : layout.zIndex,
                   backgroundColor: paperBg,
                   color: inkColor,
-                  fontSize: `${settings.stickyFontSize ?? 13}px`,
-                  transform: `translate3d(${layout.x}px, ${layout.y}px, 0) rotate(${isDraggingThis || settings.stickyTilt === false ? 0 : layout.rotation}deg) scale(${isDraggingThis ? 1.02 : 1})`,
-                  willChange: isDraggingThis ? 'transform' : 'auto',
+                  borderRadius: `${cardRadius}px`,
+                  borderColor: ct?.border,
+                  fontSize: `${settings.stickyFontSize ?? 14}px`,
+                  transform: isDraggingThis
+                    ? 'scale(1.015)'
+                    : settings.stickyTilt === true && layout.rotation !== 0
+                    ? `rotate(${layout.rotation}deg)`
+                    : 'none',
                   boxShadow: isDraggingThis
                     ? '0 22px 44px rgba(15, 23, 42, 0.24), 0 4px 12px rgba(15, 23, 42, 0.12)'
                     : '0 8px 20px rgba(30, 28, 22, 0.10), 0 1px 3px rgba(30, 28, 22, 0.08)',
@@ -1321,6 +1669,109 @@ export const StickyNotesView: React.FC = () => {
                     <svg className="w-full h-3 opacity-35 pointer-events-none" viewBox="0 0 200 12" preserveAspectRatio="none">
                       <path d="M0 6 Q25 1 50 6 T100 6 T150 6 T200 6" stroke={accentColor} fill="none" strokeWidth="1.2" />
                     </svg>
+                  </div>
+                )}
+
+                {/* === MODERN STYLE A: APPLE NOTES (Warm Amber Accent Bar + Crisp Minimal Typography) === */}
+                {layout.style === 'apple-notes' && (
+                  <div className="px-3.5 pb-3 flex-1 flex flex-col">
+                    <div
+                      style={{
+                        backgroundColor: ct?.headerBg || (isDark ? 'rgba(224,164,34,0.16)' : '#fdf5de'),
+                        borderBottomColor: ct?.border || (isDark ? 'rgba(224,164,34,0.22)' : 'rgba(224,164,34,0.28)'),
+                      }}
+                      className="-mx-3.5 px-3.5 py-2 mb-2.5 border-b flex items-center gap-2"
+                    >
+                      <span
+                        className="w-1.5 h-4 rounded-full shrink-0"
+                        style={{ backgroundColor: accentColor }}
+                      />
+                      <input
+                        value={note.title ?? ''}
+                        onChange={(e) => updateStickyNote(note.id, { title: e.target.value })}
+                        placeholder="备忘录标题..."
+                        className="flex-1 min-w-0 bg-transparent text-sm font-semibold outline-none placeholder:opacity-45"
+                      />
+                    </div>
+                    <textarea
+                      rows={5}
+                      value={note.content}
+                      onChange={(e) => updateStickyNote(note.id, { content: e.target.value })}
+                      placeholder="写下你的想法、清单或摘录..."
+                      className="w-full flex-1 resize-none bg-transparent leading-relaxed outline-none placeholder:opacity-40"
+                    />
+                  </div>
+                )}
+
+                {/* === MODERN STYLE B: macOS FROSTED GLASS CARD === */}
+                {layout.style === 'apple-glass' && (
+                  <div className="px-3.5 pb-3 flex-1 flex flex-col">
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <span className="size-2 rounded-full bg-[#ff5f57]/85" />
+                      <span className="size-2 rounded-full bg-[#febc2e]/85" />
+                      <span className="size-2 rounded-full bg-[#28c840]/85" />
+                      <input
+                        value={note.title ?? ''}
+                        onChange={(e) => updateStickyNote(note.id, { title: e.target.value })}
+                        placeholder="速记卡片..."
+                        className="ml-1.5 flex-1 min-w-0 bg-transparent text-xs font-semibold outline-none placeholder:opacity-40"
+                      />
+                    </div>
+                    <textarea
+                      rows={5}
+                      value={note.content}
+                      onChange={(e) => updateStickyNote(note.id, { content: e.target.value })}
+                      placeholder="输入内容..."
+                      className="w-full flex-1 resize-none bg-transparent leading-relaxed outline-none placeholder:opacity-40"
+                    />
+                  </div>
+                )}
+
+                {/* === MODERN STYLE C: SWISS MINIMAL CARD === */}
+                {layout.style === 'minimal-card' && (
+                  <div className="px-3.5 pb-3 flex-1 flex flex-col">
+                    <div
+                      style={{ borderLeftColor: accentColor }}
+                      className="border-l-[3px] pl-2.5 mb-2.5"
+                    >
+                      <input
+                        value={note.title ?? ''}
+                        onChange={(e) => updateStickyNote(note.id, { title: e.target.value })}
+                        placeholder="极简卡片标题..."
+                        className="w-full bg-transparent text-sm font-bold tracking-tight outline-none placeholder:opacity-40"
+                      />
+                    </div>
+                    <textarea
+                      rows={5}
+                      value={note.content}
+                      onChange={(e) => updateStickyNote(note.id, { content: e.target.value })}
+                      placeholder="记录核心要点..."
+                      className="w-full flex-1 resize-none bg-transparent leading-relaxed outline-none placeholder:opacity-40"
+                    />
+                  </div>
+                )}
+
+                {/* === MODERN STYLE D: POLAROID INSPIRATION CARD === */}
+                {layout.style === 'polaroid' && (
+                  <div className="px-3 pb-2.5 flex-1 flex flex-col gap-2">
+                    <div
+                      style={{ backgroundColor: isDark ? '#2a2c35' : pal.bg }}
+                      className="rounded-md p-3 min-h-[126px] flex-1 flex flex-col border border-black/[0.05] dark:border-white/[0.06]"
+                    >
+                      <textarea
+                        rows={5}
+                        value={note.content}
+                        onChange={(e) => updateStickyNote(note.id, { content: e.target.value })}
+                        placeholder="写下这一刻的灵感画面..."
+                        className="w-full flex-1 resize-none bg-transparent leading-relaxed outline-none placeholder:opacity-45"
+                      />
+                    </div>
+                    <input
+                      value={note.title ?? ''}
+                      onChange={(e) => updateStickyNote(note.id, { title: e.target.value })}
+                      placeholder="底部手写注脚..."
+                      className="text-center text-xs font-medium bg-transparent outline-none opacity-75 placeholder:opacity-40"
+                    />
                   </div>
                 )}
 
