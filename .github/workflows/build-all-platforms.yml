@@ -262,7 +262,13 @@ jobs:
       - name: Add iOS platform (first run)
         run: |
           if [ ! -d ios ]; then npx cap add ios; fi
-          npx cap sync ios
+          for attempt in 1 2 3; do
+            npx cap sync ios && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "cap sync ios (CocoaPods CDN) failed on attempt $attempt, retrying in 8s..."
+            rm -rf ~/.cocoapods/repos/trunk 2>/dev/null || true
+            sleep 8
+          done
           PLIST="ios/App/App/Info.plist"
           if [ -f "$PLIST" ]; then
             /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 随记需要使用相机进行拍照扫描文档与文字提取" "$PLIST" 2>/dev/null || \
