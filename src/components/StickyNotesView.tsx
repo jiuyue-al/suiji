@@ -774,429 +774,317 @@ export const StickyNotesView: React.FC = () => {
             <LayoutGrid className="size-3.5" /> 整理排版
           </button>
 
-          <div className="relative">
-            <button
-              ref={styleStudioBtnRef}
-              type="button"
-              onClick={() => {
-                if (!styleStudioOpen && styleStudioBtnRef.current) {
-                  const r = styleStudioBtnRef.current.getBoundingClientRect();
-                  setStyleStudioPos({
-                    top: r.bottom + 8,
-                    left: Math.max(12, Math.min(window.innerWidth - 344, r.right - 332)),
-                  });
-                }
-                setStyleStudioOpen((v) => !v);
-                setWallSettingsOpen(false);
-                setShortcutsOpen(false);
-              }}
-              title="内置美学样式库（含 Apple 备忘录 / 玻璃拟态等）与 AI 定制便利贴"
-              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition ${
-                styleStudioOpen
-                  ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-medium'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" /> 样式与 AI 定制
-            </button>
+          {/* Single Unified Settings Button -> Opens Right-Side Slide-Over Drawer (Styles + AI + Wall Settings) */}
+          <button
+            ref={wallSettingsBtnRef}
+            type="button"
+            onClick={() => {
+              setWallSettingsOpen((v) => !v);
+              setShortcutsOpen(false);
+            }}
+            title="打开便利贴设置侧边栏（样式库 / AI 定制 / 墙面背景与字号）"
+            className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+              wallSettingsOpen
+                ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-medium'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <SlidersHorizontal className="size-3.5" /> 设置
+          </button>
 
-            {styleStudioOpen &&
-              createPortal(
-                <>
-                  <div className="fixed inset-0 z-[105]" onClick={() => setStyleStudioOpen(false)} />
-                  <div
-                    style={{ top: styleStudioPos.top, left: styleStudioPos.left }}
-                    onClick={(e) => e.stopPropagation()}
-                    className="fixed z-[110] w-[332px] rounded-2xl border border-slate-200/95 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 shadow-2xl text-xs space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-800 dark:text-slate-100">美学便利贴样式</span>
-                      <span className="text-[10px] text-slate-400">点击即刻新建</span>
-                    </div>
+          {wallSettingsOpen &&
+            createPortal(
+              <>
+                <div
+                  className="fixed inset-0 z-[105] bg-slate-950/15"
+                  onClick={() => setWallSettingsOpen(false)}
+                />
+                <aside
+                  onClick={(e) => e.stopPropagation()}
+                  className="fixed top-0 right-0 bottom-0 z-[110] w-[328px] max-w-[92vw] border-l border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl flex flex-col text-xs animate-slide-from-right"
+                >
+                  <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+                    <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                      便利贴设置与样式台
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="关闭设置侧边栏"
+                      onClick={() => setWallSettingsOpen(false)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
 
-                    {/* Modern Curated Styles (Apple Notes / Glass / Swiss Minimal / Polaroid) */}
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {NOTE_STYLE_META.filter((s) => s.group === 'modern').map((s) => (
+                  <div className="flex-1 overflow-y-auto p-4 space-y-5">
+                    {/* Section 1: Curated Aesthetic Styles & AI Customizer */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">美学便利贴样式</span>
+                        <span className="text-[10px] text-slate-400">点击即刻新建</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {NOTE_STYLE_META.filter((s) => s.group === 'modern').map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => {
+                              const rect = canvasRef.current?.getBoundingClientRect();
+                              const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 130) : 120;
+                              const cy = rect ? Math.round((rect.height / 2 - camRef.current.y) / camRef.current.zoom - 100) : 90;
+                              addStickyNote('', 'yellow', {
+                                style: s.id,
+                                title: s.id === 'apple-notes' ? '备忘录' : '',
+                                x: cx + (stickyNotes.length % 4) * 20,
+                                y: cy + (stickyNotes.length % 4) * 20,
+                                width: s.id === 'apple-notes' || s.id === 'minimal-card' ? 264 : 252,
+                                rotation: 0,
+                              });
+                              setWallSettingsOpen(false);
+                            }}
+                            className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 hover:border-[var(--ui-accent)] hover:bg-[var(--ui-accent-soft)] px-2.5 py-2 text-left transition"
+                          >
+                            <span className="font-medium text-slate-700 dark:text-slate-200 truncate">{s.label}</span>
+                            <span className="text-[10px] font-mono text-slate-400 shrink-0 ml-1">{s.badge}</span>
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="pt-1">
                         <button
-                          key={s.id}
                           type="button"
-                          onClick={() => {
-                            const rect = canvasRef.current?.getBoundingClientRect();
-                            const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 130) : 120;
-                            const cy = rect ? Math.round((rect.height / 2 - camRef.current.y) / camRef.current.zoom - 100) : 90;
-                            addStickyNote('', 'yellow', {
-                              style: s.id,
-                              title: s.id === 'apple-notes' ? '备忘录' : '',
-                              x: cx + (stickyNotes.length % 4) * 20,
-                              y: cy + (stickyNotes.length % 4) * 20,
-                              width: s.id === 'apple-notes' || s.id === 'minimal-card' ? 264 : 252,
-                              rotation: 0,
-                            });
-                            setStyleStudioOpen(false);
-                          }}
-                          className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 hover:border-[var(--ui-accent)] hover:bg-[var(--ui-accent-soft)] px-2.5 py-2 text-left transition"
+                          onClick={() => setClassicStylesExpanded((v) => !v)}
+                          className="w-full flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 py-1"
                         >
-                          <span className="font-medium text-slate-700 dark:text-slate-200 truncate">{s.label}</span>
-                          <span className="text-[10px] font-mono text-slate-400 shrink-0 ml-1">{s.badge}</span>
+                          <span>手账经典样式 ({NOTE_STYLE_META.filter((s) => s.group === 'classic').length})</span>
+                          <span>{classicStylesExpanded ? '收起 ▲' : '展开 ▼'}</span>
                         </button>
-                      ))}
-                    </div>
+                        {classicStylesExpanded && (
+                          <div className="grid grid-cols-2 gap-1.5 mt-1.5">
+                            {NOTE_STYLE_META.filter((s) => s.group === 'classic').map((s) => (
+                              <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => {
+                                  const rect = canvasRef.current?.getBoundingClientRect();
+                                  const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 122) : 120;
+                                  const cy = rect ? Math.round((rect.height / 2 - camRef.current.y) / camRef.current.zoom - 100) : 90;
+                                  addStickyNote('', pickRandom(PAPER_PALETTES).id, {
+                                    style: s.id,
+                                    x: cx + (stickyNotes.length % 4) * 20,
+                                    y: cy + (stickyNotes.length % 4) * 20,
+                                    rotation: 0,
+                                  });
+                                  setWallSettingsOpen(false);
+                                }}
+                                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:border-[var(--ui-accent)] px-2 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 text-left truncate transition"
+                              >
+                                {s.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
 
-                    {/* Collapsible Classic Stationery Styles */}
-                    <div className="border-t border-slate-100 dark:border-slate-800 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => setClassicStylesExpanded((v) => !v)}
-                        className="w-full flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 py-0.5"
-                      >
-                        <span>更多手账经典样式 ({NOTE_STYLE_META.filter((s) => s.group === 'classic').length})</span>
-                        <span>{classicStylesExpanded ? '收起 ▲' : '展开 ▼'}</span>
-                      </button>
-                      {classicStylesExpanded && (
-                        <div className="grid grid-cols-2 gap-1.5 mt-2">
-                          {NOTE_STYLE_META.filter((s) => s.group === 'classic').map((s) => (
-                            <button
-                              key={s.id}
-                              type="button"
-                              onClick={() => {
+                      <div className="rounded-xl border border-slate-200/80 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 p-3 space-y-2">
+                        <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                          <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" />
+                          <span>随记星芒 AI 定制便利贴</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            value={aiStylePrompt}
+                            onChange={(e) => setAiStylePrompt(e.target.value)}
+                            placeholder="如：京都抹茶 / 暗夜极光 / 苹果暖金"
+                            className="flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px] outline-none focus:border-[var(--ui-accent)]"
+                          />
+                          <button
+                            type="button"
+                            disabled={!aiStylePrompt.trim() || aiStyleBusy}
+                            onClick={async () => {
+                              const prompt = aiStylePrompt.trim();
+                              if (!prompt || aiStyleBusy) return;
+                              setAiStyleBusy(true);
+                              let themeOut: StickyNoteCustomTheme = {
+                                bg: isDark ? '#25262e' : '#fcfbf7',
+                                ink: isDark ? '#f1f5f9' : '#1e293b',
+                                accent: '#d99b1e',
+                                headerBg: isDark ? '#332d1f' : '#fdf3d7',
+                                border: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(217,155,30,0.28)',
+                                radius: 16,
+                                label: prompt.slice(0, 12),
+                              };
+                              if (/抹茶|绿|森林|清新/.test(prompt)) {
+                                themeOut = { bg: '#f1f7f3', ink: '#1f3529', accent: '#3f7d58', headerBg: '#e1efe6', border: 'rgba(63,125,88,0.24)', radius: 14, label: prompt.slice(0, 12) };
+                              } else if (/暗夜|赛博|黑|紫/.test(prompt)) {
+                                themeOut = { bg: '#1b1b26', ink: '#e8e8f4', accent: '#8b5cf6', headerBg: '#272638', border: 'rgba(139,92,246,0.35)', radius: 16, label: prompt.slice(0, 12) };
+                              } else if (/樱花|粉|浪漫|玫瑰/.test(prompt)) {
+                                themeOut = { bg: '#fdf5f7', ink: '#4a2530', accent: '#d46a84', headerBg: '#fae6ec', border: 'rgba(212,106,132,0.28)', radius: 16, label: prompt.slice(0, 12) };
+                              } else if (/海|蓝|冷淡|极简/.test(prompt)) {
+                                themeOut = { bg: '#f3f7fb', ink: '#1d3247', accent: '#3b73a5', headerBg: '#e5eff8', border: 'rgba(59,115,165,0.25)', radius: 14, label: prompt.slice(0, 12) };
+                              }
+                              try {
+                                const providers = settings.aiProviders ?? DEFAULT_AI_PROVIDERS;
+                                const activeProv = providers.find((p) => p.id === settings.activeProviderId) ?? providers[0];
+                                if (activeProv?.apiKey?.trim()) {
+                                  const raw = await callAIChat(
+                                    activeProv,
+                                    [
+                                      {
+                                        role: 'system',
+                                        content:
+                                          '你是资深视觉设计师。请根据用户描述的风格，返回一个严格的 JSON 对象（不要 markdown 代码块），包含高可读性低饱和美学的便利贴配色：{"bg":"#hex","ink":"#hex","accent":"#hex","headerBg":"#hex","border":"rgba(...)","radius":14,"label":"风格短名"}。确保文字 ink 与 bg 对比度清晰。',
+                                      },
+                                      { role: 'user', content: prompt },
+                                    ],
+                                    { temperature: 0.7 }
+                                  );
+                                  const parsed = JSON.parse(raw.replace(/^```json?\s*/i, '').replace(/```\s*$/, '').trim());
+                                  if (parsed?.bg && parsed?.ink && parsed?.accent) {
+                                    themeOut = {
+                                      bg: String(parsed.bg),
+                                      ink: String(parsed.ink),
+                                      accent: String(parsed.accent),
+                                      headerBg: parsed.headerBg ? String(parsed.headerBg) : undefined,
+                                      border: parsed.border ? String(parsed.border) : undefined,
+                                      radius: typeof parsed.radius === 'number' ? Math.max(4, Math.min(24, parsed.radius)) : 14,
+                                      label: parsed.label ? String(parsed.label).slice(0, 14) : prompt.slice(0, 12),
+                                    };
+                                  }
+                                }
+                              } catch {
+                                // fallback to curated offline palette
+                              } finally {
                                 const rect = canvasRef.current?.getBoundingClientRect();
-                                const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 122) : 120;
+                                const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 132) : 120;
                                 const cy = rect ? Math.round((rect.height / 2 - camRef.current.y) / camRef.current.zoom - 100) : 90;
-                                addStickyNote('', pickRandom(PAPER_PALETTES).id, {
-                                  style: s.id,
+                                addStickyNote('', 'yellow', {
+                                  style: 'apple-notes',
+                                  title: themeOut.label || 'AI 定制便签',
+                                  customBg: themeOut.bg,
+                                  customTheme: themeOut,
                                   x: cx + (stickyNotes.length % 4) * 20,
                                   y: cy + (stickyNotes.length % 4) * 20,
+                                  width: 264,
                                   rotation: 0,
                                 });
-                                setStyleStudioOpen(false);
-                              }}
-                              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:border-[var(--ui-accent)] px-2 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 text-left truncate transition"
+                                setAiStyleBusy(false);
+                                setAiStylePrompt('');
+                                setWallSettingsOpen(false);
+                              }
+                            }}
+                            className="shrink-0 rounded-lg bg-[var(--ui-accent)] text-white px-2.5 py-1.5 text-[11px] font-medium hover:brightness-95 disabled:opacity-40 transition whitespace-nowrap"
+                          >
+                            {aiStyleBusy ? '生成中...' : '生成'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Section 2: Wall Background & Display Settings */}
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3.5">
+                      <div className="font-semibold text-slate-700 dark:text-slate-200">墙面背景与显示</div>
+                      <div>
+                        <div className="text-[11px] text-slate-400 mb-1.5">背景纹理</div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {(
+                            [
+                              { id: 'dots', label: '手账点阵' },
+                              { id: 'plain', label: '纯净留白' },
+                              { id: 'cream-grid', label: '奶油方格' },
+                              { id: 'vintage', label: '复古纹理' },
+                              { id: 'cork', label: '暖木板' },
+                              { id: 'lines', label: '横线纸' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => updateSettings({ stickyWallBg: opt.id })}
+                              className={`rounded-lg border px-2 py-1.5 text-[11px] transition ${
+                                (settings.stickyWallBg ?? 'dots') === opt.id
+                                  ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] font-medium text-[var(--ui-accent-text)]'
+                                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                              }`}
                             >
-                              {s.label}
+                              {opt.label}
                             </button>
                           ))}
                         </div>
-                      )}
-                    </div>
-
-                    {/* AI Custom Sticky Note Designer */}
-                    <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5 space-y-2">
-                      <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
-                        <CloverAIIcon className="size-3.5 text-[var(--ui-accent)]" />
-                        <span>AI 定制专属便利贴</span>
                       </div>
-                      <div className="flex items-center gap-1.5">
+
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                          <span>自定义墙面色</span>
+                          {settings.stickyWallColor && (
+                            <button
+                              type="button"
+                              onClick={() => updateSettings({ stickyWallColor: undefined })}
+                              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                            >
+                              重置
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {['', '#ffffff', '#f7f5f0', '#ebe6dc', '#eef3f0', '#eef2f7', '#f6eff1', '#e6d5bc'].map((c) => (
+                            <button
+                              key={c || 'default'}
+                              type="button"
+                              aria-label={`墙面色 ${c || '默认'}`}
+                              onClick={() => updateSettings({ stickyWallColor: c || undefined })}
+                              style={{ backgroundColor: c || '#f7f5f0' }}
+                              className={`size-5 rounded-full border transition ${
+                                (settings.stickyWallColor || '') === c
+                                  ? 'ring-2 ring-[var(--ui-accent)] ring-offset-1 border-white'
+                                  : 'border-slate-300 dark:border-slate-600 hover:scale-110'
+                              }`}
+                            />
+                          ))}
+                          <label className="inline-flex items-center h-5 px-2 rounded-full border border-dashed border-slate-300 dark:border-slate-600 text-[10px] text-slate-500 cursor-pointer">
+                            调色
+                            <input
+                              type="color"
+                              value={settings.stickyWallColor || '#f7f5f0'}
+                              onChange={(e) => updateSettings({ stickyWallColor: e.target.value })}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex justify-between text-[11px] mb-1 text-slate-500">
+                          <span>便签字号</span>
+                          <span className="tabular-nums font-mono">{settings.stickyFontSize ?? 14}px</span>
+                        </div>
                         <input
-                          value={aiStylePrompt}
-                          onChange={(e) => setAiStylePrompt(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && aiStylePrompt.trim() && !aiStyleBusy) {
-                              e.preventDefault();
-                              void (async () => {
-                                const prompt = aiStylePrompt.trim();
-                                setAiStyleBusy(true);
-                                let themeOut: StickyNoteCustomTheme = {
-                                  bg: isDark ? '#25262e' : '#fcfbf7',
-                                  ink: isDark ? '#f1f5f9' : '#1e293b',
-                                  accent: '#d99b1e',
-                                  headerBg: isDark ? '#332d1f' : '#fdf3d7',
-                                  border: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(217,155,30,0.28)',
-                                  radius: 16,
-                                  label: prompt.slice(0, 12),
-                                };
-                                if (/抹茶|绿|森林|清新/.test(prompt)) {
-                                  themeOut = { bg: '#f1f7f3', ink: '#1f3529', accent: '#3f7d58', headerBg: '#e1efe6', border: 'rgba(63,125,88,0.24)', radius: 14, label: prompt.slice(0, 12) };
-                                } else if (/暗夜|赛博|黑|紫/.test(prompt)) {
-                                  themeOut = { bg: '#1b1b26', ink: '#e8e8f4', accent: '#8b5cf6', headerBg: '#272638', border: 'rgba(139,92,246,0.35)', radius: 16, label: prompt.slice(0, 12) };
-                                } else if (/樱花|粉|浪漫|玫瑰/.test(prompt)) {
-                                  themeOut = { bg: '#fdf5f7', ink: '#4a2530', accent: '#d46a84', headerBg: '#fae6ec', border: 'rgba(212,106,132,0.28)', radius: 16, label: prompt.slice(0, 12) };
-                                } else if (/海|蓝|冷淡|极简/.test(prompt)) {
-                                  themeOut = { bg: '#f3f7fb', ink: '#1d3247', accent: '#3b73a5', headerBg: '#e5eff8', border: 'rgba(59,115,165,0.25)', radius: 14, label: prompt.slice(0, 12) };
-                                }
-                                try {
-                                  const providers = settings.aiProviders ?? DEFAULT_AI_PROVIDERS;
-                                  const activeProv = providers.find((p) => p.id === settings.activeProviderId) ?? providers[0];
-                                  if (activeProv?.apiKey?.trim()) {
-                                    const raw = await callAIChat(
-                                      activeProv,
-                                      [
-                                        {
-                                          role: 'system',
-                                          content:
-                                            '你是资深视觉设计师。请根据用户描述的风格，返回一个严格的 JSON 对象（不要 markdown 代码块），包含高可读性低饱和美学的便利贴配色：{"bg":"#hex","ink":"#hex","accent":"#hex","headerBg":"#hex","border":"rgba(...)","radius":14,"label":"风格短名"}。确保文字 ink 与 bg 对比度清晰。',
-                                        },
-                                        { role: 'user', content: prompt },
-                                      ],
-                                      { temperature: 0.7 }
-                                    );
-                                    const parsed = JSON.parse(raw.replace(/^```json?\s*/i, '').replace(/```\s*$/, '').trim());
-                                    if (parsed?.bg && parsed?.ink && parsed?.accent) {
-                                      themeOut = {
-                                        bg: String(parsed.bg),
-                                        ink: String(parsed.ink),
-                                        accent: String(parsed.accent),
-                                        headerBg: parsed.headerBg ? String(parsed.headerBg) : undefined,
-                                        border: parsed.border ? String(parsed.border) : undefined,
-                                        radius: typeof parsed.radius === 'number' ? Math.max(4, Math.min(24, parsed.radius)) : 14,
-                                        label: parsed.label ? String(parsed.label).slice(0, 14) : prompt.slice(0, 12),
-                                      };
-                                    }
-                                  }
-                                } catch {
-                                  // fallback to curated offline palette above
-                                } finally {
-                                  const rect = canvasRef.current?.getBoundingClientRect();
-                                  const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 132) : 120;
-                                  const cy = rect ? Math.round((rect.height / 2 - camRef.current.y) / camRef.current.zoom - 100) : 90;
-                                  addStickyNote('', 'yellow', {
-                                    style: 'apple-notes',
-                                    title: themeOut.label || 'AI 定制便签',
-                                    customBg: themeOut.bg,
-                                    customTheme: themeOut,
-                                    x: cx + (stickyNotes.length % 4) * 20,
-                                    y: cy + (stickyNotes.length % 4) * 20,
-                                    width: 264,
-                                    rotation: 0,
-                                  });
-                                  setAiStyleBusy(false);
-                                  setAiStylePrompt('');
-                                  setStyleStudioOpen(false);
-                                }
-                              })();
-                            }
-                          }}
-                          placeholder="输入想要的风格（如：京都抹茶 / 暗夜极光）"
-                          className="flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-[11px] outline-none focus:border-[var(--ui-accent)]"
+                          type="range"
+                          min={11}
+                          max={20}
+                          step={1}
+                          value={settings.stickyFontSize ?? 14}
+                          onChange={(e) => updateSettings({ stickyFontSize: Number(e.target.value) })}
+                          className="w-full accent-[var(--ui-accent)]"
                         />
-                        <button
-                          type="button"
-                          disabled={!aiStylePrompt.trim() || aiStyleBusy}
-                          onClick={async () => {
-                            const prompt = aiStylePrompt.trim();
-                            if (!prompt || aiStyleBusy) return;
-                            setAiStyleBusy(true);
-                            let themeOut: StickyNoteCustomTheme = {
-                              bg: isDark ? '#25262e' : '#fcfbf7',
-                              ink: isDark ? '#f1f5f9' : '#1e293b',
-                              accent: '#d99b1e',
-                              headerBg: isDark ? '#332d1f' : '#fdf3d7',
-                              border: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(217,155,30,0.28)',
-                              radius: 16,
-                              label: prompt.slice(0, 12),
-                            };
-                            if (/抹茶|绿|森林|清新/.test(prompt)) {
-                              themeOut = { bg: '#f1f7f3', ink: '#1f3529', accent: '#3f7d58', headerBg: '#e1efe6', border: 'rgba(63,125,88,0.24)', radius: 14, label: prompt.slice(0, 12) };
-                            } else if (/暗夜|赛博|黑|紫/.test(prompt)) {
-                              themeOut = { bg: '#1b1b26', ink: '#e8e8f4', accent: '#8b5cf6', headerBg: '#272638', border: 'rgba(139,92,246,0.35)', radius: 16, label: prompt.slice(0, 12) };
-                            } else if (/樱花|粉|浪漫|玫瑰/.test(prompt)) {
-                              themeOut = { bg: '#fdf5f7', ink: '#4a2530', accent: '#d46a84', headerBg: '#fae6ec', border: 'rgba(212,106,132,0.28)', radius: 16, label: prompt.slice(0, 12) };
-                            } else if (/海|蓝|冷淡|极简/.test(prompt)) {
-                              themeOut = { bg: '#f3f7fb', ink: '#1d3247', accent: '#3b73a5', headerBg: '#e5eff8', border: 'rgba(59,115,165,0.25)', radius: 14, label: prompt.slice(0, 12) };
-                            }
-                            try {
-                              const providers = settings.aiProviders ?? DEFAULT_AI_PROVIDERS;
-                              const activeProv = providers.find((p) => p.id === settings.activeProviderId) ?? providers[0];
-                              if (activeProv?.apiKey?.trim()) {
-                                const raw = await callAIChat(
-                                  activeProv,
-                                  [
-                                    {
-                                      role: 'system',
-                                      content:
-                                        '你是资深视觉设计师。请根据用户描述的风格，返回一个严格的 JSON 对象（不要 markdown 代码块），包含高可读性低饱和美学的便利贴配色：{"bg":"#hex","ink":"#hex","accent":"#hex","headerBg":"#hex","border":"rgba(...)","radius":14,"label":"风格短名"}。确保文字 ink 与 bg 对比度清晰。',
-                                    },
-                                    { role: 'user', content: prompt },
-                                  ],
-                                  { temperature: 0.7 }
-                                );
-                                const parsed = JSON.parse(raw.replace(/^```json?\s*/i, '').replace(/```\s*$/, '').trim());
-                                if (parsed?.bg && parsed?.ink && parsed?.accent) {
-                                  themeOut = {
-                                    bg: String(parsed.bg),
-                                    ink: String(parsed.ink),
-                                    accent: String(parsed.accent),
-                                    headerBg: parsed.headerBg ? String(parsed.headerBg) : undefined,
-                                    border: parsed.border ? String(parsed.border) : undefined,
-                                    radius: typeof parsed.radius === 'number' ? Math.max(4, Math.min(24, parsed.radius)) : 14,
-                                    label: parsed.label ? String(parsed.label).slice(0, 14) : prompt.slice(0, 12),
-                                  };
-                                }
-                              }
-                            } catch {
-                              // fallback to curated offline palette
-                            } finally {
-                              const rect = canvasRef.current?.getBoundingClientRect();
-                              const cx = rect ? Math.round((rect.width / 2 - camRef.current.x) / camRef.current.zoom - 132) : 120;
-                              const cy = rect ? Math.round((rect.height / 2 - camRef.current.y) / camRef.current.zoom - 100) : 90;
-                              addStickyNote('', 'yellow', {
-                                style: 'apple-notes',
-                                title: themeOut.label || 'AI 定制便签',
-                                customBg: themeOut.bg,
-                                customTheme: themeOut,
-                                x: cx + (stickyNotes.length % 4) * 20,
-                                y: cy + (stickyNotes.length % 4) * 20,
-                                width: 264,
-                                rotation: 0,
-                              });
-                              setAiStyleBusy(false);
-                              setAiStylePrompt('');
-                              setStyleStudioOpen(false);
-                            }
-                          }}
-                          className="shrink-0 rounded-lg bg-[var(--ui-accent)] text-white px-2.5 py-1.5 text-[11px] font-medium hover:brightness-95 disabled:opacity-40 transition whitespace-nowrap"
-                        >
-                          {aiStyleBusy ? '生成中...' : '生成'}
-                        </button>
                       </div>
-                    </div>
-                  </div>
-                </>,
-                document.body
-              )}
-          </div>
 
-          <div className="relative">
-            <button
-              ref={wallSettingsBtnRef}
-              type="button"
-              onClick={() => {
-                if (!wallSettingsOpen && wallSettingsBtnRef.current) {
-                  const r = wallSettingsBtnRef.current.getBoundingClientRect();
-                  setWallPopoverPos({
-                    top: r.bottom + 8,
-                    left: Math.max(12, Math.min(window.innerWidth - 304, r.right - 288)),
-                  });
-                }
-                setWallSettingsOpen((v) => !v);
-                setShortcutsOpen(false);
-              }}
-              title="便利贴墙背景与显示设置"
-              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition ${
-                wallSettingsOpen
-                  ? 'border-slate-400 bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <SlidersHorizontal className="size-3.5" /> 背景设置
-            </button>
-            {wallSettingsOpen &&
-              createPortal(
-                <>
-                  <div
-                    className="fixed inset-0 z-[990]"
-                    onClick={() => setWallSettingsOpen(false)}
-                  />
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    style={{ top: wallPopoverPos.top, left: wallPopoverPos.left }}
-                    className="fixed z-[1000] w-72 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 shadow-2xl text-xs space-y-3.5 animate-pop"
-                  >
-                    <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-100">
-                      <span>便利贴墙设置</span>
-                      <button
-                        type="button"
-                        aria-label="关闭设置"
-                        onClick={() => setWallSettingsOpen(false)}
-                        className="p-0.5 rounded text-slate-400 hover:text-slate-600"
-                      >
-                        <X className="size-3.5" />
-                      </button>
+                      <label className="flex items-center justify-between cursor-pointer pt-1">
+                        <span className="text-slate-700 dark:text-slate-200">手账轻微倾斜效果</span>
+                        <input
+                          type="checkbox"
+                          checked={settings.stickyTilt === true}
+                          onChange={(e) => updateSettings({ stickyTilt: e.target.checked })}
+                          className="accent-[var(--ui-accent)]"
+                        />
+                      </label>
                     </div>
-                    <div>
-                      <div className="text-[10px] font-semibold text-slate-400 mb-1.5">背景纹理</div>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {(
-                          [
-                            { id: 'dots', label: '手账点阵' },
-                            { id: 'plain', label: '纯净留白' },
-                            { id: 'cream-grid', label: '奶油方格' },
-                            { id: 'vintage', label: '复古纹理' },
-                            { id: 'cork', label: '暖木板' },
-                            { id: 'lines', label: '横线纸' },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => updateSettings({ stickyWallBg: opt.id })}
-                            className={`rounded-lg border px-2 py-1.5 text-[11px] transition ${
-                              (settings.stickyWallBg ?? 'dots') === opt.id
-                                ? 'border-slate-700 dark:border-slate-200 bg-slate-100 dark:bg-slate-700 font-medium text-slate-900 dark:text-white'
-                                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/60'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400 mb-1.5">
-                        <span>自定义背景色</span>
-                        {settings.stickyWallColor && (
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ stickyWallColor: undefined })}
-                            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                          >
-                            重置
-                          </button>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {['', '#ffffff', '#f7f5f0', '#ebe6dc', '#eef3f0', '#eef2f7', '#f6eff1', '#e6d5bc'].map((c) => (
-                          <button
-                            key={c || 'default'}
-                            type="button"
-                            aria-label={`墙面色 ${c || '默认'}`}
-                            onClick={() => updateSettings({ stickyWallColor: c || undefined })}
-                            style={{ backgroundColor: c || '#f7f5f0' }}
-                            className={`size-5 rounded-full border transition ${
-                              (settings.stickyWallColor || '') === c
-                                ? 'ring-2 ring-slate-700 dark:ring-slate-200 ring-offset-1 border-slate-400'
-                                : 'border-slate-300 dark:border-slate-600 hover:scale-110'
-                            }`}
-                          />
-                        ))}
-                        <label className="inline-flex items-center h-5 px-2 rounded-full border border-dashed border-slate-300 dark:border-slate-600 text-[10px] text-slate-500 cursor-pointer">
-                          调色
-                          <input
-                            type="color"
-                            value={settings.stickyWallColor || '#f7f5f0'}
-                            onChange={(e) => updateSettings({ stickyWallColor: e.target.value })}
-                            className="sr-only"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex justify-between text-[11px] mb-1 text-slate-500">
-                        <span>便签字号</span>
-                        <span className="tabular-nums">{settings.stickyFontSize ?? 13}px</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={11}
-                        max={17}
-                        step={1}
-                        value={settings.stickyFontSize ?? 13}
-                        onChange={(e) => updateSettings({ stickyFontSize: Number(e.target.value) })}
-                        className="w-full accent-slate-700 dark:accent-slate-300"
-                      />
-                    </div>
-                    <label className="flex items-center justify-between cursor-pointer pt-1 border-t border-slate-100 dark:border-slate-700">
-                      <span className="text-slate-700 dark:text-slate-200">手账轻微倾斜效果</span>
-                      <input
-                        type="checkbox"
-                        checked={settings.stickyTilt === true}
-                        onChange={(e) => updateSettings({ stickyTilt: e.target.checked })}
-                      />
-                    </label>
                   </div>
-                </>,
-                document.body
-              )}
-          </div>
+                </aside>
+              </>,
+              document.body
+            )}
 
           <div className="relative">
             <button
@@ -1403,9 +1291,16 @@ export const StickyNotesView: React.FC = () => {
                   onMouseDown={startNoteDrag}
                   className="px-3 pt-2.5 pb-1 flex items-center justify-between cursor-grab active:cursor-grabbing"
                 >
-                  <span className="text-[9px] tracking-widest uppercase opacity-45 font-mono">
-                    {note.pinned ? 'PINNED · ' : ''}
-                    {new Date(note.updatedAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })}
+                  <span
+                    title={`创建于 ${new Date(note.createdAt).toLocaleString('zh-CN')}`}
+                    className="text-[10px] tracking-wider opacity-50 font-mono"
+                  >
+                    {note.pinned ? '置顶 · ' : ''}
+                    {new Date(note.createdAt).toLocaleDateString('zh-CN', {
+                      year: 'numeric',
+                      month: '2-digit',
+                      day: '2-digit',
+                    })}
                   </span>
                   <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                     <button

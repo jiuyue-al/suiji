@@ -986,7 +986,13 @@ ${workspaceSummary}
         </div>
 
         {attachMenuOpen && (
-          <div className="absolute bottom-full left-3 mb-2 w-56 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-1.5 z-30 animate-pop">
+          <>
+            <div
+              className="fixed inset-0 z-20"
+              onMouseDown={() => setAttachMenuOpen(false)}
+              onClick={() => setAttachMenuOpen(false)}
+            />
+            <div className="absolute bottom-full left-3 mb-2 w-56 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-1.5 z-30 animate-pop">
             <div className="px-2.5 py-1 text-[10px] font-semibold text-slate-400">上传附件给 AI 分析</div>
             <button
               type="button"
@@ -1033,6 +1039,7 @@ ${workspaceSummary}
               </div>
             </button>
           </div>
+          </>
         )}
 
         {mentionOpen && (

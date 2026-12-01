@@ -1292,10 +1292,15 @@ export const ProjectBoardView: React.FC = () => {
                   <div
                     key={doc.id}
                     data-timeline-row-doc-id={doc.id}
-                    style={{ height: rowHeight }}
+                    style={{
+                      height: rowHeight,
+                      ...(isCrossRowTarget
+                        ? { backgroundColor: 'color-mix(in srgb, var(--ui-accent) 22%, transparent)' }
+                        : {}),
+                    }}
                     className={`flex items-center border-b border-slate-100 dark:border-slate-800/80 transition-colors ${
                       isCrossRowTarget
-                        ? 'bg-[var(--ui-accent-soft)] ring-1 ring-inset ring-[var(--ui-accent)]'
+                        ? 'ring-2 ring-inset ring-[var(--ui-accent)]'
                         : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
                     }`}
                   >
@@ -1621,20 +1626,24 @@ export const ProjectBoardView: React.FC = () => {
                 );
               })}
 
-              {/* Silky 60fps floating dragged timeline block following cursor smoothly across rows */}
-              {dragBar && dragBar.mode === 'move' && dragGhostPos && (
-                <div
-                  style={{
-                    left: dragGhostPos.x - (dragBar.grabOffsetX ?? 40),
-                    top: dragGhostPos.y - (dragBar.grabOffsetY ?? 18),
-                    width: Math.max(64, dragBar.width ?? 120),
-                    backgroundColor: dragBar.color || 'var(--ui-accent)',
-                  }}
-                  className="fixed z-[95] h-9 rounded-xl text-white px-3 flex items-center text-xs font-semibold shadow-2xl ring-2 ring-white/80 pointer-events-none scale-[1.04] transition-transform duration-75"
-                >
-                  <span className="truncate">{dragBar.label || '拖动日程块'}</span>
-                </div>
-              )}
+              {/* Silky 60fps floating dragged timeline block — Portaled to document.body so fixed coords NEVER drift inside transformed containers! */}
+              {dragBar &&
+                dragBar.mode === 'move' &&
+                dragGhostPos &&
+                createPortal(
+                  <div
+                    style={{
+                      left: Math.round(dragGhostPos.x - (dragBar.grabOffsetX ?? 40)),
+                      top: Math.round(dragGhostPos.y - (dragBar.grabOffsetY ?? 18)),
+                      width: Math.max(64, dragBar.width ?? 120),
+                      backgroundColor: dragBar.color || 'var(--ui-accent)',
+                    }}
+                    className="fixed z-[120] h-9 rounded-xl text-white px-3 flex items-center text-xs font-semibold shadow-2xl ring-2 ring-white/85 pointer-events-none"
+                  >
+                    <span className="truncate">{dragBar.label || '拖动日程块'}</span>
+                  </div>,
+                  document.body
+                )}
 
               {/* Left-side Inline Add Topic Row (Auto-syncs to chosen Kanban Column!) */}
               <div className="flex min-h-[76px] border-b border-slate-100 dark:border-slate-800/60">
@@ -1938,6 +1947,27 @@ export const ProjectBoardView: React.FC = () => {
                                 onDragStart={(e) => {
                                   e.stopPropagation();
                                   e.dataTransfer.setData('application/x-mubu-cal-doc', d.id);
+                                  // Use a crisp rounded-pill drag preview so Chromium never shows a square bounding box
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const ghost = document.createElement('div');
+                                  ghost.textContent = d.title || '无标题文档';
+                                  ghost.style.position = 'fixed';
+                                  ghost.style.top = '-9999px';
+                                  ghost.style.left = '-9999px';
+                                  ghost.style.width = `${Math.round(rect.width)}px`;
+                                  ghost.style.padding = '3px 8px';
+                                  ghost.style.borderRadius = '8px';
+                                  ghost.style.backgroundColor = d.timelineColor || MORANDI_KANBAN_SWATCHES[1];
+                                  ghost.style.color = '#ffffff';
+                                  ghost.style.fontSize = '11px';
+                                  ghost.style.fontWeight = '600';
+                                  ghost.style.whiteSpace = 'nowrap';
+                                  ghost.style.overflow = 'hidden';
+                                  ghost.style.textOverflow = 'ellipsis';
+                                  ghost.style.boxShadow = '0 6px 16px rgba(15,23,42,0.22)';
+                                  document.body.appendChild(ghost);
+                                  e.dataTransfer.setDragImage(ghost, Math.round(rect.width / 2), 12);
+                                  requestAnimationFrame(() => ghost.remove());
                                 }}
                                 onMouseEnter={() => setHoveredDocId(d.id)}
                                 onMouseLeave={() => setHoveredDocId(null)}
