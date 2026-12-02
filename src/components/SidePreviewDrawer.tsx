@@ -344,8 +344,14 @@ export const SidePreviewDrawer: React.FC = () => {
     reserve: 420,
   });
 
-  if (!sidePreviewDocId) return null;
-  const doc = documents.find((d) => d.id === sidePreviewDocId);
+  const lastDocIdRef = React.useRef<string | null>(null);
+  if (sidePreviewDocId) {
+    lastDocIdRef.current = sidePreviewDocId;
+  }
+  const activeId = sidePreviewDocId ?? lastDocIdRef.current;
+  const doc = activeId ? documents.find((d) => d.id === activeId) : undefined;
+  const isOpen = Boolean(sidePreviewDocId && doc);
+
   if (!doc) return null;
 
   const folder = folders.find((f) => f.id === doc.folderId);
@@ -422,9 +428,22 @@ export const SidePreviewDrawer: React.FC = () => {
   };
 
   return (
+    <div
+      aria-hidden={!isOpen}
+      style={{
+        display: 'grid',
+        gridTemplateColumns: isOpen ? '1fr' : '0fr',
+        opacity: isOpen ? 1 : 0,
+        transition: drawerPanel.dragging
+          ? 'none'
+          : 'grid-template-columns 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+      }}
+      className={`shrink-0 h-full overflow-hidden ${isOpen ? '' : 'pointer-events-none'}`}
+    >
+      <div className="min-w-0 h-full overflow-hidden flex">
     <aside
       style={{ width: drawerPanel.width }}
-      className="relative shrink-0 h-full border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col shadow-xl animate-fade-slide"
+      className="relative shrink-0 h-full border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col shadow-xl"
     >
       {/* 左边缘拖拽调整侧边栏编辑宽度（双击恢复默认） */}
       <div
@@ -546,5 +565,7 @@ export const SidePreviewDrawer: React.FC = () => {
         </button>
       </div>
     </aside>
+      </div>
+    </div>
   );
 };

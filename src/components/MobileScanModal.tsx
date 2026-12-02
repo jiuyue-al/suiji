@@ -9,12 +9,12 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  ListTodo,
   Plus,
   RefreshCw,
   RotateCw,
   ScanLine,
   Sparkles,
-  StickyNote,
   SwitchCamera,
   Trash2,
   X,
@@ -428,7 +428,34 @@ export const MobileScanModal: React.FC = () => {
   const handleSaveToSticky = () => {
     const clean = ocrText.trim();
     if (!clean) return;
-    addStickyNote(clean, 'yellow', { style: 'memo', title: '扫描文字摘录' });
+    const store = useWorkspaceStore.getState();
+    const lines = clean
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^[#\-*•\s]+/, '').trim())
+      .filter(Boolean);
+    const title = lines[0] || '扫描提取待办';
+    const now = Date.now();
+    const subtasks = lines.slice(1, 10).map((s, idx) => ({
+      id: `sub_scan_${now}_${idx}`,
+      title: s,
+      completed: false,
+    }));
+    store.setTodoItems([
+      {
+        id: `todo_scan_${now}`,
+        title,
+        kind: 'task',
+        priority: 'none',
+        repeat: 'none',
+        status: 'todo',
+        group: '学习',
+        subtasks,
+        completed: false,
+        createdAt: now,
+        updatedAt: now,
+      },
+      ...store.todoItems,
+    ]);
     setMainView('notes');
     closeModal();
   };
@@ -1157,7 +1184,7 @@ export const MobileScanModal: React.FC = () => {
                   onClick={handleSaveToSticky}
                   className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
                 >
-                  <StickyNote className="size-4" /> 存为便利贴
+                  <ListTodo className="size-4" /> 加入待办清单
                 </button>
               )}
             </div>
@@ -1168,7 +1195,7 @@ export const MobileScanModal: React.FC = () => {
                   onClick={handleSaveToSticky}
                   className="h-9 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-medium inline-flex items-center justify-center gap-1.5"
                 >
-                  <StickyNote className="size-3.5" /> 存为便利贴
+                  <ListTodo className="size-3.5" /> 加入待办清单
                 </button>
               )}
               <button

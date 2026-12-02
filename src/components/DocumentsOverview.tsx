@@ -628,7 +628,7 @@ export const DocumentsOverview: React.FC = () => {
           {currentFolder && (
             <>
               <ChevronRight className="w-3.5 h-3.5" />
-              <span className="text-slate-700 dark:text-slate-200 font-medium">{currentFolder.name}</span>
+              <span className="text-slate-700 dark:text-slate-200 font-medium" data-no-i18n="true">{currentFolder.name}</span>
             </>
           )}
         </div>
@@ -1071,6 +1071,7 @@ export const DocumentsOverview: React.FC = () => {
                         setRenameFolderText(folder.name);
                       }}
                       title="双击重命名 · 右键更多操作 · 可拖拽至上方分类"
+                      data-no-i18n="true"
                       className="w-full text-center text-[13px] font-medium text-slate-700 dark:text-slate-200 line-clamp-2 leading-snug"
                     >
                       {folder.name}
@@ -1199,6 +1200,7 @@ export const DocumentsOverview: React.FC = () => {
                         setRenameDocText(doc.title);
                       }}
                       title="双击重命名 · 右键更多操作"
+                      data-no-i18n={doc.title ? 'true' : undefined}
                       className="w-full text-center text-[13px] font-medium text-slate-700 dark:text-slate-200 line-clamp-2 leading-snug"
                     >
                       {doc.title || '无标题文档'}
@@ -1414,7 +1416,7 @@ export const DocumentsOverview: React.FC = () => {
                             className="w-2 h-2 rounded-full shrink-0"
                             style={{ backgroundColor: visual.hasColor ? visual.hex : '#cbd5e1' }}
                           />
-                          <span className="truncate">{doc.title || '无标题文档'}</span>
+                          <span className="truncate" data-no-i18n={doc.title ? 'true' : undefined}>{doc.title || '无标题文档'}</span>
                         </button>
                       </td>
                       <td className="py-2 px-3">
@@ -1487,7 +1489,7 @@ export const DocumentsOverview: React.FC = () => {
               >
                 <div className="flex items-center gap-3">
                   <FolderGlyph colorTag={folder.colorTag} customColor={folder.customColor} className="w-6 h-5" />
-                  <span className="text-sm font-medium text-slate-800 dark:text-slate-100">{folder.name}</span>
+                  <span className="text-sm font-medium text-slate-800 dark:text-slate-100" data-no-i18n="true">{folder.name}</span>
                 </div>
                 <span className="text-xs text-slate-400">
                   {activeDocs.filter((d) => d.folderId === folder.id).length} 篇

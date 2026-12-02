@@ -120,6 +120,10 @@ export function exportToHtml(doc: DocumentItem, options?: { cardMode?: boolean; 
       .join('\n')}\n</ul>`;
   };
 
+  const now = new Date();
+  const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  const exportTimestamp = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} · ${weekdays[now.getDay()]} · ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -132,13 +136,31 @@ export function exportToHtml(doc: DocumentItem, options?: { cardMode?: boolean; 
   ul { padding-left: 22px; margin: 4px 0; }
   li { margin: 5px 0; }
   .note { color: #646a73; font-size: 0.9em; margin-top: 2px; }
-  .footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #f2f3f5; font-size: 11px; color: #8f959e; display: flex; justify-content: space-between; }
+  .footer { margin-top: 28px; padding-top: 14px; border-top: 1px solid #eef0f4; font-size: 12px; color: #8f959e; display: flex; justify-content: space-between; align-items: center; }
+  .brand-mark { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; color: #1f2329; letter-spacing: 0.02em; }
+  .brand-icon { width: 20px; height: 20px; display: block; flex-shrink: 0; }
 </style>
 </head>
 <body>
 ${options?.selectedOnly ? '' : `<h1>${escapeXml(doc.title || '无标题文档')}</h1>`}
 ${renderList(nodesToRender)}
-<div class="footer"><span>由 随记 导出</span><span>${new Date().toLocaleDateString('zh-CN')}</span></div>
+<div class="footer">
+  <span>${exportTimestamp}</span>
+  <span class="brand-mark">
+    <svg class="brand-icon" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+      <rect x="2" y="2" width="28" height="28" rx="7" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+      <circle cx="9.5" cy="10.5" r="1.7" fill="#0f172a"/>
+      <rect x="13" y="9.2" width="11" height="2.6" rx="1.3" fill="#0f172a"/>
+      <line x1="9.5" y1="13" x2="9.5" y2="21.5" stroke="#cbd5e1" stroke-width="1.4" stroke-linecap="round"/>
+      <circle cx="14" cy="16.5" r="1.4" fill="#475569"/>
+      <rect x="17" y="15.5" width="7" height="2.1" rx="1.05" fill="#64748b"/>
+      <circle cx="14" cy="21.5" r="1.4" fill="#5265ff"/>
+      <rect x="17" y="20.5" width="5.5" height="2.1" rx="1.05" fill="#94a3b8"/>
+      <path d="M24.2 5.2 L24.8 6.8 L26.4 7.4 L24.8 8.0 L24.2 9.6 L23.6 8.0 L22.0 7.4 L23.6 6.8 Z" fill="#5265ff"/>
+    </svg>
+    <span>随记</span>
+  </span>
+</div>
 </body>
 </html>`;
 }
@@ -223,34 +245,217 @@ export function parseOpml(xmlText: string, fallbackTitle: string): { title: stri
   };
 }
 
+export interface ParsedObsidianResult {
+  title: string;
+  nodes: OutlineNode[];
+  tags: string[];
+  category?: string;
+}
+
 /**
- * Import Markdown into hierarchical OutlineNodes
+ * Strip YAML frontmatter (Obsidian / Logseq / Hexo) and extract title / tags / category
  */
-export function parseMarkdown(mdText: string, fallbackTitle: string): { title: string; nodes: OutlineNode[] } {
-  const lines = mdText.replace(/\r\n/g, '\n').split('\n');
-  let title = fallbackTitle.replace(/\.(md|markdown|txt)$/i, '');
+function extractFrontmatter(raw: string): {
+  body: string;
+  fmTitle?: string;
+  tags: string[];
+  category?: string;
+} {
+  const normalized = raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const fmMatch = normalized.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+  if (!fmMatch) return { body: normalized, tags: [] };
+
+  const fmText = fmMatch[1];
+  const body = normalized.slice(fmMatch[0].length);
+  let fmTitle: string | undefined;
+  let category: string | undefined;
+  const tags: string[] = [];
+
+  const lines = fmText.split('\n');
+  let inTagsList = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (inTagsList) {
+      const listItem = trimmed.match(/^-\s+(.+)$/);
+      if (listItem) {
+        const t = listItem[1].trim().replace(/^["'#]+|["']+$/g, '');
+        if (t) tags.push(t);
+        continue;
+      }
+      inTagsList = false;
+    }
+
+    const kv = trimmed.match(/^([a-zA-Z0-9_\-\u4e00-\u9fa5]+)\s*:\s*(.*)$/);
+    if (!kv) continue;
+    const key = kv[1].toLowerCase();
+    const val = kv[2].trim();
+
+    if (key === 'title' && val) {
+      fmTitle = val.replace(/^["']|["']$/g, '').trim();
+    } else if ((key === 'category' || key === 'categories' || key === '分类') && val) {
+      category = val.replace(/^\[|\]$/g, '').split(',')[0]?.replace(/^["']|["']$/g, '').trim() || undefined;
+    } else if (key === 'tags' || key === 'tag' || key === '标签') {
+      if (!val) {
+        inTagsList = true;
+      } else if (val.startsWith('[')) {
+        val
+          .replace(/^\[|\]$/g, '')
+          .split(',')
+          .forEach((part) => {
+            const t = part.trim().replace(/^["'#]+|["']+$/g, '');
+            if (t) tags.push(t);
+          });
+      } else {
+        val.split(/[,\s]+/).forEach((part) => {
+          const t = part.trim().replace(/^["'#]+|["']+$/g, '');
+          if (t) tags.push(t);
+        });
+      }
+    }
+  }
+
+  return { body, fmTitle, tags: Array.from(new Set(tags)), category };
+}
+
+/**
+ * Clean Notion UUID suffix (e.g. "My Note 9f8e7d6c...") and file extension
+ */
+export function cleanImportedDocTitle(fileName: string): string {
+  return fileName
+    .replace(/\.(md|markdown|txt|opml|html|htm|docx)$/i, '')
+    .replace(/\s+[0-9a-f]{32}$/i, '')
+    .trim() || '无标题文档';
+}
+
+/**
+ * Import Markdown / Obsidian / Logseq / Notion notes into hierarchical OutlineNodes,
+ * preserving YAML frontmatter tags, fenced code blocks, callouts, and resolved local images.
+ */
+export function parseObsidianMarkdown(
+  mdText: string,
+  fallbackTitle: string,
+  resolvedImages?: Record<string, string>
+): ParsedObsidianResult {
+  const { body, fmTitle, tags, category } = extractFrontmatter(mdText);
+  const lines = body.split('\n');
+  let title = fmTitle || cleanImportedDocTitle(fallbackTitle);
   const rootNodes: OutlineNode[] = [];
   const stack: { indent: number; node: OutlineNode }[] = [];
 
+  const attachImageToLastOrNew = (dataUrl: string, caption?: string) => {
+    if (stack.length > 0 && !caption) {
+      const prev = stack[stack.length - 1].node;
+      const imgs = prev.images ? [...prev.images] : prev.image ? [prev.image] : [];
+      imgs.push(dataUrl);
+      prev.images = imgs;
+      prev.image = imgs[0];
+      return;
+    }
+    const imgNode = createNode(caption || '', { image: dataUrl, images: [dataUrl] });
+    if (stack.length > 0 && stack[stack.length - 1].indent < 0) {
+      stack[stack.length - 1].node.children.push(imgNode);
+    } else {
+      rootNodes.push(imgNode);
+    }
+  };
+
+  let inCodeFence = false;
+  let codeFenceLines: string[] = [];
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (!line.trim()) continue;
 
-    // First H1 becomes document title if at top
+    // Fenced code block
+    if (/^\s*```/.test(line)) {
+      if (!inCodeFence) {
+        inCodeFence = true;
+        codeFenceLines = [line.trim()];
+      } else {
+        codeFenceLines.push('```');
+        inCodeFence = false;
+        const codeText = codeFenceLines.join('\n');
+        const codeNode = createNode(codeText, { blockBg: 'gray' });
+        if (stack.length > 0) {
+          stack[stack.length - 1].node.children.push(codeNode);
+        } else {
+          rootNodes.push(codeNode);
+        }
+        codeFenceLines = [];
+      }
+      continue;
+    }
+    if (inCodeFence) {
+      codeFenceLines.push(line);
+      continue;
+    }
+
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+
+    // Standalone Obsidian image embed: ![[img.png]] or ![[img.png|400]]
+    const wikiImgOnly = trimmed.match(/^!\[\[([^\]]+)\]\]$/);
+    if (wikiImgOnly) {
+      const ref = wikiImgOnly[1].trim();
+      const dataUrl = resolvedImages?.[ref];
+      if (dataUrl) {
+        attachImageToLastOrNew(dataUrl);
+        continue;
+      }
+    }
+
+    // Standalone Markdown image: ![alt](path)
+    const mdImgOnly = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    if (mdImgOnly) {
+      const alt = mdImgOnly[1].trim();
+      const ref = mdImgOnly[2].trim().replace(/^<|>$/g, '');
+      const dataUrl = resolvedImages?.[ref];
+      if (dataUrl) {
+        attachImageToLastOrNew(dataUrl, alt || undefined);
+        continue;
+      }
+    }
+
+    // First H1 becomes document title if at top and no frontmatter title
     const h1 = line.match(/^#\s+(.+)$/);
     if (h1 && rootNodes.length === 0) {
-      title = h1[1].trim();
+      if (!fmTitle) title = h1[1].trim();
       continue;
     }
 
     // Headings H2-H4
-    const headingMatch = line.match(/^(#{2,4})\s+(.+)$/);
+    const headingMatch = line.match(/^(#{2,6})\s+(.+)$/);
     if (headingMatch) {
       const level = Math.min(headingMatch[1].length - 1, 3) as 1 | 2 | 3;
       const node = createNode(headingMatch[2].trim(), { heading: level });
       rootNodes.push(node);
       stack.length = 0;
       stack.push({ indent: -1, node });
+      continue;
+    }
+
+    // Obsidian Callout: > [!note] Title
+    const calloutMatch = line.match(/^\s*>\s*\[!([a-zA-Z]+)\][+-]?\s*(.*)$/);
+    if (calloutMatch) {
+      const kind = calloutMatch[1].toLowerCase();
+      const calloutTitle = calloutMatch[2].trim() || kind.toUpperCase();
+      const bgMap: Record<string, OutlineNode['blockBg']> = {
+        note: 'blue',
+        info: 'blue',
+        tip: 'green',
+        hint: 'green',
+        success: 'green',
+        warning: 'yellow',
+        caution: 'yellow',
+        danger: 'pink',
+        error: 'pink',
+        important: 'purple',
+        example: 'purple',
+      };
+      const node = createNode(calloutTitle, { blockBg: bgMap[kind] || 'blue' });
+      rootNodes.push(node);
+      stack.length = 0;
+      stack.push({ indent: 0, node });
       continue;
     }
 
@@ -273,6 +478,8 @@ export function parseMarkdown(mdText: string, fallbackTitle: string): { title: s
         completed = cbMatch[1].toLowerCase() === 'x';
         text = cbMatch[2];
       }
+      // Clean Obsidian [[Target|Alias]] -> [[Target]] (Alias) or Alias
+      text = text.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2 ([[$1]])');
       const node = createNode(text, { completed });
 
       while (stack.length > 0 && stack[stack.length - 1].indent >= indent) {
@@ -287,8 +494,9 @@ export function parseMarkdown(mdText: string, fallbackTitle: string): { title: s
       continue;
     }
 
-    // Plain paragraph
-    const node = createNode(line.trim());
+    // Plain paragraph (also extract inline #tags if not a URL)
+    const cleanedLine = trimmed.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2 ([[$1]])');
+    const node = createNode(cleanedLine);
     rootNodes.push(node);
     stack.length = 0;
     stack.push({ indent: 0, node });
@@ -297,7 +505,17 @@ export function parseMarkdown(mdText: string, fallbackTitle: string): { title: s
   return {
     title,
     nodes: rootNodes.length > 0 ? rootNodes : [createNode('')],
+    tags,
+    category: category || tags[0],
   };
+}
+
+/**
+ * Import Markdown into hierarchical OutlineNodes
+ */
+export function parseMarkdown(mdText: string, fallbackTitle: string): { title: string; nodes: OutlineNode[] } {
+  const { title, nodes } = parseObsidianMarkdown(mdText, fallbackTitle);
+  return { title, nodes };
 }
 
 export function createDocumentFromImport(

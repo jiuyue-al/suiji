@@ -21,6 +21,10 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize2,
+  Share2,
+  Copy,
+  Download,
+  Check,
 } from 'lucide-react';
 import { StickyNote, StickyNoteCustomTheme, StickyNoteStyle } from '../types';
 import { DEFAULT_AI_PROVIDERS, useWorkspaceStore } from '../store/useWorkspaceStore';
@@ -28,6 +32,20 @@ import { createNode } from '../utils/tree';
 import { computePopupPosition } from '../utils/colors';
 import { callAIChat } from '../utils/aiClient';
 import { CloverAIIcon } from './CloverAIIcon';
+import { TodoListPanel } from './TodoListPanel';
+import { MobileTodoChecklistView } from './MobileTodoChecklistView';
+import { useIsMobile } from '../utils/platform';
+import {
+  copyShareCardPng,
+  renderStickyNoteShareCard,
+  saveShareCardPng,
+} from '../utils/stickyShareImage';
+import {
+  loadSavedQuickGlassCfg,
+  normalizeQuickGlassCfg,
+  QUICK_GLASS_STORAGE_KEY,
+  type QuickGlassConfig,
+} from './QuickNotePopup';
 
 interface PaperPalette {
   id: StickyNote['color'];
@@ -113,8 +131,18 @@ function randomRotation(): number {
 }
 
 export const StickyNotesView: React.FC = () => {
+  const isMobile = useIsMobile();
+  if (isMobile) {
+    return <MobileTodoChecklistView />;
+  }
+  return <DesktopStickyNotesView />;
+};
+
+const DesktopStickyNotesView: React.FC = () => {
   const {
     stickyNotes,
+    todoItems,
+    setTodoItems,
     theme,
     settings,
     sidePreviewDocId,
@@ -183,6 +211,12 @@ export const StickyNotesView: React.FC = () => {
     startY: number;
     origCamX: number;
     origCamY: number;
+  } | null>(null);
+
+  const [shareCardModal, setShareCardModal] = useState<{
+    dataUrl: string;
+    filename: string;
+    status?: string;
   } | null>(null);
 
   const [canvasMenu, setCanvasMenu] = useState<{
@@ -798,23 +832,101 @@ export const StickyNotesView: React.FC = () => {
     };
   }, [settings.stickyWallBg, settings.stickyWallColor, isDark]);
 
+  const [stickySubTab, setStickySubTab] = useState<'wall' | 'todo'>('wall');
+  const [quickGlassCfg, setQuickGlassCfg] = useState<QuickGlassConfig>(loadSavedQuickGlassCfg);
+  useEffect(() => {
+    let glassBc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        glassBc = new BroadcastChannel('suiji-quicknote-glass-sync');
+        glassBc.onmessage = (ev) => {
+          if (ev.data?.type === 'glass' && ev.data.cfg) {
+            setQuickGlassCfg(normalizeQuickGlassCfg(ev.data.cfg));
+          }
+        };
+      }
+    } catch {
+      // ignore
+    }
+    const offIpc = window.electronAPI?.onQuickNoteGlassSynced?.((cfg) => {
+      const normalized = normalizeQuickGlassCfg(cfg);
+      setQuickGlassCfg(normalized);
+      try {
+        localStorage.setItem(QUICK_GLASS_STORAGE_KEY, JSON.stringify(normalized));
+      } catch {
+        // ignore
+      }
+    });
+    return () => {
+      if (glassBc) glassBc.close();
+      if (offIpc) offIpc();
+    };
+  }, []);
+  const updateQuickGlass = (patch: Partial<QuickGlassConfig>) => {
+    setQuickGlassCfg((prev) => {
+      const next = normalizeQuickGlassCfg({ ...prev, ...patch });
+      try {
+        localStorage.setItem(QUICK_GLASS_STORAGE_KEY, JSON.stringify(next));
+        if (typeof BroadcastChannel !== 'undefined') {
+          const ch = new BroadcastChannel('suiji-quicknote-glass-sync');
+          ch.postMessage({ type: 'glass', cfg: next });
+          ch.close();
+        }
+        void window.electronAPI?.quickNoteCommit?.({
+          action: 'set-glass',
+          cfg: next,
+        });
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+  const pendingTodoCount = useMemo(
+    () => todoItems.filter((t) => t.repeat !== 'none' || !t.completed).length,
+    [todoItems]
+  );
+
   const ctxNote = canvasMenu?.noteId ? stickyNotes.find((n) => n.id === canvasMenu.noteId) ?? null : null;
 
   return (
     <div className="flex-1 h-full flex flex-col bg-[#f7f5f0] dark:bg-[#141518] overflow-hidden animate-fade-slide">
-      {/* Compact Header Bar */}
-      <div className="relative z-30 px-4 sm:px-6 py-3 border-b border-black/5 dark:border-white/10 bg-white/90 dark:bg-slate-900/90 backdrop-blur flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div>
-          <h1 className="text-base font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-            灵感便利贴墙
-            <span className="text-[11px] font-normal text-slate-400">({stickyNotes.length})</span>
+      {/* Compact Header Bar — Fixed title & switch position so toggling Wall <-> Todo NEVER jumps! */}
+      <div className="relative z-30 px-4 sm:px-6 h-14 border-b border-black/5 dark:border-white/10 bg-white/90 dark:bg-slate-900/90 backdrop-blur flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
+          <h1 className="text-base font-bold text-slate-900 dark:text-slate-50 whitespace-nowrap">
+            便利贴速记
           </h1>
-          <p className="hidden sm:block text-[11px] text-slate-400">
-            无限画布 · 拖空白处平移 · 滚轮缩放 · 右键贴便签 · 按住顶部丝滑拖动
-          </p>
+          <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setStickySubTab('wall')}
+              className={`rounded-lg px-3 py-1 font-medium whitespace-nowrap transition ${
+                stickySubTab === 'wall'
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+            >
+              便利贴墙
+              <span className="ml-1 text-[10px] opacity-60 tabular-nums">{stickyNotes.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStickySubTab('todo')}
+              className={`rounded-lg px-3 py-1 font-medium whitespace-nowrap transition ${
+                stickySubTab === 'todo'
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+            >
+              待办清单
+              <span className="ml-1 text-[10px] opacity-60 tabular-nums">{pendingTodoCount}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="w-full sm:w-auto flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        {stickySubTab === 'wall' && (
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           <div className="relative flex items-center shrink-0">
             <Search className="size-3.5 text-slate-400 absolute left-2.5" />
             <input
@@ -853,17 +965,25 @@ export const StickyNotesView: React.FC = () => {
             <SlidersHorizontal className="size-3.5" /> 设置
           </button>
 
-          {wallSettingsOpen &&
-            createPortal(
-              <>
-                <div
-                  className="fixed inset-0 z-[105] bg-slate-950/15"
-                  onClick={() => setWallSettingsOpen(false)}
-                />
-                <aside
-                  onClick={(e) => e.stopPropagation()}
-                  className="fixed top-0 right-0 bottom-0 z-[110] w-[328px] max-w-[92vw] border-l border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl flex flex-col text-xs animate-slide-from-right"
-                >
+          {createPortal(
+            <div
+              aria-hidden={!wallSettingsOpen}
+              className={`fixed inset-0 z-[105] transition-opacity duration-220 ease-out ${
+                wallSettingsOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+              }`}
+            >
+              <div
+                className="absolute inset-0 bg-slate-950/12"
+                onClick={() => setWallSettingsOpen(false)}
+              />
+              <aside
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  right: wallSettingsOpen ? 0 : -344,
+                  transition: 'right 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+                className="fixed top-0 bottom-0 z-[110] w-[328px] max-w-[92vw] border-l border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl flex flex-col text-xs"
+              >
                   <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
                     <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                       便利贴设置与样式台
@@ -1117,19 +1237,120 @@ export const StickyNotesView: React.FC = () => {
 
                       <div>
                         <div className="flex justify-between text-[11px] mb-1 text-slate-500">
-                          <span>便签字号</span>
-                          <span className="tabular-nums font-mono">{settings.stickyFontSize ?? 14}px</span>
+                          <span>便签与浮动窗字号</span>
+                          <span className="tabular-nums font-mono">{settings.stickyFontSize ?? 16}px</span>
                         </div>
                         <input
                           type="range"
-                          min={11}
-                          max={20}
+                          min={12}
+                          max={24}
                           step={1}
-                          value={settings.stickyFontSize ?? 14}
-                          onChange={(e) => updateSettings({ stickyFontSize: Number(e.target.value) })}
+                          value={settings.stickyFontSize ?? 16}
+                          onChange={(e) => {
+                            const nextSz = Number(e.target.value);
+                            updateSettings({ stickyFontSize: nextSz });
+                            try {
+                              localStorage.setItem('suiji-sticky-font-size', String(nextSz));
+                              if (typeof BroadcastChannel !== 'undefined') {
+                                const ch = new BroadcastChannel('suiji-sticky-font-sync');
+                                ch.postMessage({ type: 'font-size', size: nextSz });
+                                ch.close();
+                              }
+                            } catch {
+                              // ignore
+                            }
+                          }}
                           className="w-full accent-[var(--ui-accent)]"
                         />
                       </div>
+
+                      {/* Desktop-only Floating Quick-Note Window Native Glass Material Tuning */}
+                      {Boolean(window.electronAPI?.toggleQuickNote) && (
+                        <div className="pt-2.5 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                          <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                            桌面浮动速记窗 · 系统毛玻璃质感
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                            {(
+                              [
+                                {
+                                  id: 'clear',
+                                  label: /Mac/i.test(navigator.platform || navigator.userAgent)
+                                    ? '通透毛玻璃'
+                                    : '冰透玻璃',
+                                  opacity: 0.12,
+                                },
+                                {
+                                  id: 'frosted',
+                                  label: /Mac/i.test(navigator.platform || navigator.userAgent)
+                                    ? '系统磨砂'
+                                    : '柔雾磨砂',
+                                  opacity: 0.38,
+                                },
+                                { id: 'solid', label: '实色便签', opacity: quickGlassCfg.opacity },
+                              ] as const
+                            ).map((preset) => (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() =>
+                                  updateQuickGlass({
+                                    mode: preset.id,
+                                    opacity: preset.id === 'solid' ? quickGlassCfg.opacity : preset.opacity,
+                                  })
+                                }
+                                className={`rounded-lg py-1.5 px-1 whitespace-nowrap font-medium border transition ${
+                                  quickGlassCfg.mode === preset.id
+                                    ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)]'
+                                    : isDark
+                                    ? 'border-white/15 text-[#d2d6de] hover:bg-white/10'
+                                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          {quickGlassCfg.mode !== 'solid' ? (
+                            <div>
+                              <div className="flex justify-between text-[11px] mb-1 text-slate-500">
+                                <span>柔雾浓度</span>
+                                <span className="tabular-nums font-mono">{Math.round(quickGlassCfg.opacity * 100)}%</span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0}
+                                max={85}
+                                step={1}
+                                value={Math.round(quickGlassCfg.opacity * 100)}
+                                onChange={(e) => updateQuickGlass({ opacity: Number(e.target.value) / 100 })}
+                                className="w-full accent-[var(--ui-accent)] cursor-pointer"
+                              />
+                            </div>
+                          ) : (
+                            <div>
+                              <div className="flex justify-between text-[11px] mb-1 text-slate-500">
+                                <span>窗口不透明度</span>
+                                <span className="tabular-nums font-mono">
+                                  {Math.round(quickGlassCfg.windowOpacity * 100)}%
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={45}
+                                max={100}
+                                step={1}
+                                value={Math.round(quickGlassCfg.windowOpacity * 100)}
+                                onChange={(e) =>
+                                  updateQuickGlass({ windowOpacity: Number(e.target.value) / 100 })
+                                }
+                                className="w-full accent-[var(--ui-accent)] cursor-pointer"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       <label className="flex items-center justify-between cursor-pointer pt-1">
                         <span className="text-slate-700 dark:text-slate-200">手账轻微倾斜效果</span>
@@ -1143,9 +1364,9 @@ export const StickyNotesView: React.FC = () => {
                     </div>
                   </div>
                 </aside>
-              </>,
-              document.body
-            )}
+            </div>,
+            document.body
+          )}
 
           <div className="relative">
             <button
@@ -1208,8 +1429,15 @@ export const StickyNotesView: React.FC = () => {
             <Plus className="size-3.5" /> 贴一张便利贴
           </button>
         </div>
+        )}
       </div>
 
+      {stickySubTab === 'todo' ? (
+        <div className="flex-1 flex flex-col min-h-0 bg-[var(--app-bg)]">
+          <TodoListPanel items={todoItems} onChange={setTodoItems} />
+        </div>
+      ) : (
+      <>
       {/* Infinite GPU-Accelerated 2D Dotted Stationery Canvas */}
       <div
         ref={canvasRef}
@@ -1345,7 +1573,7 @@ export const StickyNotesView: React.FC = () => {
                         ? 'rgba(255, 255, 255, 0.16)'
                         : 'rgba(203, 213, 225, 0.78)'
                       : undefined),
-                  fontSize: `${settings.stickyFontSize ?? 14}px`,
+                  fontSize: `${settings.stickyFontSize ?? 16}px`,
                   transform: isDraggingThis
                     ? 'scale(1.015)'
                     : settings.stickyTilt === true
@@ -1990,6 +2218,15 @@ export const StickyNotesView: React.FC = () => {
                   </label>
                 </div>
                 <div className="flex items-center gap-1.5 px-2.5 pb-1.5">
+                  <button
+                    type="button"
+                    title="纯粹白"
+                    onClick={() => {
+                      updateStickyNote(ctxNote.id, { customBg: '#ffffff' });
+                      setCanvasMenu(null);
+                    }}
+                    className="w-4 h-4 rounded-full border border-slate-300 bg-white"
+                  />
                   {PAPER_PALETTES.map((p) => (
                     <button
                       key={p.id}
@@ -2005,6 +2242,26 @@ export const StickyNotesView: React.FC = () => {
                   ))}
                 </div>
                 <div className="my-1 h-px bg-slate-100 dark:bg-slate-800" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = ctxNote;
+                    setCanvasMenu(null);
+                    void renderStickyNoteShareCard({
+                      title: target.title,
+                      content: target.content,
+                      color: target.color,
+                      style: target.style,
+                      customBg: target.customTheme?.bg,
+                      createdAt: target.createdAt,
+                    }).then(({ dataUrl, filename }) => {
+                      setShareCardModal({ dataUrl, filename });
+                    });
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--ui-accent-soft)] hover:text-[var(--ui-accent-text)] font-medium"
+                >
+                  <Share2 className="w-3.5 h-3.5" /> 生成随记分享卡片图
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -2083,6 +2340,83 @@ export const StickyNotesView: React.FC = () => {
         </>,
         document.body
       )}
+      </>
+      )}
+
+      {/* Share Card Preview Modal: Copy to Clipboard OR Save as PNG */}
+      {shareCardModal &&
+        createPortal(
+          <div
+            data-floating-panel="true"
+            className="fixed inset-0 z-[210] flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              if (e.target === e.currentTarget) setShareCardModal(null);
+            }}
+          >
+            <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden animate-pop">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                  随记分享卡片
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShareCardModal(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 bg-slate-50/80 dark:bg-slate-950/50 flex items-center justify-center max-h-[60vh] overflow-auto">
+                <img
+                  src={shareCardModal.dataUrl}
+                  alt="随记分享卡片预览"
+                  className="max-h-[52vh] w-auto rounded-xl shadow-md border border-black/5"
+                />
+              </div>
+              <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400 min-h-[16px]">
+                  {shareCardModal.status || ''}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await copyShareCardPng(shareCardModal.dataUrl);
+                      setShareCardModal((prev) =>
+                        prev ? { ...prev, status: ok ? '已复制图片到剪贴板' : '复制失败，请尝试保存为文件' } : null
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap transition"
+                  >
+                    {shareCardModal.status?.includes('已复制') ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    复制图片
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await saveShareCardPng(shareCardModal.dataUrl, shareCardModal.filename);
+                      if (!res.canceled) {
+                        setShareCardModal((prev) =>
+                          prev ? { ...prev, status: res.ok ? '已保存为 PNG 文件' : '保存失败' } : null
+                        );
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ui-accent)] text-white px-3.5 py-2 text-xs font-semibold hover:opacity-90 whitespace-nowrap transition"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    保存为 PNG 文件
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

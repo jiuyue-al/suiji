@@ -11,11 +11,11 @@ import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { DocumentsOverview } from './components/DocumentsOverview';
 import { OutlineEditor } from './components/OutlineEditor';
-import { MindMapView } from './components/MindMapView';
-import { WhiteboardView } from './components/WhiteboardView';
+const MindMapView = React.lazy(() => import('./components/MindMapView').then((m) => ({ default: m.MindMapView })));
+const WhiteboardView = React.lazy(() => import('./components/WhiteboardView').then((m) => ({ default: m.WhiteboardView })));
 import { ProjectBoardView } from './components/ProjectBoardView';
 import { StickyNotesView } from './components/StickyNotesView';
-import { PageGraphView } from './components/PageGraphView';
+const PageGraphView = React.lazy(() => import('./components/PageGraphView').then((m) => ({ default: m.PageGraphView })));
 import { TemplateGalleryView } from './components/TemplateGalleryView';
 import { SidePreviewDrawer } from './components/SidePreviewDrawer';
 import { AIAssistantDrawer } from './components/AIAssistantDrawer';
@@ -31,18 +31,17 @@ import { AICreateView } from './components/AICreateView';
 import { ShareModal } from './components/ShareModal';
 import { ImageLightbox } from './components/ImageLightbox';
 import { OnboardingWizard } from './components/OnboardingWizard';
-import { QuickNotePopup } from './components/QuickNotePopup';
-import { SpotlightPopup } from './components/SpotlightPopup';
-import { LayerNavPopup } from './components/LayerNavPopup';
-import { SnipOverlay } from './components/SnipOverlay';
-import { PinImageWindow } from './components/PinImageWindow';
-import { RefBoardView } from './components/RefBoardView';
-import { VinylStudioView } from './components/VinylStudioView';
+import { InteractiveTourOverlay } from './components/InteractiveTourOverlay';
+const RefBoardView = React.lazy(() => import('./components/RefBoardView').then((m) => ({ default: m.RefBoardView })));
+const VinylStudioView = React.lazy(() => import('./components/VinylStudioView').then((m) => ({ default: m.VinylStudioView })));
+import { PasswordVaultView } from './components/PasswordVaultView';
+import { TodoReminderWatcher } from './components/TodoReminderWatcher';
 import { CloverAIIcon } from './components/CloverAIIcon';
 import { GlobalVoiceButton } from './components/GlobalVoiceButton';
 import { getEffectiveShortcut, matchesShortcut, toElectronAccelerator } from './utils/shortcuts';
 import { applyUiThemePalette, setActiveCustomTagColors, setActiveTagColorScheme, setActiveUiSaturation } from './utils/colors';
 import { applyGlobalFontSettings } from './utils/fonts';
+import { applyGlobalDomLanguage } from './utils/domI18n';
 import { DEFAULT_AI_PROVIDERS } from './store/useWorkspaceStore';
 import { createDocumentFromImport } from './utils/importExport';
 import { stripHtml } from './utils/tree';
@@ -94,19 +93,6 @@ class AppErrorBoundary extends React.Component<
 }
 
 export const App: React.FC = () => {
-  if (IS_QUICKNOTE_POPUP) {
-    return <QuickNotePopup />;
-  }
-  if (IS_SPOTLIGHT_POPUP) {
-    return <SpotlightPopup />;
-  }
-  if (typeof window !== 'undefined') {
-    const mode = new URLSearchParams(window.location.search).get('mode');
-    if (mode === 'layer-nav') return <LayerNavPopup />;
-    if (mode === 'snip-overlay') return <SnipOverlay />;
-    if (mode === 'pin-image') return <PinImageWindow />;
-    if (mode === 'ref-board') return <RefBoardView detached />;
-  }
   return (
     <AppErrorBoundary>
       <MainApp />
@@ -297,6 +283,11 @@ const MainApp: React.FC = () => {
   setActiveCustomTagColors(settings.customTagColors);
   setActiveUiSaturation(settings.uiSaturation);
 
+  useEffect(() => {
+    const lang = settings.language ?? 'zh-CN';
+    document.documentElement.lang = lang === 'en' ? 'en' : lang === 'zh-TW' ? 'zh-Hant' : 'zh-CN';
+  }, [settings.language]);
+
   // Apply UI theme palette, global color saturation & overall surface shell CSS variables globally
   useEffect(() => {
     applyUiThemePalette(
@@ -307,6 +298,24 @@ const MainApp: React.FC = () => {
       settings.customUiSurface,
       settings.uiSaturation
     );
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('suiji-ui-theme-sync');
+        ch.postMessage({
+          type: 'ui-theme',
+          isDark: theme === 'dark',
+          uiPalette: settings.uiPalette,
+          customUiPalette: settings.customUiPalette,
+          uiSurface: settings.uiSurface,
+          customUiSurface: settings.customUiSurface,
+          uiSaturation: settings.uiSaturation,
+          settings,
+        });
+        ch.close();
+      }
+    } catch {
+      // ignore
+    }
   }, [
     settings.uiPalette,
     settings.customUiPalette,
@@ -353,6 +362,17 @@ const MainApp: React.FC = () => {
   useEffect(() => {
     applyGlobalFontSettings(settings);
   }, [settings.fontFamily, settings.fontScope, settings.fontWeight, settings.customFonts]);
+
+  // Apply global UI language (zh-CN / zh-TW / en / zh-EN) across the entire app & portals
+  useEffect(() => {
+    const lang = settings.language ?? 'zh-CN';
+    try {
+      localStorage.setItem('suiji-ui-language', lang);
+    } catch {
+      // ignore
+    }
+    applyGlobalDomLanguage(lang);
+  }, [settings.language, hydrated]);
 
   // Sync global shortcuts (Spotlight, Screenshot F1, Pin Clipboard F3, QuickNote, Main Window) to Electron
   useEffect(() => {
@@ -680,8 +700,13 @@ const MainApp: React.FC = () => {
   // Receive creates/updates/deletes committed from the floating QuickNote window
   useEffect(() => {
     const offCommit = window.electronAPI?.onQuickNoteCommit?.((payload) => {
+      if (payload.action === 'sync-todos' && Array.isArray(payload.todos)) {
+        useWorkspaceStore.getState().setTodoItems(payload.todos);
+        return;
+      }
       if (payload.action === 'create') {
         addStickyNote(payload.content ?? '', payload.color ?? 'yellow', {
+          id: payload.id,
           title: payload.title,
           style: payload.style ?? 'memo',
         });
@@ -982,22 +1007,61 @@ const MainApp: React.FC = () => {
       )}
 
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {!presentationMode && sidebarOpen && !isMobile && !(isTablet && typeof window !== 'undefined' && window.innerWidth < 1024) && <Sidebar />}
-        {!presentationMode && sidebarOpen && (isMobile || (isTablet && typeof window !== 'undefined' && window.innerWidth < 1024)) && (
-          <div className="fixed inset-0 z-[80] flex">
-            <div className="relative z-10 h-full shadow-2xl max-w-[82vw] flex">
+        {/* Desktop Sidebar with symmetric 0fr <-> 1fr grid slide transition (smooth on BOTH expand & collapse, zero transform when open so ClearType stays 100% sharp) */}
+        {!presentationMode && !isMobile && !(isTablet && typeof window !== 'undefined' && window.innerWidth < 1024) && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: sidebarOpen ? '1fr' : '0fr',
+              opacity: sidebarOpen ? 1 : 0,
+              transition: 'grid-template-columns 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+            }}
+            aria-hidden={!sidebarOpen}
+            className={`shrink-0 h-full overflow-hidden ${sidebarOpen ? '' : 'pointer-events-none'}`}
+          >
+            <div className="min-w-0 h-full overflow-hidden flex">
               <Sidebar />
             </div>
+          </div>
+        )}
+        {/* Mobile / Narrow Tablet Overlay Drawer with full-screen backdrop & clean visibility cutoff */}
+        {!presentationMode && (isMobile || (isTablet && typeof window !== 'undefined' && window.innerWidth < 1024)) && (
+          <div
+            style={{
+              visibility: sidebarOpen ? 'visible' : 'hidden',
+              transition: sidebarOpen ? 'visibility 0s linear 0s' : 'visibility 0s linear 260ms',
+            }}
+            aria-hidden={!sidebarOpen}
+            className={`fixed inset-0 z-[80] ${sidebarOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}
+          >
+            {/* Full-viewport backdrop (never flex-1 beside translated drawer, preventing vertical split seam) */}
             <div
               onClick={() => setSidebarOpen(false)}
-              className="flex-1 bg-slate-900/40 backdrop-blur-[2px]"
+              className={`absolute inset-0 bg-slate-900/35 transition-opacity duration-200 ${
+                sidebarOpen ? 'opacity-100' : 'opacity-0'
+              }`}
             />
+            <div
+              style={{
+                transform: sidebarOpen ? 'translateX(0)' : 'translateX(-104%)',
+                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+              className={`absolute left-0 top-0 bottom-0 z-10 max-w-[82vw] flex ${
+                sidebarOpen ? 'shadow-2xl' : 'shadow-none'
+              }`}
+            >
+              <Sidebar />
+            </div>
           </div>
         )}
 
         <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
           {!presentationMode && !isMobile && <TabBar />}
-          <main className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+          <main
+            data-tour={mainView === 'editor' ? 'outline-editor' : undefined}
+            className="flex-1 flex min-w-0 min-h-0 overflow-hidden"
+          >
+            <React.Suspense fallback={null}>
             {mainView === 'home' && <DocumentsOverview />}
             {mainView === 'kanban' && <ProjectBoardView />}
             {mainView === 'notes' && <StickyNotesView />}
@@ -1005,7 +1069,9 @@ const MainApp: React.FC = () => {
             {mainView === 'templates' && <TemplateGalleryView />}
             {mainView === 'ai-create' && <AICreateView />}
             {mainView === 'refboard' && <RefBoardView />}
-            {mainView === 'vinyl' && <VinylStudioView />}
+            {mainView === 'vinyl' && !isMobile && <VinylStudioView />}
+            {mainView === 'vinyl' && isMobile && <DocumentsOverview />}
+            {mainView === 'passwords' && <PasswordVaultView />}
             {mainView === 'profile' && <MobileProfileView />}
             {mainView === 'editor' && (
               <>
@@ -1048,6 +1114,7 @@ const MainApp: React.FC = () => {
                 )}
               </>
             )}
+            </React.Suspense>
           </main>
         </div>
 
@@ -1069,9 +1136,9 @@ const MainApp: React.FC = () => {
       <CommandPalette />
       <SettingsModal />
       <AboutModal />
-      <VinylPlayerModal />
-      <AchievementToast />
-      {easterEggOpen && (
+      {!isMobile && <VinylPlayerModal />}
+      {!isMobile && <AchievementToast />}
+      {!isMobile && easterEggOpen && (
         <SuijiEasterEgg triggerCount={easterEggCount} onDone={closeEasterEgg} />
       )}
       <AICreateModal />
@@ -1082,6 +1149,7 @@ const MainApp: React.FC = () => {
         onClose={() => setLightboxState(null)}
       />
       <OnboardingWizard />
+      <InteractiveTourOverlay />
 
       {/* Bottom-Right Floating Voice Button (shown on non-Outline & non-AI-Create views) */}
       {!isMobile &&
@@ -1111,6 +1179,8 @@ const MainApp: React.FC = () => {
       )}
 
       {/* Global Full-Screen Image Lightbox (Whiteboard / Outline / MindMap double-click preview) */}
+      <TodoReminderWatcher />
+
       {lightboxImg && (
         <ImageLightbox
           src={lightboxImg.src}

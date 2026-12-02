@@ -15,6 +15,7 @@ import {
   Sparkles,
   Kanban,
   StickyNote,
+  ListTodo,
   Share2,
   LayoutTemplate,
   MoreHorizontal,
@@ -29,6 +30,7 @@ import {
   Upload,
   GitMerge,
   Disc3,
+  KeyRound,
 } from 'lucide-react';
 import { FolderItem } from '../types';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
@@ -125,6 +127,10 @@ export const Sidebar: React.FC = () => {
 
   const activeDocs = documents.filter((d) => !d.deleted);
   const trashedDocs = documents.filter((d) => d.deleted);
+  const passwordCount = useWorkspaceStore((s) => s.passwordEntries.length);
+  const pendingTodoCount = useWorkspaceStore(
+    (s) => s.todoItems.filter((t) => (t.status ? t.status === 'todo' : !t.completed)).length
+  );
 
   const sortFoldersList = (list: FolderItem[]) => {
     const arr = [...list];
@@ -318,7 +324,7 @@ export const Sidebar: React.FC = () => {
   const activeRowClass =
     'bg-[var(--ui-sidebar-active-bg)] text-[var(--ui-sidebar-active-text)] ring-1 ring-inset ring-[var(--ui-sidebar-active-border)] font-semibold';
   const inactiveHoverClass =
-    'text-slate-600 dark:text-slate-300 hover:bg-slate-200/55 dark:hover:bg-slate-800/60';
+    'text-slate-600 dark:text-slate-300 hover:bg-slate-200/85 dark:hover:bg-slate-700/75';
 
   const renderDocRow = (doc: typeof activeDocs[number], indented: boolean) => {
     const visual = resolveTagVisual(doc.colorTag, doc.customColor, isDark);
@@ -419,7 +425,7 @@ export const Sidebar: React.FC = () => {
               className="flex-1 bg-white dark:bg-slate-900 rounded border border-neutral-400 px-1 py-0.5 text-xs outline-none text-slate-900 dark:text-slate-100"
             />
           ) : (
-            <span className="truncate">{doc.title || '无标题文档'}</span>
+            <span className="truncate" data-no-i18n={doc.title ? 'true' : undefined}>{doc.title || '无标题文档'}</span>
           )}
           {isActive && visual.hasColor && (
             <span
@@ -589,7 +595,7 @@ export const Sidebar: React.FC = () => {
                   className="flex-1 bg-white dark:bg-slate-900 rounded border border-neutral-400 px-1 py-0.5 text-xs outline-none text-slate-900 dark:text-slate-100"
                 />
               ) : (
-                <span className="truncate ml-1">{folder.name}</span>
+                <span className="truncate ml-1" data-no-i18n="true">{folder.name}</span>
               )}
               {isDirectSelected && visual.hasColor && (
                 <span
@@ -679,6 +685,7 @@ export const Sidebar: React.FC = () => {
 
         <button
           type="button"
+          data-tour="new-doc"
           onClick={() => handleCreateDoc()}
           title="新建大纲文档"
           aria-label="新建大纲文档"
@@ -703,7 +710,7 @@ export const Sidebar: React.FC = () => {
             className={`flex-1 flex items-center justify-between ${rowPad} font-medium transition ${
               mainView === 'ai-create'
                 ? activeRowClass
-                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/55 dark:hover:bg-slate-800/60'
+                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-200/85 dark:hover:bg-slate-700/75'
             }`}
           >
             <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
@@ -734,9 +741,17 @@ export const Sidebar: React.FC = () => {
           }`}
         >
           <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
-            <StickyNote className={`${iconCls} opacity-80`} /> 便利贴速记
+            {isMobile ? (
+              <>
+                <ListTodo className={`${iconCls} opacity-80`} /> 待办清单
+              </>
+            ) : (
+              <>
+                <StickyNote className={`${iconCls} opacity-80`} /> 便利贴速记
+              </>
+            )}
           </span>
-          <span className={countCls}>{stickyNotes.length}</span>
+          <span className={countCls}>{isMobile ? pendingTodoCount : stickyNotes.length}</span>
         </button>
 
         <button
@@ -774,6 +789,21 @@ export const Sidebar: React.FC = () => {
           <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
             <LayoutTemplate className={`${iconCls} opacity-80`} /> 模板中心
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMainView('passwords')}
+          className={`w-full flex items-center justify-between ${rowPad} font-medium ${
+            mainView === 'passwords' ? activeRowClass : inactiveHoverClass
+          }`}
+        >
+          <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
+            <KeyRound className={`${iconCls} opacity-80`} /> 密码管理
+          </span>
+          {passwordCount > 0 && (
+            <span className="text-[11px] opacity-55 tabular-nums">{passwordCount}</span>
+          )}
         </button>
 
         {secretCodeUnlocked && (
@@ -889,7 +919,7 @@ export const Sidebar: React.FC = () => {
               ? 'ring-2 ring-[var(--ui-accent)] bg-[var(--ui-accent-soft)]'
               : mainView === 'home' && sidebarFilter === 'all'
               ? activeRowClass
-              : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/70 dark:hover:bg-neutral-800/70'
+              : 'text-neutral-700 dark:text-neutral-200 hover:bg-slate-200/85 dark:hover:bg-slate-700/75'
           }`}
         >
           <span className={`flex items-center ${isMobile ? 'gap-2.5' : 'gap-2'}`}>
@@ -989,7 +1019,7 @@ export const Sidebar: React.FC = () => {
           }
           className={`relative flex-1 flex items-center justify-center gap-1.5 rounded-xl ${
             isMobile ? 'py-2.5' : 'py-1.5'
-          } text-slate-600 dark:text-slate-300 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 font-medium`}
+          } text-slate-600 dark:text-slate-300 hover:bg-slate-200/85 dark:hover:bg-slate-700/75 font-medium`}
         >
           <Settings className={isMobile ? 'w-[17px] h-[17px]' : 'w-3.5 h-3.5'} />
           <span>设置</span>
@@ -1008,7 +1038,7 @@ export const Sidebar: React.FC = () => {
           } font-medium ${
             mainView === 'home' && sidebarFilter === 'trash'
               ? activeRowClass
-              : 'text-slate-500 dark:text-slate-400 hover:bg-neutral-200/60 dark:hover:bg-neutral-800'
+              : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/85 dark:hover:bg-slate-700/75'
           }`}
         >
           <Trash2 className={isMobile ? 'w-[17px] h-[17px]' : 'w-3.5 h-3.5'} /> 回收站{' '}
@@ -1081,7 +1111,7 @@ export const Sidebar: React.FC = () => {
                 setCatSubmenuOpen((v) => !v);
                 setMoveSubmenuOpen(false);
               }}
-              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-slate-200/80 dark:hover:bg-slate-700/75 text-slate-700 dark:text-slate-200"
             >
               <span className="flex items-center gap-2">
                 <Tag className="w-3.5 h-3.5" /> 分类到...
@@ -1133,7 +1163,7 @@ export const Sidebar: React.FC = () => {
                 setMoveSubmenuOpen((v) => !v);
                 setCatSubmenuOpen(false);
               }}
-              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-slate-200/80 dark:hover:bg-slate-700/75 text-slate-700 dark:text-slate-200"
             >
               <span className="flex items-center gap-2">
                 <FolderInput className="w-3.5 h-3.5" /> 移动到...
@@ -1206,7 +1236,7 @@ export const Sidebar: React.FC = () => {
                     setMoveSubmenuOpen(false);
                     setCatSubmenuOpen(false);
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-slate-200/80 dark:hover:bg-slate-700/75 text-slate-700 dark:text-slate-200"
                 >
                   <span className="flex items-center gap-2">
                     <GitMerge className="w-3.5 h-3.5" /> 合并到文件夹…

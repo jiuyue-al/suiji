@@ -29,6 +29,7 @@ import {
   LayoutGrid,
   Kanban,
   StickyNote,
+  ListTodo,
   Trash2,
   Share2,
   Tag,
@@ -42,6 +43,7 @@ import { CloverAIIcon } from './CloverAIIcon';
 import { exportToHtml, exportToMarkdown, exportToOpml, exportToWord } from '../utils/importExport';
 import { findNodePath, stripHtml } from '../utils/tree';
 import { isMacDesktop, useDeviceMode } from '../utils/platform';
+import { useI18n } from '../utils/i18n';
 
 const BrandIcon: React.FC = () => (
   <svg viewBox="0 0 32 32" className="size-6 shrink-0" fill="none">
@@ -58,6 +60,7 @@ const BrandIcon: React.FC = () => (
 );
 
 export const TopBar: React.FC = () => {
+  const { t } = useI18n();
   const {
     folders,
     documents,
@@ -230,7 +233,7 @@ export const TopBar: React.FC = () => {
   if (isMobile) {
     const viewTitles: Record<string, string> = {
       kanban: '项目看板',
-      notes: '便利贴',
+      notes: '待办清单',
       graph: '关系图谱',
       templates: '模板中心',
       'ai-create': 'AI 创作',
@@ -630,7 +633,7 @@ export const TopBar: React.FC = () => {
                           }}
                           className="py-2 rounded-xl bg-slate-100/70 dark:bg-slate-800 flex flex-col items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300"
                         >
-                          <StickyNote className="size-3.5" /> 便利贴
+                          <ListTodo className="size-3.5" /> 清单
                         </button>
                         <button
                           type="button"
@@ -879,7 +882,10 @@ export const TopBar: React.FC = () => {
 
       {/* Center view switcher */}
       {mainView === 'editor' ? (
-        <div className="app-no-drag shrink-0 hidden sm:flex items-center rounded-xl bg-slate-200/75 dark:bg-slate-800 p-0.5 text-xs font-medium gap-0.5 whitespace-nowrap">
+        <div
+          data-tour="view-switcher"
+          className="app-no-drag shrink-0 hidden sm:flex items-center rounded-xl bg-slate-200/75 dark:bg-slate-800 p-0.5 text-xs font-medium gap-0.5 whitespace-nowrap"
+        >
           <button
             type="button"
             onClick={() => setViewMode('outline')}
@@ -890,7 +896,7 @@ export const TopBar: React.FC = () => {
             }`}
           >
             <ListTree className="w-3.5 h-3.5 shrink-0" />
-            <span>大纲</span>
+            <span>{t('view.outline')}</span>
           </button>
           <button
             type="button"
@@ -902,8 +908,8 @@ export const TopBar: React.FC = () => {
             }`}
           >
             <Columns2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="xl:hidden">分屏</span>
-            <span className="hidden xl:inline">实时分屏</span>
+            <span className="xl:hidden">{t('view.splitShort')}</span>
+            <span className="hidden xl:inline">{t('view.split')}</span>
           </button>
           <button
             type="button"
@@ -915,8 +921,8 @@ export const TopBar: React.FC = () => {
             }`}
           >
             <Network className="w-3.5 h-3.5 shrink-0" />
-            <span className="xl:hidden">导图</span>
-            <span className="hidden xl:inline">思维导图</span>
+            <span className="xl:hidden">{t('view.mindmapShort')}</span>
+            <span className="hidden xl:inline">{t('view.mindmap')}</span>
           </button>
           <button
             type="button"
@@ -928,8 +934,8 @@ export const TopBar: React.FC = () => {
             }`}
           >
             <PenTool className="w-3.5 h-3.5 shrink-0" />
-            <span className="xl:hidden">画板</span>
-            <span className="hidden xl:inline">自由画板</span>
+            <span className="xl:hidden">{t('view.whiteboardShort')}</span>
+            <span className="hidden xl:inline">{t('view.whiteboard')}</span>
           </button>
         </div>
       ) : (
@@ -1027,6 +1033,7 @@ export const TopBar: React.FC = () => {
 
           <button
             type="button"
+            data-tour="ai-assistant"
             onClick={() => setAiAssistantOpen(!aiAssistantOpen)}
             title="打开/收起 AI 智能助手"
             className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
@@ -1035,16 +1042,17 @@ export const TopBar: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
             }`}
           >
-            <CloverAIIcon className="size-3.5 shrink-0 text-[var(--ui-accent)]" /> <span className="hidden lg:inline">AI 助手</span>
+            <CloverAIIcon className="size-3.5 shrink-0 text-[var(--ui-accent)]" /> <span className="hidden lg:inline">{t('topbar.ai')}</span>
           </button>
 
           <button
             type="button"
+            data-tour="settings-btn"
             onClick={() => setSettingsOpen(true)}
             title={
               availableUpdate && updateBadgeVisible
                 ? `发现新版本 v${availableUpdate.latest}，点这里去「软件更新」下载`
-                : '偏好设置 (Ctrl+,)'
+                : t('topbar.settings')
             }
             className="relative p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
           >

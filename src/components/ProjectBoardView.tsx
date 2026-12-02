@@ -885,7 +885,7 @@ export const ProjectBoardView: React.FC = () => {
   return (
     <div
       ref={boardRootRef}
-      className="flex-1 h-full flex flex-col bg-white dark:bg-slate-900 overflow-hidden animate-fade-slide"
+      className="flex-1 h-full flex flex-col bg-white dark:bg-slate-900 overflow-hidden"
     >
       {/* Header */}
       <div className="px-4 sm:px-8 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">

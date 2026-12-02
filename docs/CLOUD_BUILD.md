@@ -49,7 +49,7 @@ xattr -dr com.apple.quarantine /Applications/随记.app
 ### iOS（未签名 ipa）
 未签名 ipa 不能直接装，需要侧载工具，任选其一：
 
-- **Sideloadly**（Windows/macOS 都能用，用你的 Apple ID 免费签名，7 天有效）
+- **Sideloadly**（Windows/macOS 都能用，用你的个人 Apple ID 签名，7 天有效）
 - **AltStore / SideStore**（需一台常开的电脑做 AltServer）
 - 有 Apple Developer 账号（$99/年）时，可用 Xcode 或 `ios-deploy` 安装
 

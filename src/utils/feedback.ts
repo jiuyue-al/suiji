@@ -1,6 +1,6 @@
 /**
  * 随记 (SuiJi) 全平台一键反馈引擎：
- * - 若构建时配置了 VITE_FEEDBACK_ENDPOINT（如免费 Cloudflare Worker 中转），点击「一键发送」直接静默提交到 GitHub Issues，完全不跳转！
+ * - 若构建时配置了 VITE_FEEDBACK_ENDPOINT（如轻量 Cloudflare Worker 中转），点击「一键发送」直接静默提交到 GitHub Issues，完全不跳转！
  * - 未配置中转或离线时，自动平滑降级为：手机系统分享 / 一键复制反馈文本 / GitHub 预填页面兜底。
  */
 
@@ -177,16 +177,21 @@ function enqueueFeedback(title: string, body: string, label: string): void {
   writeQueue(list);
 }
 
-/** 逐个候选地址尝试 POST，单个地址最多等 6 秒（避免国内网络卡死） */
+/** 逐个候选地址尝试 POST。单个地址最多等 15 秒：中转往返偶发超过 6 秒，
+ *  等太短会把「其实已经创建成功」的请求误判成失败，用户重试就产生重复 issue。 */
 async function postToEndpoints(
   endpoints: string[],
   payload: { title: string; body: string; label: string },
-): Promise<{ ok: true; issueNumber?: number; issueUrl?: string } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; issueNumber?: number; issueUrl?: string }
+  | { ok: false; error: string; kind: 'timeout' | 'network' | 'http' }
+> {
   let lastError = '网络连接失败';
+  let lastKind: 'timeout' | 'network' | 'http' = 'network';
   for (const endpoint of endpoints) {
     try {
       const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 6000);
+      const timer = window.setTimeout(() => controller.abort(), 15000);
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -209,12 +214,15 @@ async function postToEndpoints(
               : undefined,
         };
       }
+      lastKind = 'http';
       lastError = (data as { error?: string })?.error || `HTTP ${res.status}`;
     } catch (err) {
-      lastError = err instanceof Error ? err.message : '网络连接失败';
+      const aborted = err instanceof Error && (err.name === 'AbortError' || /abort/i.test(err.message));
+      lastKind = aborted ? 'timeout' : 'network';
+      lastError = aborted ? '请求超时' : err instanceof Error ? err.message : '网络连接失败';
     }
   }
-  return { ok: false, error: lastError };
+  return { ok: false, error: lastError, kind: lastKind };
 }
 
 async function collectEndpoints(): Promise<string[]> {
@@ -243,8 +251,13 @@ export async function submitFeedbackDirect(input: FeedbackInput): Promise<Direct
   if (result.ok) {
     return { ok: true, mode: 'direct', issueNumber: result.issueNumber, issueUrl: result.issueUrl };
   }
-  enqueueFeedback(payload.title, payload.body, payload.label);
-  return { ok: false, mode: 'fallback', error: result.error, queued: true };
+  // 只有「明确没发出去」（连不上/被拦截）才入队重试。
+  // 超时是结果未知：请求可能已经创建了 issue，再入队自动重发就会重复（#8/#9/#10 就是这么来的）。
+  if (result.kind === 'network') {
+    enqueueFeedback(payload.title, payload.body, payload.label);
+    return { ok: false, mode: 'fallback', error: result.error, queued: true };
+  }
+  return { ok: false, mode: 'fallback', error: result.error };
 }
 
 /** 把待发队列尽可能补齐（打开反馈页 / 设置时调用），返回成功条数 */

@@ -1,7 +1,6 @@
 # 随记 · Suiji
 
 [![Release](https://img.shields.io/github/v/release/jiuyue-al/suiji?label=release)](https://github.com/jiuyue-al/suiji/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Build All Platforms](https://github.com/jiuyue-al/suiji/actions/workflows/build-all-platforms.yml/badge.svg)](https://github.com/jiuyue-al/suiji/actions/workflows/build-all-platforms.yml)
 [![Stars](https://img.shields.io/github/stars/jiuyue-al/suiji?style=social)](https://github.com/jiuyue-al/suiji/stargazers)
 
@@ -55,7 +54,7 @@
 - **多 API 渠道管理**：DeepSeek / OpenAI / 智谱 GLM / 小米 MiMo / 硅基流动 / Ollama / 自定义中转
   - 每个渠道标注能力（对话 / 语音转写 / 视觉），切换模型不影响其他渠道配置
 - **语音转写三引擎**：
-  - **本地模型**（faster-whisper，离线、免费、可一键下载）
+  - **本地模型**（faster-whisper，本地离线运行、可一键下载）
   - **系统识别**（Windows 自带语音引擎）
   - **渠道 API**（OpenAI Whisper / 智谱 `glm-asr-2512` / 小米 `mimo-v2.5-asr`）
   - **流式逐字听写**：边说边落字，停止后可让 AI 智能排布成层级大纲
@@ -71,16 +70,16 @@
 
 ## 📦 下载
 
-**当前版本 v1.6.7** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/suiji/releases)**
+**当前版本 v1.6.8** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/suiji/releases)**
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10/11 x64 | `suiji-1.6.7-windows-setup.exe` | NSIS 安装版 |
-| Windows 10/11 x64 | `suiji-1.6.7-windows-portable.exe` | 便携版，双击即用 |
-| macOS（Apple 芯片 M1–M4） | `suiji-1.6.7-macos-arm64.dmg` | 未签名，见下方提示 |
-| macOS（Intel） | `suiji-1.6.7-macos-x64.dmg` | 未签名，见下方提示 |
-| Linux x64 | `suiji-1.6.7-linux-x86_64.AppImage` | 免安装：`chmod +x` 后运行（Ubuntu 24.04 需 `--no-sandbox`，程序已默认处理） |
-| Linux x64 | `suiji-1.6.7-linux-amd64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
+| Windows 10/11 x64 | `suiji-1.6.8-windows-setup.exe` | NSIS 安装版 |
+| Windows 10/11 x64 | `suiji-1.6.8-windows-portable.exe` | 便携版，双击即用 |
+| macOS（Apple 芯片 M1–M4） | `suiji-1.6.8-macos-arm64.dmg` | 未签名，见下方提示 |
+| macOS（Intel） | `suiji-1.6.8-macos-x64.dmg` | 未签名，见下方提示 |
+| Linux x64 | `suiji-1.6.8-linux-x86_64.AppImage` | 免安装：`chmod +x` 后运行（Ubuntu 24.04 需 `--no-sandbox`，程序已默认处理） |
+| Linux x64 | `suiji-1.6.8-linux-amd64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
 | Android 8.0+ | `app-debug.apk` | debug 签名，可直装（内置相机扫描与录音权限） |
 | iOS 14+ | `Suiji-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
 
@@ -88,6 +87,7 @@
 
 | 版本 | 发布 | 主要内容 |
 |---|---|---|
+| **v1.6.8** | 2026-12-02 | AI 本地路径只读探查与 Obsidian/Notion 笔记库一键整理导入、全站四语言（简/繁/英/中英）与副窗同步、便利贴分享卡预览（复制/保存 PNG）、浮动速记窗自动保存防丢稿、密码管理与待办提醒 |
 | **v1.6.7** | 2026-12-01 | 手机端拍照文档扫描仪与离线/AI 双引擎 OCR、模板中心可视化新建与从文档转模板、项目看板丝滑让位与容器自适应、便利贴终极防糊与自由调大小、自由画板贴边渐进折叠 |
 | **v1.6.6** | 2026-12-01 | 时间轴拖拽 Portal 像素跟手、日历圆角拖影、便利贴建立日期与统一设置侧栏 |
 | **v1.6.5** | 2026-12-01 | 便利贴锐利字体与 Apple/AI 样式台、双向导图左右双端口与拖线选级别、时间轴实体跨行移动 |
@@ -111,7 +111,7 @@
 > 每个版本都是**独立 tag + 独立 Release**，旧版本的安装包不会被覆盖或删除。
 
 > **macOS 首次打开**：右键 App →「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/随记.app`
-> **iOS 安装**：未签名 ipa 不能直装；用 Sideloadly 搭配免费 Apple ID（7 天有效），或自备开发者证书签名。
+> **iOS 安装**：未签名 ipa 不能直装；用 Sideloadly 搭配个人 Apple ID（7 天有效），或自备开发者证书签名。
 
 ---
 
@@ -155,7 +155,7 @@ npm run pack:mac:x64     # 仅 Intel
 
 ### App 内一键反馈（可选增强）
 
-想启用「点一下就提交到 GitHub Issues」的静默反馈通道（Cloudflare Worker 中转，全程免费），
+想启用「点一下就提交到 GitHub Issues」的静默反馈通道（Cloudflare Worker 中转，零服务器运维），
 按 **[docs/FEEDBACK_SETUP.md](docs/FEEDBACK_SETUP.md)** 配置即可；不配置也能用预填页 / 复制兜底。
 
 ---
@@ -185,30 +185,20 @@ capacitor.config.ts  移动端壳配置
 
 ---
 
-## 🤝 开源与贡献
+## 🤝 发行说明与核心组件边界
 
-随记是**开源项目**：代码以 [MIT](LICENSE) 许可发布，仓库公开，欢迎 Issue、PR 与 Fork。
+随记采用**「核心组件与部分自定义模块开源 + 完整前端与官方正式客户端独立发行」**模式，将开源社区基础版与官方正式版清晰区分：
 
-### 参与方式
+- **开源范围**：仅开源底层核心数据结构、本地迁移工具与部分基础自定义扩展模块，便于开发者审计本地数据安全、验证无锁定格式并参与基础生态扩展。
+- **独立发行范围**：完整前端交互界面、全套美学主题与正式多端客户端独立发行，**不包含在开源仓库范围内**。
+
+### 反馈与交流
 
 | 方式 | 入口 |
 |---|---|
 | 报 Bug / 提需求 | [新建 Issue](https://github.com/jiuyue-al/suiji/issues/new/choose)，或用 App 内「设置 → 反馈与支持」一键提交 |
-| 改代码 | Fork → 改 → 提 PR（详见 [CONTRIBUTING.md](CONTRIBUTING.md)） |
 | 反馈渠道配置（自建中转） | [docs/FEEDBACK_SETUP.md](docs/FEEDBACK_SETUP.md) |
 | 打包与签名 | [docs/CLOUD_BUILD.md](docs/CLOUD_BUILD.md) |
-
-### 本地开发
-
-```bash
-git clone https://github.com/jiuyue-al/suiji.git
-cd suiji
-npm install
-npm run dev      # Vite 开发服务（浏览器预览）
-npm start        # 构建 + 启动 Electron
-```
-
-提交前请确保 `npx tsc --noEmit` 与 `npm run build` 都能通过。
 
 ### 版本节奏
 
@@ -224,10 +214,11 @@ Release 说明会自动从 `CHANGELOG.md` 对应小节生成，所以更新日�
 
 ---
 
-## 许可
+## 许可与版权
 
-- **代码**：[MIT](LICENSE) —— 可自由使用、修改、分发、商用，保留版权声明即可。
+- **完整客户端与前端代码**：版权归作者九月所有，未经书面许可不得反编译、二次打包、套壳分发或用于商业转载。
+- **核心组件与部分自定义扩展**：遵循对应核心组件仓的开源协议（与官方正式发行版严格区分）。
 - **品牌与素材**（「随记」名称、图标、界面截图、宣传片与片中的音乐）：版权归作者所有，未经许可请勿用于商业宣传或二次发行。
 - 第三方依赖遵循各自许可证（Remotion、Excalidraw、faster-whisper 等）。
 
-> 如果这个项目对你有帮助，欢迎 Star ⭐ 或提 Issue 反馈问题。
+> 如果这个软件对你有帮助，欢迎通过应用内「反馈与支持」提出宝贵建议。

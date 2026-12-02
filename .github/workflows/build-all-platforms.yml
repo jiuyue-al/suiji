@@ -384,7 +384,7 @@ jobs:
           - **Windows**：`*-windows-setup.exe` 安装版；`*-windows-portable.exe` 便携版（双击即用）
           - **macOS**：未签名，首次右键 App →「打开」，或 `xattr -dr com.apple.quarantine /Applications/随记.app`
           - **Android**：`app-debug.apk`，debug 签名可直接安装（无法上架商店）
-          - **iOS**：`Suiji-unsigned.ipa` 未签名，需 Sideloadly / AltStore 侧载（免费 Apple ID 7 天有效）
+          - **iOS**：`Suiji-unsigned.ipa` 未签名，需 Sideloadly / AltStore 侧载（个人 Apple ID 7 天有效）
 
           > 更新日志全文见仓库根目录 `CHANGELOG.md`。
           """

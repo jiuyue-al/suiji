@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Sparkles, X, Settings2, Loader2, Plus, LayoutTemplate, Check } from 'lucide-react';
+import { X, Settings2, Loader2, Plus, Check } from 'lucide-react';
 import { DEFAULT_AI_OUTLINE_PRESETS, DEFAULT_AI_PROVIDERS, useWorkspaceStore } from '../store/useWorkspaceStore';
 import { parseMarkdown } from '../utils/importExport';
 import { createNode } from '../utils/tree';
 import { callAIChat } from '../utils/aiClient';
 import { AIProviderManager, ModelQuickSwitcher } from './AIProviderManager';
 import { ThemedSelect } from './ThemedSelect';
+import { CloverAIIcon } from './CloverAIIcon';
 
 const TEMPLATE_ACCENTS = [
   { id: 'slate', label: '极简岩灰', cls: 'from-slate-600 to-slate-800', tag: 'gray' as const },
@@ -20,6 +21,7 @@ export const AICreateModal: React.FC = () => {
   const {
     aiModalOpen,
     aiModalMode,
+    mainView,
     setAiModalOpen,
     settings,
     categories,
@@ -45,7 +47,8 @@ export const AICreateModal: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!aiModalOpen) return null;
+  // Never show floating outline-create modal on top of the full-page AI Create view!
+  if (!aiModalOpen || (mainView === 'ai-create' && aiModalMode !== 'template')) return null;
 
   const isTemplateMode = aiModalMode === 'template';
   const presets = settings.aiOutlinePresets ?? DEFAULT_AI_OUTLINE_PRESETS;
@@ -178,8 +181,8 @@ export const AICreateModal: React.FC = () => {
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="size-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-              {isTemplateMode ? <LayoutTemplate className="size-4" /> : <Sparkles className="size-4" />}
+            <div className="size-8 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] flex items-center justify-center shrink-0">
+              <CloverAIIcon className="size-4" />
             </div>
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 text-balance">
@@ -271,7 +274,7 @@ export const AICreateModal: React.FC = () => {
                     title={s.instruction}
                     className={`group inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium border cursor-pointer transition ${
                       isSelected
-                        ? 'border-transparent bg-neutral-800 dark:bg-neutral-200 text-white dark:text-neutral-900 shadow-xs'
+                        ? 'border-transparent bg-[var(--ui-accent)] text-white shadow-xs'
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
@@ -344,7 +347,7 @@ export const AICreateModal: React.FC = () => {
                 ? '描述你想定制的可复用模板，例如：「一套用于每期 B 站影视特效教程的脚本与工程检查模板」...'
                 : '输入你想创作的主题、视频选题或零散想法，不选上方风格也可完全自由发挥...'
             }
-            className="w-full resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 p-3 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-neutral-500"
+            className="w-full resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 p-3 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-[var(--ui-accent)] focus:ring-2 focus:ring-[var(--ui-accent)]/15 transition"
           />
 
           {error && (
@@ -365,9 +368,9 @@ export const AICreateModal: React.FC = () => {
               type="button"
               disabled={loading || !prompt.trim()}
               onClick={handleGenerate}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-2 text-xs font-medium shadow-xs hover:bg-slate-700 dark:hover:bg-slate-200 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ui-accent)] hover:opacity-90 text-white px-4 py-2 text-xs font-medium shadow-xs disabled:opacity-40 transition"
             >
-              {loading ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+              {loading ? <Loader2 className="size-3.5 animate-spin" /> : <CloverAIIcon className="size-3.5" />}
               {loading
                 ? isTemplateMode
                   ? '正在生成模板...'

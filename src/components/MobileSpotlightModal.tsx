@@ -23,9 +23,9 @@ import { executeSpotlightCommand, SpotlightMode, SpotlightCommandResult } from '
 import { CloverAIIcon } from './CloverAIIcon';
 
 const MODES: { id: SpotlightMode; label: string; hint: string }[] = [
-  { id: 'auto', label: '全局掌控', hint: '操控软件任意功能（切深色/切导图/开看板/换配色），或修改与新建大纲…' },
+  { id: 'auto', label: '全局掌控', hint: '操控软件任意功能（切深色/切导图/开清单/换配色），或修改与新建大纲…' },
   { id: 'outline', label: '新建大纲', hint: '输入主题或上传资料，直接生成结构化大纲…' },
-  { id: 'note', label: '贴便利贴', hint: '快速记下灵感，立刻贴到便利贴墙…' },
+  { id: 'note', label: '加入清单', hint: '快速输入待办事项，一键加入待办清单…' },
   { id: 'kanban', label: '加入看板', hint: '描述待办或排期任务，直接加入项目看板…' },
 ];
 
@@ -33,9 +33,9 @@ const LOCAL_QUICK_COMMANDS: Array<{ label: string; cmd: string }> = [
   { label: '切深浅色', cmd: '切换深浅' },
   { label: '切导图', cmd: '切换思维导图' },
   { label: '鱼骨图', cmd: '切换鱼骨图' },
+  { label: '待办清单', cmd: '打开待办清单' },
   { label: '开看板', cmd: '打开看板' },
   { label: '开日历', cmd: '打开日历' },
-  { label: '便利贴墙', cmd: '打开便利贴' },
   { label: '关系图谱', cmd: '打开关系图谱' },
   { label: '偏好设置', cmd: '打开设置' },
 ];

@@ -27,6 +27,13 @@ using System.Text;
 
 public static class SuijiSnipNative {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] public struct MARGINS { public int cxLeftWidth, cxRightWidth, cyTopHeight, cyBottomHeight; }
+  [StructLayout(LayoutKind.Sequential)] public struct ACCENT_POLICY {
+    public int AccentState; public int AccentFlags; public uint GradientColor; public int AnimationId;
+  }
+  [StructLayout(LayoutKind.Sequential)] public struct WINCOMPATTRDATA {
+    public int Attribute; public IntPtr Data; public int SizeOfData;
+  }
   [StructLayout(LayoutKind.Sequential)] public struct BITMAPINFOHEADER {
     public int biSize; public int biWidth; public int biHeight; public short biPlanes; public short biBitCount;
     public int biCompression; public int biSizeImage; public int biXPelsPerMeter; public int biYPelsPerMeter;
@@ -49,10 +56,114 @@ public static class SuijiSnipNative {
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr ins, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextLength(IntPtr h);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int cb);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT v, int cb);
+  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int cb);
+  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref uint v, int cb);
+  [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref MARGINS m);
+  [DllImport("user32.dll")] static extern int SetWindowCompositionAttribute(IntPtr h, ref WINCOMPATTRDATA data);
+
+  public static void ClearLayered(long hwndVal) {
+    IntPtr h = new IntPtr(hwndVal);
+    try {
+      int ex = GetWindowLong(h, -20);
+      if ((ex & 0x00080000) != 0) {
+        SetWindowLong(h, -20, ex & ~0x00080000);
+        SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, 0x0037u);
+      }
+    } catch {}
+  }
+
+  public static void KeepNcActive(long hwndVal) {
+    IntPtr h = new IntPtr(hwndVal);
+    try {
+      // WM_NCACTIVATE (0x0086) with wParam = TRUE keeps Win11 DWM System Acrylic active
+      // even when unfocused, WITHOUT stealing keyboard focus from other apps (same effect as WinUI 3 IsInputActive=true)!
+      PostMessage(h, 0x0086u, new IntPtr(1), IntPtr.Zero);
+    } catch {}
+  }
+
+  public static void SetWindowChrome(long hwndVal, uint borderColor, bool isDark) {
+    IntPtr h = new IntPtr(hwndVal);
+    try { int dark = isDark ? 1 : 0; DwmSetWindowAttribute(h, 20, ref dark, 4); } catch {}
+    try { int corner = 2; DwmSetWindowAttribute(h, 33, ref corner, 4); } catch {}
+    try { uint bc = borderColor; DwmSetWindowAttribute(h, 34, ref bc, 4); } catch {}
+  }
+
+  public static void SetUnfocusedGlass(long hwndVal, bool enableWca, uint abgr, int restoreBackdropType, uint borderColor, bool isDark) {
+    IntPtr h = new IntPtr(hwndVal);
+    if (enableWca) ClearLayered(hwndVal);
+    SetWindowChrome(hwndVal, borderColor, isDark);
+    ACCENT_POLICY accent = new ACCENT_POLICY();
+    if (enableWca) {
+      // Must set DWMSBT_AUTO (0), NOT DWMSBT_NONE (1)! On Win11 24H2 (26200), DWMSBT_NONE blocks WCA Acrylic blur.
+      try { int autoBd = 0; DwmSetWindowAttribute(h, 38, ref autoBd, 4); } catch {}
+      try {
+        MARGINS m = new MARGINS { cxLeftWidth = -1, cxRightWidth = -1, cyTopHeight = -1, cyBottomHeight = -1 };
+        DwmExtendFrameIntoClientArea(h, ref m);
+      } catch {}
+      accent.AccentState = 4; // ACCENT_ENABLE_ACRYLICBLURBEHIND (stays blurred even when unfocused!)
+      accent.AccentFlags = 2;
+      accent.GradientColor = abgr;
+      accent.AnimationId = 0;
+    } else {
+      accent.AccentState = 0; // ACCENT_DISABLED
+      accent.AccentFlags = 0;
+      accent.GradientColor = 0u;
+      accent.AnimationId = 0;
+    }
+    int sz = Marshal.SizeOf(accent);
+    IntPtr ptr = Marshal.AllocHGlobal(sz);
+    try {
+      Marshal.StructureToPtr(accent, ptr, false);
+      WINCOMPATTRDATA data = new WINCOMPATTRDATA();
+      data.Attribute = 19; // WCA_ACCENT_POLICY
+      data.Data = ptr;
+      data.SizeOfData = sz;
+      SetWindowCompositionAttribute(h, ref data);
+    } finally {
+      Marshal.FreeHGlobal(ptr);
+    }
+    if (!enableWca) {
+      try { int bd = restoreBackdropType; DwmSetWindowAttribute(h, 38, ref bd, 4); } catch {}
+    }
+  }
+
+  public static void SetAcrylic(long hwndVal, bool enable, uint abgr) {
+    IntPtr h = new IntPtr(hwndVal);
+    if (enable) ClearLayered(hwndVal);
+    // Keep Win11 rounded corners (DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2)
+    try { int corner = 2; DwmSetWindowAttribute(h, 33, ref corner, 4); } catch {}
+    if (enable) {
+      // Must set DWMSBT_AUTO (0), NOT DWMSBT_NONE (1), so Win11 24H2 allows WCA Acrylic blur!
+      try { int autoBd = 0; DwmSetWindowAttribute(h, 38, ref autoBd, 4); } catch {}
+      try {
+        MARGINS m = new MARGINS { cxLeftWidth = -1, cxRightWidth = -1, cyTopHeight = -1, cyBottomHeight = -1 };
+        DwmExtendFrameIntoClientArea(h, ref m);
+      } catch {}
+    }
+    ACCENT_POLICY accent = new ACCENT_POLICY();
+    accent.AccentState = enable ? 4 : 0;
+    accent.AccentFlags = enable ? 2 : 0;
+    accent.GradientColor = enable ? abgr : 0u;
+    int sz = Marshal.SizeOf(accent);
+    IntPtr ptr = Marshal.AllocHGlobal(sz);
+    try {
+      Marshal.StructureToPtr(accent, ptr, false);
+      WINCOMPATTRDATA data = new WINCOMPATTRDATA();
+      data.Attribute = 19; // WCA_ACCENT_POLICY
+      data.Data = ptr;
+      data.SizeOfData = sz;
+      SetWindowCompositionAttribute(h, ref data);
+    } finally {
+      Marshal.FreeHGlobal(ptr);
+    }
+  }
 
   public static void Init() {
     try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { try { SetProcessDPIAware(); } catch {} }
@@ -182,6 +293,26 @@ while ($true) {
       'ocr' {
         $r = Invoke-SuijiOcr ([string]$req.path) ([string]$req.lang)
         Write-SuijiOut @{ id = $req.id; ok = $true; text = $r.text; lang = $r.lang }
+      }
+      'acrylic' {
+        [SuijiSnipNative]::SetAcrylic([long]$req.hwnd, [bool]$req.enable, [uint32]$req.abgr)
+        Write-SuijiOut @{ id = $req.id; ok = $true }
+      }
+      'clearLayered' {
+        [SuijiSnipNative]::ClearLayered([long]$req.hwnd)
+        Write-SuijiOut @{ id = $req.id; ok = $true }
+      }
+      'keepNcActive' {
+        [SuijiSnipNative]::KeepNcActive([long]$req.hwnd)
+        Write-SuijiOut @{ id = $req.id; ok = $true }
+      }
+      'windowChrome' {
+        [SuijiSnipNative]::SetWindowChrome([long]$req.hwnd, [uint32]$req.borderColor, [bool]$req.isDark)
+        Write-SuijiOut @{ id = $req.id; ok = $true }
+      }
+      'unfocusedGlass' {
+        [SuijiSnipNative]::SetUnfocusedGlass([long]$req.hwnd, [bool]$req.enableWca, [uint32]$req.abgr, [int]$req.restoreBackdropType, [uint32]$req.borderColor, [bool]$req.isDark)
+        Write-SuijiOut @{ id = $req.id; ok = $true }
       }
       'ping' { Write-SuijiOut @{ id = $req.id; ok = $true } }
       default { Write-SuijiOut @{ id = $req.id; ok = $false; error = 'UNKNOWN_CMD' } }
@@ -315,6 +446,51 @@ export class SnipNativeHelper {
         resolve({ ok: false, error: 'WRITE_FAILED' });
       }
     });
+  }
+
+  async setAcrylic(hwnd: number, enable: boolean, abgr: number): Promise<boolean> {
+    const ok = await this.start();
+    if (!ok) return false;
+    const res = await this.call('acrylic', { hwnd, enable, abgr }, 1200);
+    return Boolean(res?.ok);
+  }
+
+  async clearLayered(hwnd: number): Promise<boolean> {
+    const ok = await this.start();
+    if (!ok) return false;
+    const res = await this.call('clearLayered', { hwnd }, 1200);
+    return Boolean(res?.ok);
+  }
+
+  async keepNcActive(hwnd: number): Promise<boolean> {
+    if (!this.isReady) return false;
+    const res = await this.call('keepNcActive', { hwnd }, 500);
+    return Boolean(res?.ok);
+  }
+
+  async setWindowChrome(hwnd: number, borderColor: number, isDark: boolean): Promise<boolean> {
+    const ok = await this.start();
+    if (!ok) return false;
+    const res = await this.call('windowChrome', { hwnd, borderColor, isDark }, 1200);
+    return Boolean(res?.ok);
+  }
+
+  async setUnfocusedGlass(
+    hwnd: number,
+    enableWca: boolean,
+    abgr: number,
+    restoreBackdropType: number,
+    borderColor: number,
+    isDark: boolean
+  ): Promise<boolean> {
+    const ok = await this.start();
+    if (!ok) return false;
+    const res = await this.call(
+      'unfocusedGlass',
+      { hwnd, enableWca, abgr, restoreBackdropType, borderColor, isDark },
+      1200
+    );
+    return Boolean(res?.ok);
   }
 
   stop(): void {

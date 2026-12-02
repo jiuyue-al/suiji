@@ -19,14 +19,19 @@ export interface ElectronAPI {
   hideQuickNote: () => Promise<void>;
   setQuickNotePinned: (on: boolean) => Promise<boolean>;
   quickNoteCommit: (payload: {
-    action: 'create' | 'update' | 'delete' | 'open-main';
+    action: 'create' | 'update' | 'delete' | 'open-main' | 'sync-todos' | 'set-glass';
     id?: string;
     title?: string;
     content?: string;
     color?: string;
     style?: string;
+    todos?: unknown[];
+    cfg?: { mode?: string; opacity?: number; tintColor?: string; windowOpacity?: number };
   }) => Promise<{ ok: boolean }>;
   onQuickNoteCommit: (cb: (payload: unknown) => void) => () => void;
+  onQuickNoteGlassSynced: (
+    cb: (cfg: { mode?: string; opacity?: number; tintColor?: string; windowOpacity?: number }) => void
+  ) => () => void;
   broadcastStickyNotes: (notes: unknown[]) => Promise<void>;
   onStickyNotesSynced: (cb: (notes: unknown[]) => void) => () => void;
   syncGlobalShortcuts: (map: {
@@ -220,6 +225,97 @@ export interface ElectronAPI {
     warning?: string;
     error?: string;
   }>;
+  aiPickLocalFolder: () => Promise<{
+    ok: boolean;
+    canceled?: boolean;
+    dir?: string;
+    name?: string;
+    sourceType?: 'obsidian' | 'logseq' | 'notion' | 'generic';
+    totalFiles?: number;
+    noteFiles?: number;
+    error?: string;
+  }>;
+  aiListLocalDir: (options: {
+    dirPath: string;
+    maxDepth?: number;
+    maxEntries?: number;
+    includeHidden?: boolean;
+  }) => Promise<{
+    ok: boolean;
+    dirPath?: string;
+    name?: string;
+    sourceType?: 'obsidian' | 'logseq' | 'notion' | 'generic';
+    entries?: Array<{
+      relativePath: string;
+      fullPath: string;
+      type: 'dir' | 'file';
+      ext?: string;
+      size?: number;
+    }>;
+    extCounts?: Record<string, number>;
+    totalNoteFiles?: number;
+    truncated?: boolean;
+    error?: string;
+  }>;
+  aiReadLocalFile: (options: {
+    filePath: string;
+    maxChars?: number;
+  }) => Promise<{
+    ok: boolean;
+    filePath?: string;
+    fileName?: string;
+    ext?: string;
+    size?: number;
+    content?: string;
+    truncated?: boolean;
+    totalChars?: number;
+    warning?: string;
+    error?: string;
+  }>;
+  aiSearchLocalFiles: (options: {
+    dirPath: string;
+    query: string;
+    ext?: string;
+    searchContent?: boolean;
+    maxResults?: number;
+  }) => Promise<{
+    ok: boolean;
+    dirPath?: string;
+    query?: string;
+    matches?: Array<{
+      relativePath: string;
+      fullPath: string;
+      matchedIn: 'name' | 'content';
+      snippet?: string;
+    }>;
+    scanned?: number;
+    error?: string;
+  }>;
+  aiScanKnowledgeFolder: (options: {
+    dirPath: string;
+    includeExtensions?: string[];
+    excludeFolders?: string[];
+    includePaths?: string[];
+    importImages?: boolean;
+    maxFiles?: number;
+  }) => Promise<{
+    ok: boolean;
+    dirPath?: string;
+    name?: string;
+    sourceType?: 'obsidian' | 'logseq' | 'notion' | 'generic';
+    files?: Array<{
+      relativePath: string;
+      folderPath: string;
+      fileName: string;
+      ext: string;
+      content: string;
+      images: Record<string, string>;
+    }>;
+    totalMatched?: number;
+    truncated?: boolean;
+    importedImagesCount?: number;
+    error?: string;
+  }>;
   pickDocBatch: () => Promise<{
     ok: boolean;
     canceled?: boolean;
@@ -364,12 +460,16 @@ export interface ElectronAPI {
     cb: (ev: { stage: string; message: string; percent?: number }) => void
   ) => () => void;
   hideSpotlight: () => Promise<void>;
+  getSpotlightBackdrop: () => Promise<string | null>;
+  captureQuickNoteScreen: () => Promise<string | null>;
+  setSpotlightHeight: (height: number) => void;
   focusMainFromSpotlight: () => Promise<void>;
   submitSpotlight: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
   sendSpotlightResult: (res: { ok: boolean; summary: string; docId?: string; docTitle?: string }) => Promise<void>;
   syncSpotlightState: (state: unknown) => Promise<void>;
   onSpotlightOpened: (cb: () => void) => () => void;
   onSpotlightClosing: (cb: () => void) => () => void;
+  onSpotlightBackdrop: (cb: (dataUrl: string) => void) => () => void;
   onSpotlightRequestState: (cb: () => void) => () => void;
   onSpotlightStateSynced: (cb: (state: unknown) => void) => () => void;
   onSpotlightCommand: (cb: (payload: Record<string, unknown>) => void) => () => void;
@@ -427,6 +527,14 @@ const api: ElectronAPI = {
     const listener = (_e: unknown, payload: unknown) => cb(payload);
     ipcRenderer.on('quicknote:commit', listener);
     return () => ipcRenderer.removeListener('quicknote:commit', listener);
+  },
+  onQuickNoteGlassSynced: (cb) => {
+    const listener = (
+      _e: unknown,
+      cfg: { mode?: string; opacity?: number; tintColor?: string; windowOpacity?: number }
+    ) => cb(cfg);
+    ipcRenderer.on('quicknote:glass-synced', listener);
+    return () => ipcRenderer.removeListener('quicknote:glass-synced', listener);
   },
   broadcastStickyNotes: (notes) => ipcRenderer.invoke('quicknote:broadcast-notes', notes),
   onStickyNotesSynced: (cb) => {
@@ -529,6 +637,11 @@ const api: ElectronAPI = {
   pickImage: () => ipcRenderer.invoke('file:pick-image'),
   pickMedia: (kind) => ipcRenderer.invoke('file:pick-media', kind),
   pickAndExtractDoc: () => ipcRenderer.invoke('doc:pick-and-extract'),
+  aiPickLocalFolder: () => ipcRenderer.invoke('ai:pick-local-folder'),
+  aiListLocalDir: (options) => ipcRenderer.invoke('ai:list-local-dir', options),
+  aiReadLocalFile: (options) => ipcRenderer.invoke('ai:read-local-file', options),
+  aiSearchLocalFiles: (options) => ipcRenderer.invoke('ai:search-local-files', options),
+  aiScanKnowledgeFolder: (options) => ipcRenderer.invoke('ai:scan-knowledge-folder', options),
   pickDocBatch: () => ipcRenderer.invoke('doc:pick-batch'),
   convertDocFile: (options) => ipcRenderer.invoke('doc:convert-file', options),
   convertAudio: (options) => ipcRenderer.invoke('audio:convert', options),
@@ -562,6 +675,9 @@ const api: ElectronAPI = {
     return () => ipcRenderer.removeListener('speech:asr-progress', listener);
   },
   hideSpotlight: () => ipcRenderer.invoke('spotlight:hide'),
+  getSpotlightBackdrop: () => ipcRenderer.invoke('spotlight:get-backdrop'),
+  captureQuickNoteScreen: () => ipcRenderer.invoke('quicknote:capture-screen'),
+  setSpotlightHeight: (height: number) => ipcRenderer.send('spotlight:set-height', height),
   focusMainFromSpotlight: () => ipcRenderer.invoke('spotlight:focus-main'),
   submitSpotlight: (payload) => ipcRenderer.invoke('spotlight:submit', payload),
   sendSpotlightResult: (res) => ipcRenderer.invoke('spotlight:result', res),
@@ -575,6 +691,11 @@ const api: ElectronAPI = {
     const listener = () => cb();
     ipcRenderer.on('spotlight:closing', listener);
     return () => ipcRenderer.removeListener('spotlight:closing', listener);
+  },
+  onSpotlightBackdrop: (cb) => {
+    const listener = (_e: unknown, dataUrl: string) => cb(dataUrl);
+    ipcRenderer.on('spotlight:backdrop', listener);
+    return () => ipcRenderer.removeListener('spotlight:backdrop', listener);
   },
   onSpotlightRequestState: (cb) => {
     const listener = () => cb();

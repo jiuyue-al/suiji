@@ -37,6 +37,7 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
         note: '纯本地离线存储 · 零广告 · 支持桌面 / 平板 / 手机全端体验 · 大纲 / 实时分屏 / 6 套思维导图 / 自由画板 / 便利贴 / 项目时间轴 / 实时语音 / AI 工作台',
         children: [
           createNode('这篇指南本身就是一份<b>可自由编辑的随记文档</b>，你可以直接点击文字、勾选待办、拖入一张图片或按下快捷键边看边练。'),
+          createNode('想手把手快速上手？点击「设置 → 数据与更新 → 启动实景操作指引」即可在真实界面上跟着高亮提示一步步演练核心操作；首次启动及「设置 → 外观与主题」均支持一键切换<b>简体中文 / 繁體中文 / English / 中英混合</b>四种语言风格。'),
           createNode('若你正在使用手机或平板，同目录下的<b>《手机端专属操作手册》</b>与<b>《iPad / 平板端专属操作手册》</b>提供了图文分步详解。'),
         ],
       }),
@@ -166,7 +167,7 @@ export function createSuijiGuideDocument(folderId: string | null = null): Docume
             completed: false,
           }),
           createNode('<b>30 步全局撤回与防误触确认</b>：所有删除与重置操作均带统一的应用内二次确认弹窗，偏好设置与配色修改同样纳入 <code>Ctrl + Z</code> 撤回栈，放心大胆调教你的专属界面。'),
-          createNode('<b>彩蛋专属：黑胶唱片工坊</b>：解锁隐藏彩蛋后可在左侧开启「黑胶唱片工坊」，汇集原创与典藏黑胶、互动搓碟与声波光环、右侧沉浸式滚动歌词与歌单/网易云同步、自定义工坊背景与毛玻璃播放条，并在右上角「设计台与设置」中用 AI 按内置大师规范生成你的专属黑胶。'),
+          createNode('<b>桌面端彩蛋专属：黑胶唱片工坊</b>：解锁桌面端隐藏彩蛋后可在左侧开启「黑胶唱片工坊」，汇集原创与典藏黑胶、互动搓碟与声波光环、右侧沉浸式滚动歌词与歌单同步、自定义工坊背景与毛玻璃播放条，并在右上角「设计台与设置」中用 AI 按内置大师规范生成你的专属黑胶（手机端已精简移除成就与彩胶模块，专注轻量记录）。'),
         ],
       }),
       createNode('七、一键分享链接、拖拽导入、自动更新与本地工具箱 #视图与设置', {
@@ -391,7 +392,7 @@ export function createSuijiAdvantagesDocument(folderId: string | null = null): D
           createNode('很多笔记软件要么只擅长纯文字（做导图/排期要来回切软件），要么强绑云端会员与广告。「随记」把<b>思考、整理、创作、排期与 AI 协作</b>打通在同一个本地优先的多端软件里。'),
         ],
       }),
-      createNode('1. 纯本地离线存储 · 零广告 · 零会员订阅', {
+      createNode('1. 纯本地离线存储 · 零广告 · 数据完全自主掌控', {
         heading: 2,
         blockBg: 'green',
         children: [
@@ -422,7 +423,7 @@ export function createSuijiAdvantagesDocument(folderId: string | null = null): D
         blockBg: 'gray',
         children: [
           createNode('<b>三阶原生感布局</b>：手机端居中窗口块新建、「块+条」管理与横向导图编辑条；平板端触控分屏与底部创作 Dock；桌面端多标签与全域快捷键。'),
-          createNode('<b>创作仪式感与本地工具箱</b>：内置创作日期点阵统计与上滑分享卡、37 枚 Steam 风格成就、Word / PDF / Markdown 本地互转与莫兰迪自定义配色。'),
+          createNode('<b>创作仪式感与本地工具箱</b>：内置创作日期点阵统计与上滑分享卡、桌面端成就系统、Word / PDF / Markdown 本地互转与莫兰迪自定义配色。'),
         ],
       }),
     ],

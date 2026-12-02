@@ -7,7 +7,7 @@ import {
   PenTool,
   FolderPlus,
   ClipboardPaste,
-  StickyNote,
+  ListTodo,
   Upload,
   ChevronRight,
   Check,
@@ -131,9 +131,11 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
   };
 
   const handleNewSticky = () => {
-    addStickyNote('', 'yellow', { style: 'memo', title: '' });
     setMainView('notes');
     closeAndReset();
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('suiji:open-mobile-todo-add'));
+    }, 90);
   };
 
   const handleAICreate = () => {
@@ -226,8 +228,8 @@ export const MobileCreateSheet: React.FC<MobileCreateSheetProps> = ({ open, onCl
     },
     {
       id: 'sticky',
-      label: '便利贴',
-      icon: StickyNote,
+      label: '待办清单',
+      icon: ListTodo,
       tone: 'bg-slate-100/90 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70',
       onClick: handleNewSticky,
     },

@@ -48,7 +48,6 @@ const QUICK_INSPIRATIONS = [
 export const AICreateView: React.FC = () => {
   const {
     aiModalMode,
-    setAiModalOpen,
     settings,
     categories,
     folders,
@@ -313,7 +312,7 @@ export const AICreateView: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="size-10 rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] flex items-center justify-center shadow-xs shrink-0">
-              {isTemplateMode ? <LayoutTemplate className="size-5" /> : <CloverAIIcon className="size-6" />}
+              <CloverAIIcon className="size-6" />
             </div>
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-50 text-balance">
@@ -365,7 +364,6 @@ export const AICreateView: React.FC = () => {
                 type="button"
                 onClick={(e) => {
                   setMode('document');
-                  setAiModalOpen(true, 'document');
                   if (isTouch) e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                 }}
                 className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
@@ -380,7 +378,6 @@ export const AICreateView: React.FC = () => {
                 type="button"
                 onClick={(e) => {
                   setMode('template');
-                  setAiModalOpen(true, 'template');
                   if (isTouch) e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                 }}
                 className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${

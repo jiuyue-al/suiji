@@ -334,6 +334,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
 
         <button
           type="button"
+          data-tour="mobile-create-btn"
           aria-label="新建内容"
           onClick={handlePlusClick}
           onTouchStart={handlePlusTouchStart}
@@ -371,6 +372,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
 
         <button
           type="button"
+          data-tour="mobile-space-tab"
           onClick={() => {
             triggerPulse('star');
             setAiAssistantOpen(false);
@@ -413,6 +415,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
         {/* Home / Documents */}
         <button
           type="button"
+          data-tour="mobile-home-tab"
           aria-label="文档首页"
           onClick={handleHomeTap}
           className={`mobile-spring-btn size-11 rounded-full flex items-center justify-center ${
@@ -427,6 +430,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
         {/* Prominent Center + Pill Button */}
         <button
           type="button"
+          data-tour="mobile-create-btn"
           aria-label="新建文档或文件夹"
           onClick={handlePlusClick}
           onTouchStart={handlePlusTouchStart}
@@ -443,6 +447,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = ({
         {/* Larger Starlight 4-Point Cross-Star: My Space */}
         <button
           type="button"
+          data-tour="mobile-space-tab"
           aria-label="我的空间"
           onClick={() => {
             triggerPulse('star');

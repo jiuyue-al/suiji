@@ -66,6 +66,7 @@ type PinEntry = {
 const pinWindows = new Map<string, PinEntry>();
 let spotlightDialogDepth = 0;
 let spotlightHideTimer: NodeJS.Timeout | null = null;
+let lastSpotlightBackdrop: string | null = null;
 let quickNotePinned = true;
 let tray: Tray | null = null;
 let isQuitting = false;
@@ -224,6 +225,12 @@ function readConfig(): {
   customDataDir?: string;
   lastTheme?: 'light' | 'dark';
   closeBehavior?: 'ask' | 'tray' | 'quit';
+  quickNoteGlass?: {
+    mode?: 'clear' | 'frosted' | 'solid';
+    opacity?: number;
+    tintColor?: string;
+    windowOpacity?: number;
+  };
   globalShortcuts?: {
     spotlight?: string;
     quickNote?: string;
@@ -398,14 +405,123 @@ function setMainWindowAlwaysOnTop(on: boolean): boolean {
   return mainAlwaysOnTop;
 }
 
+type QuickGlassMode = 'clear' | 'frosted' | 'solid';
+let quickGlassHydrated = false;
+let lastQuickGlassMode: QuickGlassMode = 'clear';
+let lastQuickGlassAlpha = 0.12;
+let lastQuickWindowOpacity = 1;
+const quickNoteLayeredWins = new WeakSet<BrowserWindow>();
+
+function ensureQuickGlassHydrated(): void {
+  if (quickGlassHydrated) return;
+  quickGlassHydrated = true;
+  const saved = readConfig().quickNoteGlass;
+  if (!saved) return;
+  if (saved.mode === 'clear' || saved.mode === 'frosted' || saved.mode === 'solid') {
+    lastQuickGlassMode = saved.mode;
+  }
+  if (typeof saved.opacity === 'number' && Number.isFinite(saved.opacity)) {
+    lastQuickGlassAlpha = Math.max(0, Math.min(0.88, saved.opacity));
+  }
+  if (typeof saved.windowOpacity === 'number' && Number.isFinite(saved.windowOpacity)) {
+    lastQuickWindowOpacity = Math.max(0.45, Math.min(1, saved.windowOpacity));
+  }
+}
+
+async function applyQuickNoteAlwaysActiveGlass(
+  win: BrowserWindow | null | undefined,
+  mode: QuickGlassMode = lastQuickGlassMode,
+  alpha01 = lastQuickGlassAlpha,
+  winOpacity = lastQuickWindowOpacity
+): Promise<boolean> {
+  if (!win || win.isDestroyed()) return false;
+  const isGlass = mode !== 'solid';
+  const clampedWinOp = Math.max(0.45, Math.min(1, winOpacity));
+
+  // CRITICAL on Windows: calling win.setOpacity(even with 1!) adds WS_EX_LAYERED | LWA_ALPHA,
+  // which completely disables DWM Acrylic / Mica backdrop blur!
+  // Therefore ONLY call setOpacity when in Solid Paper mode with opacity < 1,
+  // and explicitly strip WS_EX_LAYERED whenever returning to Glass mode or 100% opacity!
+  let hwnd = 0;
+  if (process.platform === 'win32') {
+    try {
+      const handle = win.getNativeWindowHandle();
+      hwnd = handle.length >= 8 ? Number(handle.readBigInt64LE(0)) : handle.readInt32LE(0);
+    } catch {
+      hwnd = 0;
+    }
+  }
+
+  try {
+    if (!isGlass && clampedWinOp < 0.995) {
+      win.setOpacity(clampedWinOp);
+      quickNoteLayeredWins.add(win);
+    } else if (quickNoteLayeredWins.has(win)) {
+      win.setOpacity(1);
+      quickNoteLayeredWins.delete(win);
+      if (hwnd) {
+        await getSnipNative()?.clearLayered(hwnd);
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // macOS: match native Apple NSVisualEffectView system frosted glass vibrancy
+  if (process.platform === 'darwin') {
+    try {
+      win.setVibrancy(!isGlass ? null : mode === 'frosted' ? 'under-window' : 'popover');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // Windows 11 (22H2+ / 24H2): PURE official native DWM System Backdrop ('acrylic')!
+  // Never call SetWindowCompositionAttribute on Win11 (which breaks DWM and causes black frames).
+  // When unfocused (blur), PostMessage(WM_NCACTIVATE, TRUE) keeps DWM Acrylic permanently active
+  // without stealing focus from other apps (identical effect to WinUI 3 IsInputActive=true).
+  if (USE_ACRYLIC_BACKDROP) {
+    try {
+      const isDark = nativeTheme.shouldUseDarkColors;
+      const borderColorNone = 0xfffffffe; // DWMWA_COLOR_NONE: removes heavy dark Win11 1px border
+      win.setBackgroundMaterial(!isGlass ? 'none' : 'acrylic');
+      if (hwnd) {
+        void getSnipNative()?.setWindowChrome(hwnd, borderColorNone, isDark);
+        if (isGlass && !win.isFocused()) {
+          void getSnipNative()?.keepNcActive(hwnd);
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // Windows 10 fallback: SetWindowCompositionAttribute with neutral low-luminance tint
+  if (process.platform === 'win32' && hwnd) {
+    try {
+      const isDark = nativeTheme.shouldUseDarkColors;
+      const a = Math.max(8, Math.min(180, Math.round(alpha01 * 180)));
+      const bgr = isDark ? 0x0028201d : 0x00f3f3f3;
+      const abgr = (((a & 0xff) << 24) | bgr) >>> 0;
+      return Boolean(await getSnipNative()?.setAcrylic(hwnd, isGlass, abgr));
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
 function createQuickNoteWindow(forceNew = false): BrowserWindow {
+  ensureQuickGlassHydrated();
   if (!forceNew && quickNoteWindow && !quickNoteWindow.isDestroyed()) return quickNoteWindow;
-  const initialDark = readConfig().lastTheme === 'dark';
   const cursorPt = screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(cursorPt) || screen.getPrimaryDisplay();
   const wa = display.workArea;
-  const w = 440;
-  const h = 380;
+  const w = 480;
+  const h = 500;
   const pad = 12;
   const x = Math.max(wa.x + pad, Math.min(wa.x + wa.width - w - pad, Math.round(cursorPt.x - w / 2)));
   const y = Math.max(wa.y + pad, Math.min(wa.y + wa.height - h - pad, Math.round(cursorPt.y + 16)));
@@ -418,17 +534,45 @@ function createQuickNoteWindow(forceNew = false): BrowserWindow {
     x,
     y,
     frame: false,
+    ...(USE_ACRYLIC_BACKDROP
+      ? {
+          // Initialize with native system backdrop. backgroundColor 必须显式给全透明：
+          // 不传时 Electron 的默认不透明底色会盖住 DWM 亚克力，窗口直接变成一块黑板。
+          transparent: false,
+          thickFrame: true,
+          backgroundColor: '#00000000',
+          backgroundMaterial: 'acrylic' as const,
+        }
+      : {
+          transparent: true,
+          backgroundColor: '#00000000',
+        }),
     resizable: true,
     alwaysOnTop: quickNotePinned,
     skipTaskbar: true,
+    autoHideMenuBar: true,
+    hasShadow: true,
     show: false,
-    ...getUnifiedResizableWindowChrome(initialDark),
+    paintWhenInitiallyHidden: true,
+    ...(process.platform === 'darwin'
+      ? {
+          roundedCorners: true,
+          vibrancy:
+            lastQuickGlassMode === 'solid'
+              ? undefined
+              : lastQuickGlassMode === 'frosted'
+              ? ('under-window' as const)
+              : ('popover' as const),
+          visualEffectState: 'active' as const,
+        }
+      : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
       webSecurity: false,
+      backgroundThrottling: false,
     },
   });
 
@@ -442,6 +586,39 @@ function createQuickNoteWindow(forceNew = false): BrowserWindow {
   }
 
   const isPrimary = !forceNew && (!quickNoteWindow || quickNoteWindow.isDestroyed());
+  if (process.platform === 'win32') {
+    // Pre-warm native Win32 helper so blur/focus glass handoff takes <2ms
+    void getSnipNative()?.start();
+  }
+  const syncGlass = () => {
+    void applyQuickNoteAlwaysActiveGlass(win, lastQuickGlassMode, lastQuickGlassAlpha, lastQuickWindowOpacity);
+  };
+  syncGlass();
+  win.on('show', syncGlass);
+  win.on('focus', () => {
+    if (USE_ACRYLIC_BACKDROP && lastQuickGlassMode !== 'solid') {
+      syncGlass();
+    }
+  });
+  win.on('blur', () => {
+    if (USE_ACRYLIC_BACKDROP && lastQuickGlassMode !== 'solid' && !win.isDestroyed()) {
+      try {
+        const handle = win.getNativeWindowHandle();
+        const hwnd = handle.length >= 8 ? Number(handle.readBigInt64LE(0)) : handle.readInt32LE(0);
+        if (hwnd) {
+          void getSnipNative()?.keepNcActive(hwnd);
+          setTimeout(() => {
+            if (!win.isDestroyed() && !win.isFocused() && lastQuickGlassMode !== 'solid') {
+              void getSnipNative()?.keepNcActive(hwnd);
+            }
+          }, 25);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  });
+  win.webContents.on('did-finish-load', syncGlass);
   if (isPrimary) {
     quickNoteWindow = win;
   } else {
@@ -475,7 +652,7 @@ function toggleQuickNoteWindow(): void {
   // Reuse the pre-warmed primary window if it's currently hidden; otherwise spawn a NEW floating sticky note at cursor!
   const reusePrimary = Boolean(quickNoteWindow && !quickNoteWindow.isDestroyed() && !quickNoteWindow.isVisible());
   const win = reusePrimary ? quickNoteWindow! : createQuickNoteWindow(Boolean(quickNoteWindow && !quickNoteWindow.isDestroyed() && quickNoteWindow.isVisible()));
-  const showIt = () => {
+  const showIt = async () => {
     if (win.isDestroyed()) return;
     const cursorPt = screen.getCursorScreenPoint();
     const wa = (screen.getDisplayNearestPoint(cursorPt) || screen.getPrimaryDisplay()).workArea;
@@ -496,20 +673,29 @@ function toggleQuickNoteWindow(): void {
     }
     win.setPosition(nx, ny, false);
     applyWindowAlwaysOnTop(win, quickNotePinned);
+    await applyQuickNoteAlwaysActiveGlass(win, lastQuickGlassMode, lastQuickGlassAlpha, lastQuickWindowOpacity);
+    if (win.isDestroyed()) return;
     win.show();
     win.focus();
   };
   if (win.webContents.isLoading()) {
-    win.once('ready-to-show', showIt);
+    win.webContents.once('did-finish-load', () => {
+      // Wait for React lazy QuickNotePopup to paint its first frame so the window NEVER flashes black on first open
+      setTimeout(() => {
+        void showIt();
+      }, 65);
+    });
   } else {
-    showIt();
+    void showIt();
   }
 }
 
 function createSpotlightWindow(): BrowserWindow {
   if (spotlightWindow && !spotlightWindow.isDestroyed()) return spotlightWindow;
   const w = 680;
-  const h = 470;
+  // 折叠态只保留输入条高度；结果列表出现时由渲染层通过 spotlight:set-height 上报真实高度。
+  // 透明窗口 + 打开前截屏做玻璃底，卡片圆角才能按「卡片圆角」设置自由调（DWM Acrylic 只能 8px 直角）。
+  const h = 132;
   spotlightWindow = new BrowserWindow({
     width: w,
     height: h,
@@ -531,6 +717,7 @@ function createSpotlightWindow(): BrowserWindow {
       nodeIntegration: false,
       sandbox: false,
       webSecurity: false,
+      backgroundThrottling: false,
     },
   });
 
@@ -583,8 +770,17 @@ function hideSpotlightSmooth(): void {
     spotlightHideTimer = null;
     if (spotlightWindow && !spotlightWindow.isDestroyed()) {
       spotlightWindow.hide();
+      // 收起后回到折叠态高度，避免下次打开时按上一次展开的高度算位置
+      try {
+        const b = spotlightWindow.getBounds();
+        if (b.height !== 132) {
+          spotlightWindow.setBounds({ x: b.x, y: b.y, width: b.width, height: 132 });
+        }
+      } catch {
+        // ignore
+      }
     }
-  }, 175);
+  }, 235);
 }
 
 function toggleSpotlightWindow(): void {
@@ -604,10 +800,93 @@ function toggleSpotlightWindow(): void {
   const x = Math.max(wa.x + 12, Math.min(wa.x + wa.width - w - 12, Math.round(cursorPt.x - w / 2)));
   const y = Math.max(wa.y + 12, Math.min(wa.y + wa.height - h - 12, Math.round(cursorPt.y - 36)));
   win.setPosition(x, y);
+  // 卡片会随结果列表长高，按最大高度一次性截屏，避免展开后底部没有底图
+  const capH = Math.min(470, wa.y + wa.height - y);
 
-  const showIt = () => {
+  const captureBackdrop = async (): Promise<string | null> => {
+    const sf = display.scaleFactor || 1;
+    // 1) Fast path: Win32 native BitBlt helper (~10ms)
+    if (process.platform === 'win32') {
+      const helper = getSnipNative();
+      if (helper) {
+        if (!helper.isReady) {
+          await helper.start();
+        }
+        if (helper.isReady) {
+          try {
+            let phys: Electron.Rectangle;
+            try {
+              phys = screen.dipToScreenRect(win, { x, y, width: w, height: capH });
+            } catch {
+              phys = {
+                x: Math.round(display.bounds.x * sf + (x - display.bounds.x) * sf),
+                y: Math.round(display.bounds.y * sf + (y - display.bounds.y) * sf),
+                width: Math.max(1, Math.round(w * sf)),
+                height: Math.max(1, Math.round(capH * sf)),
+              };
+            }
+            if (phys.width >= 4 && phys.height >= 4) {
+              const tmp = path.join(os.tmpdir(), `suiji-sp-bg-${Date.now()}.rgba`);
+              const res = await helper.call('capture', { x: phys.x, y: phys.y, w: phys.width, h: phys.height, path: tmp }, 900);
+              if (res?.ok) {
+                const rgba = await fs.readFile(tmp);
+                void fs.unlink(tmp).catch(() => {});
+                const expected = phys.width * phys.height * 4;
+                if (rgba.length >= expected) {
+                  for (let i = 0; i < expected; i += 4) {
+                    const r = rgba[i];
+                    rgba[i] = rgba[i + 2];
+                    rgba[i + 2] = r;
+                  }
+                  const bgraBuf = Buffer.from(rgba.buffer, rgba.byteOffset, expected);
+                  const img = nativeImage
+                    .createFromBitmap(bgraBuf, { width: phys.width, height: phys.height, scaleFactor: 1 })
+                    .resize({ width: Math.max(240, Math.round(w / 2)), quality: 'good' });
+                  return `data:image/jpeg;base64,${img.toJPEG(85).toString('base64')}`;
+                }
+              }
+            }
+          } catch {
+            // fall through to desktopCapturer fallback
+          }
+        }
+      }
+    }
+    // 2) Guaranteed fallback: Electron desktopCapturer cropped to exact spotlight rect
+    try {
+      const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: Math.max(1, display.bounds.width), height: Math.max(1, display.bounds.height) },
+      });
+      const matched = sources.find((s) => String(s.display_id) === String(display.id)) ?? sources[0];
+      if (!matched || matched.thumbnail.isEmpty()) return null;
+      const thumbSize = matched.thumbnail.getSize();
+      const rx = Math.max(0, Math.min(thumbSize.width - 4, Math.round(x - display.bounds.x)));
+      const ry = Math.max(0, Math.min(thumbSize.height - 4, Math.round(y - display.bounds.y)));
+      const rw = Math.max(4, Math.min(thumbSize.width - rx, Math.round(w)));
+      const rh = Math.max(4, Math.min(thumbSize.height - ry, Math.round(capH)));
+      const cropped = matched.thumbnail.crop({ x: rx, y: ry, width: rw, height: rh });
+      return `data:image/jpeg;base64,${cropped.toJPEG(85).toString('base64')}`;
+    } catch {
+      return null;
+    }
+  };
+
+  const showIt = async () => {
     if (win.isDestroyed()) return;
-    win.setAlwaysOnTop(true, 'screen-saver');
+    // 快速连按 / 上次还没隐藏干净时，先隐藏再截屏，避免把旧的调板自己拍进底图（重影的根源）
+    if (win.isVisible()) {
+      win.hide();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      if (win.isDestroyed()) return;
+    }
+    const backdropUrl = await captureBackdrop();
+    if (win.isDestroyed()) return;
+    lastSpotlightBackdrop = backdropUrl;
+    if (backdropUrl) {
+      win.webContents.send('spotlight:backdrop', backdropUrl);
+    }
+    win.setAlwaysOnTop(true, 'floating');
     win.show();
     win.moveTop();
     win.focus();
@@ -617,9 +896,11 @@ function toggleSpotlightWindow(): void {
     }
   };
   if (win.webContents.isLoading()) {
-    win.once('ready-to-show', showIt);
+    win.webContents.once('did-finish-load', () => {
+      void showIt();
+    });
   } else {
-    showIt();
+    void showIt();
   }
 }
 
@@ -807,7 +1088,6 @@ if (gotLock) {
     void getSnipNative()?.start();
   }, 300);
   setTimeout(() => prewarmSnipOverlay(), 800);
-  setTimeout(() => prewarmPinShell(), 1200);
     configureMediaSession();
     createWindow();
     try {
@@ -815,11 +1095,7 @@ if (gotLock) {
     } catch (err) {
       console.error('[tray] failed to create tray:', err);
     }
-    try {
-      createQuickNoteWindow();
-    } catch (err) {
-      console.error('[quicknote] failed to pre-create window:', err);
-    }
+    // QuickNote & PinImage windows are now lazy-created on demand (with tiny ~30KB code-split bundles) to save ~150MB idle RAM!
     const savedGlobals = readConfig().globalShortcuts;
     registerGlobalShortcutsFromMap({
       spotlight: savedGlobals?.spotlight !== undefined ? savedGlobals.spotlight : 'CommandOrControl+Space',
@@ -832,6 +1108,9 @@ if (gotLock) {
     app.on('activate', () => {
       showAndFocusMainWindow();
     });
+    if (process.env.SUIJI_TEST_SPOTLIGHT === '1') {
+      setTimeout(() => toggleSpotlightWindow(), 1600);
+    }
   });
 }
 
@@ -900,15 +1179,12 @@ ipcMain.handle('window:set-theme', (_event, isDark: boolean) => {
   const bg = isDark ? '#1d2028' : '#ffffff';
   if (!USE_ACRYLIC_BACKDROP) {
     mainWindow.setBackgroundColor(bg);
-    if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
-      quickNoteWindow.setBackgroundColor(bg);
-    }
     if (layerNavWindow && !layerNavWindow.isDestroyed()) {
       layerNavWindow.setBackgroundColor(bg);
     }
   }
-  if (quickNoteWindow && !quickNoteWindow.isDestroyed()) {
-    quickNoteWindow.webContents.send('window:theme-changed', isDark);
+  for (const w of getAllQuickNoteWindows()) {
+    w.webContents.send('window:theme-changed', isDark);
   }
   if (layerNavWindow && !layerNavWindow.isDestroyed()) {
     layerNavWindow.webContents.send('window:theme-changed', isDark);
@@ -954,15 +1230,54 @@ ipcMain.handle('quicknote:set-pinned', (event, on: boolean) => {
   return pinned;
 });
 
-ipcMain.handle('quicknote:commit', (_event, payload: { action: string }) => {
-  if (payload.action === 'open-main') {
-    showAndFocusMainWindow();
+ipcMain.handle(
+  'quicknote:commit',
+  (
+    event,
+    payload: {
+      action: string;
+      cfg?: { mode?: string; opacity?: number; tintColor?: string; windowOpacity?: number };
+    }
+  ) => {
+    if (payload.action === 'set-glass' && payload.cfg) {
+      ensureQuickGlassHydrated();
+      const rawMode = payload.cfg.mode;
+      if (rawMode === 'clear' || rawMode === 'frosted' || rawMode === 'solid') {
+        lastQuickGlassMode = rawMode;
+      }
+      if (typeof payload.cfg.opacity === 'number' && Number.isFinite(payload.cfg.opacity)) {
+        lastQuickGlassAlpha = Math.max(0, Math.min(0.88, payload.cfg.opacity));
+      }
+      if (typeof payload.cfg.windowOpacity === 'number' && Number.isFinite(payload.cfg.windowOpacity)) {
+        lastQuickWindowOpacity = Math.max(0.45, Math.min(1, payload.cfg.windowOpacity));
+      }
+      const normalizedCfg = {
+        mode: lastQuickGlassMode,
+        opacity: lastQuickGlassAlpha,
+        tintColor: payload.cfg.tintColor ?? 'neutral',
+        windowOpacity: lastQuickWindowOpacity,
+      };
+      setImmediate(() => writeConfigPatch({ quickNoteGlass: normalizedCfg }));
+      for (const w of getAllQuickNoteWindows()) {
+        void applyQuickNoteAlwaysActiveGlass(w, lastQuickGlassMode, lastQuickGlassAlpha, lastQuickWindowOpacity);
+        if (w.webContents !== event.sender) {
+          w.webContents.send('quicknote:glass-synced', normalizedCfg);
+        }
+      }
+      if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents !== event.sender) {
+        mainWindow.webContents.send('quicknote:glass-synced', normalizedCfg);
+      }
+      return { ok: true };
+    }
+    if (payload.action === 'open-main') {
+      showAndFocusMainWindow();
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('quicknote:commit', payload);
+    }
+    return { ok: true };
   }
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('quicknote:commit', payload);
-  }
-  return { ok: true };
-});
+);
 
 ipcMain.handle('quicknote:broadcast-notes', (_event, notes: unknown[]) => {
   for (const w of getAllQuickNoteWindows()) {
@@ -1529,61 +1844,57 @@ function readZipEntry(buf: Buffer, targetName: string): Buffer | null {
   return null;
 }
 
-// Extract readable text from .docx, .pdf, .md, .txt, .html, .doc
-ipcMain.handle('doc:pick-and-extract', async (event) => {
-  const dialogOptions: Electron.OpenDialogOptions = {
-    properties: ['openFile'],
-    filters: [
-      { name: '文档文件 (Word / PDF / Markdown / TXT / HTML)', extensions: ['docx', 'doc', 'pdf', 'md', 'txt', 'html', 'htm'] },
-    ],
-  };
-  const res = await showOpenDialogSafe(event, dialogOptions);
-  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
-  const filePath = res.filePaths[0];
+async function extractReadableTextFromFile(filePath: string): Promise<{
+  text: string;
+  ext: string;
+  fileName: string;
+  size: number;
+  warning?: string;
+}> {
   const ext = path.extname(filePath).toLowerCase();
   const fileName = path.basename(filePath);
-  try {
-    const buf = await fs.readFile(filePath);
-    let text = '';
-    if (ext === '.docx') {
-      const xmlBuf = readZipEntry(buf, 'word/document.xml');
-      if (xmlBuf) {
-        const xml = xmlBuf.toString('utf-8');
-        text = xml
-          .replace(/<w:p[^>]*>/g, '\n')
-          .replace(/<w:tab\/>/g, '\t')
-          .replace(/<[^>]+>/g, '')
-          .replace(/&amp;/g, '&')
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&quot;/g, '"')
-          .replace(/\n{3,}/g, '\n\n')
-          .trim();
+  const stat = await fs.stat(filePath);
+  const buf = await fs.readFile(filePath);
+  let text = '';
+  let warning: string | undefined;
+
+  if (ext === '.docx') {
+    const xmlBuf = readZipEntry(buf, 'word/document.xml');
+    if (xmlBuf) {
+      const xml = xmlBuf.toString('utf-8');
+      text = xml
+        .replace(/<w:p[^>]*>/g, '\n')
+        .replace(/<w:tab\/>/g, '\t')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    }
+  } else if (ext === '.pdf') {
+    const rawLatin = buf.toString('latin1');
+    const chunks: string[] = [];
+    const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+    let m: RegExpExecArray | null;
+    while ((m = streamRegex.exec(rawLatin)) !== null) {
+      let content = m[1];
+      try {
+        const inflated = zlib.inflateSync(Buffer.from(content, 'latin1'));
+        content = inflated.toString('latin1');
+      } catch {
+        // uncompressed stream
       }
-    } else if (ext === '.pdf') {
-      // Extract uncompressed/FlateDecode PDF text streams (supports standard UTF-8/ASCII & UTF-16BE Tj/TJ operators)
-      const rawLatin = buf.toString('latin1');
-      const chunks: string[] = [];
-      const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
-      let m: RegExpExecArray | null;
-      while ((m = streamRegex.exec(rawLatin)) !== null) {
-        let content = m[1];
-        try {
-          const inflated = zlib.inflateSync(Buffer.from(content, 'latin1'));
-          content = inflated.toString('latin1');
-        } catch {
-          // uncompressed stream
-        }
-        const tjMatches = content.matchAll(/\(([^()]*)\)\s*Tj/g);
-        for (const tm of tjMatches) {
-          const s = tm[1].replace(/\\([()\\])/g, '$1').trim();
-          if (s) chunks.push(s);
-        }
+      const tjMatches = content.matchAll(/\(([^()]*)\)\s*Tj/g);
+      for (const tm of tjMatches) {
+        const s = tm[1].replace(/\\([()\\])/g, '$1').trim();
+        if (s) chunks.push(s);
       }
-      // Also try python pypdf/pdfplumber/fitz if installed for perfect CJK PDF extraction
-      if (chunks.join('').length < 30) {
-        try {
-          const pyCode = `
+    }
+    if (chunks.join('').length < 30) {
+      try {
+        const pyCode = `
 import sys
 p = sys.argv[1]
 txt = ''
@@ -1607,47 +1918,588 @@ for mod in ('fitz', 'pypdf', 'PyPDF2', 'pdfplumber'):
         pass
 sys.stdout.write(txt)
 `;
-          const { stdout } = await execFileAsync('python', ['-c', pyCode, filePath], { timeout: 15000 });
-          if (stdout.trim()) text = stdout.trim();
-        } catch {
-          // ignore if python pdf lib unavailable
-        }
+        const { stdout } = await execFileAsync('python', ['-c', pyCode, filePath], { timeout: 15000 });
+        if (stdout.trim()) text = stdout.trim();
+      } catch {
+        // ignore if python pdf lib unavailable
       }
-      if (!text) {
-        text = chunks.join(' ').trim();
-      }
-      if (!text) {
-        return {
-          ok: true,
-          filePath,
-          fileName,
-          ext,
-          text: '',
-          warning: '该 PDF 可能是扫描图片版或采用了特殊加密编码；你可以截图后使用「图片识别 OCR」提取文字。',
-        };
-      }
-    } else if (ext === '.html' || ext === '.htm' || ext === '.doc') {
-      const raw = buf.toString('utf-8');
-      text = raw
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<(p|div|li|h[1-6]|br|tr)[^>]*>/gi, '\n')
-        .replace(/<[^>]+>/g, '')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-    } else {
-      text = buf.toString('utf-8');
     }
+    if (!text) {
+      text = chunks.join(' ').trim();
+    }
+    if (!text) {
+      warning = '该 PDF 可能是扫描图片版或采用了特殊加密编码；你可以截图后使用「图片识别 OCR」提取文字。';
+    }
+  } else if (ext === '.html' || ext === '.htm' || ext === '.doc') {
+    const raw = buf.toString('utf-8');
+    text = raw
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<(p|div|li|h[1-6]|br|tr)[^>]*>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  } else {
+    text = buf.toString('utf-8');
+  }
 
-    return { ok: true, filePath, fileName, ext, text };
+  return { text, ext, fileName, size: stat.size, warning };
+}
+
+// Extract readable text from .docx, .pdf, .md, .txt, .html, .doc
+ipcMain.handle('doc:pick-and-extract', async (event) => {
+  const dialogOptions: Electron.OpenDialogOptions = {
+    properties: ['openFile'],
+    filters: [
+      { name: '文档文件 (Word / PDF / Markdown / TXT / HTML)', extensions: ['docx', 'doc', 'pdf', 'md', 'txt', 'html', 'htm'] },
+    ],
+  };
+  const res = await showOpenDialogSafe(event, dialogOptions);
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const filePath = res.filePaths[0];
+  try {
+    const extracted = await extractReadableTextFromFile(filePath);
+    return { ok: true, filePath, ...extracted };
   } catch (err) {
     return { ok: false, error: String(err) };
   }
 });
+
+// ==================== AI Local File & Knowledge Vault Bridge (Read-Only) ====================
+
+const AI_IGNORED_DIRS = new Set([
+  '.git',
+  'node_modules',
+  '.trash',
+  '.obsidian',
+  '.stversions',
+  '.vscode',
+  '.idea',
+  '__pycache__',
+  '$recycle.bin',
+  'system volume information',
+]);
+
+const AI_NOTE_EXTENSIONS = new Set([
+  '.md',
+  '.markdown',
+  '.txt',
+  '.opml',
+  '.html',
+  '.htm',
+  '.docx',
+]);
+
+const AI_READABLE_EXTENSIONS = new Set([
+  ...AI_NOTE_EXTENSIONS,
+  '.pdf',
+  '.doc',
+  '.json',
+  '.csv',
+  '.tsv',
+  '.yaml',
+  '.yml',
+  '.xml',
+  '.ini',
+  '.toml',
+  '.log',
+  '.js',
+  '.ts',
+  '.tsx',
+  '.jsx',
+  '.py',
+  '.css',
+  '.sql',
+  '.sh',
+  '.ps1',
+  '.canvas',
+]);
+
+const AI_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.svg']);
+
+function isBlockedSensitivePath(targetPath: string): boolean {
+  const norm = path.resolve(targetPath).replace(/\\/g, '/').toLowerCase();
+  const blockedPatterns = [
+    /\/\.ssh(\/|$)/,
+    /\/\.gnupg(\/|$)/,
+    /\/\.aws(\/|$)/,
+    /\/appdata\/local\/google\/chrome\/user data(\/|$)/,
+    /\/appdata\/local\/microsoft\/edge\/user data(\/|$)/,
+    /^[a-z]:\/windows\/system32(\/|$)/,
+    /^\/etc\/shadow$/,
+    /^\/etc\/passwd$/,
+  ];
+  return blockedPatterns.some((re) => re.test(norm));
+}
+
+async function detectKnowledgeSourceType(dirPath: string): Promise<'obsidian' | 'logseq' | 'notion' | 'generic'> {
+  try {
+    const entries = await fs.readdir(dirPath, { withFileTypes: true });
+    const names = new Set(entries.map((e) => e.name.toLowerCase()));
+    if (names.has('.obsidian')) return 'obsidian';
+    if (names.has('logseq') && (names.has('pages') || names.has('journals'))) return 'logseq';
+    // Notion exports typically have 32-hex UUID suffix on folders/md files
+    const hasNotionUuid = entries.some((e) => /\s[0-9a-f]{32}(\.md|\.csv)?$/i.test(e.name));
+    if (hasNotionUuid) return 'notion';
+  } catch {
+    // ignore
+  }
+  return 'generic';
+}
+
+function getImageMimeByExt(ext: string): string {
+  switch (ext.toLowerCase()) {
+    case '.jpg':
+    case '.jpeg':
+      return 'image/jpeg';
+    case '.webp':
+      return 'image/webp';
+    case '.gif':
+      return 'image/gif';
+    case '.bmp':
+      return 'image/bmp';
+    case '.svg':
+      return 'image/svg+xml';
+    default:
+      return 'image/png';
+  }
+}
+
+ipcMain.handle('ai:pick-local-folder', async (event) => {
+  const res = await showOpenDialogSafe(event, {
+    title: '选择本地文件夹 / Obsidian 笔记库',
+    properties: ['openDirectory'],
+  });
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const dir = res.filePaths[0];
+  try {
+    const sourceType = await detectKnowledgeSourceType(dir);
+    let totalFiles = 0;
+    let noteFiles = 0;
+    const walkCount = async (cur: string, depth: number) => {
+      if (depth > 5 || totalFiles > 5000) return;
+      const items = await fs.readdir(cur, { withFileTypes: true }).catch(() => []);
+      for (const item of items) {
+        if (item.isDirectory()) {
+          if (AI_IGNORED_DIRS.has(item.name.toLowerCase())) continue;
+          await walkCount(path.join(cur, item.name), depth + 1);
+        } else if (item.isFile()) {
+          totalFiles++;
+          const ext = path.extname(item.name).toLowerCase();
+          if (AI_NOTE_EXTENSIONS.has(ext)) noteFiles++;
+        }
+      }
+    };
+    await walkCount(dir, 0);
+    return {
+      ok: true,
+      dir,
+      name: path.basename(dir),
+      sourceType,
+      totalFiles,
+      noteFiles,
+    };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+ipcMain.handle(
+  'ai:list-local-dir',
+  async (
+    _event,
+    options: { dirPath: string; maxDepth?: number; maxEntries?: number; includeHidden?: boolean }
+  ) => {
+    try {
+      const rawPath = (options?.dirPath || '').trim().replace(/^["']|["']$/g, '');
+      if (!rawPath) return { ok: false, error: '路径不能为空' };
+      const resolved = path.resolve(rawPath);
+      if (isBlockedSensitivePath(resolved)) {
+        return { ok: false, error: '出于安全保护，禁止读取该系统或凭证目录' };
+      }
+      const stat = await fs.stat(resolved);
+      if (!stat.isDirectory()) {
+        return { ok: false, error: `该路径不是文件夹：${resolved}` };
+      }
+
+      const maxDepth = Math.min(Math.max(options.maxDepth ?? 3, 1), 6);
+      const maxEntries = Math.min(Math.max(options.maxEntries ?? 250, 20), 800);
+      const includeHidden = Boolean(options.includeHidden);
+      const sourceType = await detectKnowledgeSourceType(resolved);
+
+      const entries: Array<{
+        relativePath: string;
+        fullPath: string;
+        type: 'dir' | 'file';
+        ext?: string;
+        size?: number;
+      }> = [];
+      const extCounts: Record<string, number> = {};
+      let truncated = false;
+      let totalNoteFiles = 0;
+
+      const walk = async (cur: string, relBase: string, depth: number) => {
+        if (depth > maxDepth || entries.length >= maxEntries) {
+          if (entries.length >= maxEntries) truncated = true;
+          return;
+        }
+        const items = await fs.readdir(cur, { withFileTypes: true }).catch(() => []);
+        items.sort((a, b) => {
+          if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
+          return a.name.localeCompare(b.name, 'zh-CN');
+        });
+        for (const item of items) {
+          if (entries.length >= maxEntries) {
+            truncated = true;
+            return;
+          }
+          const lower = item.name.toLowerCase();
+          if (!includeHidden && item.name.startsWith('.')) continue;
+          if (item.isDirectory() && AI_IGNORED_DIRS.has(lower)) continue;
+
+          const fullPath = path.join(cur, item.name);
+          const relativePath = relBase ? `${relBase}/${item.name}` : item.name;
+          if (item.isDirectory()) {
+            entries.push({ relativePath, fullPath, type: 'dir' });
+            await walk(fullPath, relativePath, depth + 1);
+          } else if (item.isFile()) {
+            const ext = path.extname(item.name).toLowerCase();
+            extCounts[ext || '(无后缀)'] = (extCounts[ext || '(无后缀)'] || 0) + 1;
+            if (AI_NOTE_EXTENSIONS.has(ext)) totalNoteFiles++;
+            let size = 0;
+            try {
+              size = (await fs.stat(fullPath)).size;
+            } catch {
+              // ignore
+            }
+            entries.push({ relativePath, fullPath, type: 'file', ext, size });
+          }
+        }
+      };
+
+      await walk(resolved, '', 0);
+      return {
+        ok: true,
+        dirPath: resolved,
+        name: path.basename(resolved),
+        sourceType,
+        entries,
+        extCounts,
+        totalNoteFiles,
+        truncated,
+      };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+);
+
+ipcMain.handle(
+  'ai:read-local-file',
+  async (_event, options: { filePath: string; maxChars?: number }) => {
+    try {
+      const rawPath = (options?.filePath || '').trim().replace(/^["']|["']$/g, '');
+      if (!rawPath) return { ok: false, error: '文件路径不能为空' };
+      const resolved = path.resolve(rawPath);
+      if (isBlockedSensitivePath(resolved)) {
+        return { ok: false, error: '出于安全保护，禁止读取该系统或凭证文件' };
+      }
+      const stat = await fs.stat(resolved);
+      if (!stat.isFile()) {
+        return { ok: false, error: `该路径不是文件：${resolved}` };
+      }
+      if (stat.size > 20 * 1024 * 1024) {
+        return { ok: false, error: '文件超过 20MB，暂不支持直接全文读取' };
+      }
+      const ext = path.extname(resolved).toLowerCase();
+      if (ext && !AI_READABLE_EXTENSIONS.has(ext)) {
+        return {
+          ok: false,
+          error: `暂不支持直接读取 ${ext} 二进制文件（支持 md / txt / opml / docx / pdf / html / json / csv 等文本与文档格式）`,
+        };
+      }
+      const extracted = await extractReadableTextFromFile(resolved);
+      const maxChars = Math.min(Math.max(options.maxChars ?? 12000, 500), 60000);
+      const truncated = extracted.text.length > maxChars;
+      return {
+        ok: true,
+        filePath: resolved,
+        fileName: extracted.fileName,
+        ext: extracted.ext,
+        size: extracted.size,
+        content: truncated ? extracted.text.slice(0, maxChars) : extracted.text,
+        truncated,
+        totalChars: extracted.text.length,
+        warning: extracted.warning,
+      };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+);
+
+ipcMain.handle(
+  'ai:search-local-files',
+  async (
+    _event,
+    options: { dirPath: string; query: string; ext?: string; searchContent?: boolean; maxResults?: number }
+  ) => {
+    try {
+      const rawPath = (options?.dirPath || '').trim().replace(/^["']|["']$/g, '');
+      const query = (options?.query || '').trim().toLowerCase();
+      if (!rawPath || !query) return { ok: false, error: '目录路径与关键词不能为空' };
+      const resolved = path.resolve(rawPath);
+      if (isBlockedSensitivePath(resolved)) {
+        return { ok: false, error: '出于安全保护，禁止搜索该目录' };
+      }
+      const extFilter = options.ext ? options.ext.toLowerCase() : '';
+      const searchContent = options.searchContent !== false;
+      const maxResults = Math.min(Math.max(options.maxResults ?? 25, 1), 60);
+      const matches: Array<{
+        relativePath: string;
+        fullPath: string;
+        matchedIn: 'name' | 'content';
+        snippet?: string;
+      }> = [];
+      let scanned = 0;
+
+      const walk = async (cur: string, relBase: string, depth: number) => {
+        if (depth > 6 || matches.length >= maxResults || scanned > 2000) return;
+        const items = await fs.readdir(cur, { withFileTypes: true }).catch(() => []);
+        for (const item of items) {
+          if (matches.length >= maxResults || scanned > 2000) return;
+          if (item.name.startsWith('.')) continue;
+          if (item.isDirectory()) {
+            if (AI_IGNORED_DIRS.has(item.name.toLowerCase())) continue;
+            await walk(path.join(cur, item.name), relBase ? `${relBase}/${item.name}` : item.name, depth + 1);
+          } else if (item.isFile()) {
+            const ext = path.extname(item.name).toLowerCase();
+            if (extFilter && ext !== extFilter) continue;
+            scanned++;
+            const fullPath = path.join(cur, item.name);
+            const relativePath = relBase ? `${relBase}/${item.name}` : item.name;
+            if (item.name.toLowerCase().includes(query) || relativePath.toLowerCase().includes(query)) {
+              matches.push({ relativePath, fullPath, matchedIn: 'name' });
+              continue;
+            }
+            if (searchContent && AI_NOTE_EXTENSIONS.has(ext) && ext !== '.docx') {
+              try {
+                const st = await fs.stat(fullPath);
+                if (st.size <= 512 * 1024) {
+                  const text = await fs.readFile(fullPath, 'utf-8');
+                  const idx = text.toLowerCase().indexOf(query);
+                  if (idx !== -1) {
+                    const start = Math.max(0, idx - 60);
+                    const end = Math.min(text.length, idx + query.length + 100);
+                    matches.push({
+                      relativePath,
+                      fullPath,
+                      matchedIn: 'content',
+                      snippet: text.slice(start, end).replace(/\s+/g, ' ').trim(),
+                    });
+                  }
+                }
+              } catch {
+                // ignore unreadable file
+              }
+            }
+          }
+        }
+      };
+
+      await walk(resolved, '', 0);
+      return { ok: true, dirPath: resolved, query, matches, scanned };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+);
+
+ipcMain.handle(
+  'ai:scan-knowledge-folder',
+  async (
+    _event,
+    options: {
+      dirPath: string;
+      includeExtensions?: string[];
+      excludeFolders?: string[];
+      includePaths?: string[];
+      importImages?: boolean;
+      maxFiles?: number;
+    }
+  ) => {
+    try {
+      const rawPath = (options?.dirPath || '').trim().replace(/^["']|["']$/g, '');
+      if (!rawPath) return { ok: false, error: '路径不能为空' };
+      const resolved = path.resolve(rawPath);
+      if (isBlockedSensitivePath(resolved)) {
+        return { ok: false, error: '出于安全保护，禁止读取该目录' };
+      }
+      const stat = await fs.stat(resolved);
+      if (!stat.isDirectory()) {
+        return { ok: false, error: `该路径不是文件夹：${resolved}` };
+      }
+
+      const sourceType = await detectKnowledgeSourceType(resolved);
+      const allowedExts = new Set(
+        options.includeExtensions && options.includeExtensions.length > 0
+          ? options.includeExtensions.map((e) => (e.startsWith('.') ? e.toLowerCase() : `.${e.toLowerCase()}`))
+          : Array.from(AI_NOTE_EXTENSIONS)
+      );
+      const excludedDirs = new Set([
+        ...AI_IGNORED_DIRS,
+        ...(options.excludeFolders || []).map((f) => f.trim().toLowerCase()),
+      ]);
+      const importImages = options.importImages !== false;
+      const maxFiles = Math.min(Math.max(options.maxFiles ?? 200, 1), 500);
+
+      // Build image filename -> fullPath index for Obsidian shortest-path ![[img.png]] embeds
+      const imageByBasename = new Map<string, string>();
+      const notePaths: Array<{ fullPath: string; relativePath: string; ext: string }> = [];
+
+      const collect = async (cur: string, relBase: string, depth: number) => {
+        if (depth > 8) return;
+        const items = await fs.readdir(cur, { withFileTypes: true }).catch(() => []);
+        items.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+        for (const item of items) {
+          if (item.name.startsWith('.')) continue;
+          const lower = item.name.toLowerCase();
+          const fullPath = path.join(cur, item.name);
+          const relativePath = relBase ? `${relBase}/${item.name}` : item.name;
+          if (item.isDirectory()) {
+            if (excludedDirs.has(lower) || excludedDirs.has(relativePath.toLowerCase())) continue;
+            await collect(fullPath, relativePath, depth + 1);
+          } else if (item.isFile()) {
+            const ext = path.extname(item.name).toLowerCase();
+            if (importImages && AI_IMAGE_EXTENSIONS.has(ext)) {
+              if (!imageByBasename.has(lower)) imageByBasename.set(lower, fullPath);
+            }
+            if (allowedExts.has(ext)) {
+              if (options.includePaths && options.includePaths.length > 0) {
+                const normRel = relativePath.replace(/\\/g, '/').toLowerCase();
+                const matched = options.includePaths.some((p) => {
+                  const clean = p.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+                  return normRel === clean || normRel.startsWith(`${clean}/`) || fullPath.toLowerCase() === p.toLowerCase();
+                });
+                if (!matched) continue;
+              }
+              notePaths.push({ fullPath, relativePath, ext });
+            }
+          }
+        }
+      };
+
+      await collect(resolved, '', 0);
+      const totalMatched = notePaths.length;
+      const selectedNotes = notePaths.slice(0, maxFiles);
+      const imageCache = new Map<string, string>();
+      let importedImagesCount = 0;
+
+      const resolveImageRef = async (rawRef: string, noteDir: string): Promise<string | null> => {
+        if (!importImages) return null;
+        let clean = rawRef.split('|')[0].split('#')[0].trim();
+        try {
+          clean = decodeURIComponent(clean);
+        } catch {
+          // keep original
+        }
+        if (!clean || /^https?:\/\//i.test(clean) || /^data:/i.test(clean)) return null;
+        const ext = path.extname(clean).toLowerCase();
+        if (!AI_IMAGE_EXTENSIONS.has(ext)) return null;
+
+        const candidates = [
+          path.resolve(noteDir, clean),
+          path.resolve(resolved, clean),
+          imageByBasename.get(path.basename(clean).toLowerCase()) || '',
+        ].filter(Boolean);
+
+        for (const cand of candidates) {
+          if (imageCache.has(cand)) return imageCache.get(cand)!;
+          try {
+            const st = await fs.stat(cand);
+            if (!st.isFile() || st.size > 2.5 * 1024 * 1024) continue;
+            const buf = await fs.readFile(cand);
+            const dataUrl = `data:${getImageMimeByExt(path.extname(cand))};base64,${buf.toString('base64')}`;
+            imageCache.set(cand, dataUrl);
+            importedImagesCount++;
+            return dataUrl;
+          } catch {
+            // try next candidate
+          }
+        }
+        return null;
+      };
+
+      const files: Array<{
+        relativePath: string;
+        folderPath: string;
+        fileName: string;
+        ext: string;
+        content: string;
+        images: Record<string, string>;
+      }> = [];
+
+      for (const item of selectedNotes) {
+        try {
+          const extracted = await extractReadableTextFromFile(item.fullPath);
+          const relDir = path.dirname(item.relativePath).replace(/\\/g, '/');
+          const folderPath = relDir === '.' ? '' : relDir;
+          const images: Record<string, string> = {};
+
+          if (importImages && (item.ext === '.md' || item.ext === '.markdown')) {
+            const noteDir = path.dirname(item.fullPath);
+            // Obsidian ![[image.png]] or ![[folder/image.png|400]]
+            const wikiImgs = extracted.text.matchAll(/!\[\[([^\]]+)\]\]/g);
+            for (const m of wikiImgs) {
+              const ref = m[1].trim();
+              if (!images[ref]) {
+                const dataUrl = await resolveImageRef(ref, noteDir);
+                if (dataUrl) images[ref] = dataUrl;
+              }
+            }
+            // Standard Markdown ![alt](path/to/image.png)
+            const mdImgs = extracted.text.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g);
+            for (const m of mdImgs) {
+              const ref = m[1].trim().replace(/^<|>$/g, '');
+              if (!images[ref]) {
+                const dataUrl = await resolveImageRef(ref, noteDir);
+                if (dataUrl) images[ref] = dataUrl;
+              }
+            }
+          }
+
+          files.push({
+            relativePath: item.relativePath.replace(/\\/g, '/'),
+            folderPath,
+            fileName: item.ext ? path.basename(item.fullPath) : extracted.fileName,
+            ext: item.ext,
+            content: extracted.text,
+            images,
+          });
+        } catch {
+          // skip unreadable individual file
+        }
+      }
+
+      return {
+        ok: true,
+        dirPath: resolved,
+        name: path.basename(resolved),
+        sourceType,
+        files,
+        totalMatched,
+        truncated: totalMatched > selectedNotes.length,
+        importedImagesCount,
+      };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+);
 
 // Pick multiple local documents for batch format conversion
 ipcMain.handle('doc:pick-batch', async () => {
@@ -3168,6 +4020,78 @@ ipcMain.handle('spotlight:hide', () => {
   spotlightWindow?.hide();
 });
 
+// 渲染层把卡片真实高度报上来：窗口即卡片，Acrylic 才不会在下方留一块空玻璃。
+ipcMain.on('spotlight:set-height', (_event, height: number) => {
+  if (!spotlightWindow || spotlightWindow.isDestroyed()) return;
+  const next = Math.max(96, Math.min(470, Math.round(Number(height) || 0)));
+  const b = spotlightWindow.getBounds();
+  if (Math.abs(b.height - next) < 1) return;
+  try {
+    spotlightWindow.setBounds({ x: b.x, y: b.y, width: b.width, height: next });
+  } catch {
+    // ignore
+  }
+});
+
+ipcMain.handle('spotlight:get-backdrop', () => lastSpotlightBackdrop);
+
+// 速记窗设置面板的「局部模糊」底图：打开面板前先截取窗口所在屏幕区域（含桌面与笔记内容），
+// 渲染层只取面板覆盖的那一块做模糊，避免 backdrop-filter 在透明窗口里不生效。
+ipcMain.handle('quicknote:capture-screen', async (event) => {
+  try {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return null;
+    const b = win.getBounds();
+    const display = screen.getDisplayMatching(b);
+    const sf = display.scaleFactor || 1;
+    const pw = Math.max(4, Math.round(b.width * sf));
+    const ph = Math.max(4, Math.round(b.height * sf));
+    const px = Math.round(b.x * sf);
+    const py = Math.round(b.y * sf);
+    const helper = getSnipNative();
+    if (helper) {
+      if (!helper.isReady) await helper.start();
+      if (helper.isReady) {
+        const tmp = path.join(os.tmpdir(), `suiji-qn-bg-${Date.now()}.rgba`);
+        const res = await helper.call('capture', { x: px, y: py, w: pw, h: ph, path: tmp }, 900);
+        if (res?.ok) {
+          const rgba = await fs.readFile(tmp);
+          void fs.unlink(tmp).catch(() => {});
+          const expected = pw * ph * 4;
+          if (rgba.length >= expected) {
+            for (let i = 0; i < expected; i += 4) {
+              const r = rgba[i];
+              rgba[i] = rgba[i + 2];
+              rgba[i + 2] = r;
+            }
+            const buf = Buffer.from(rgba.buffer, rgba.byteOffset, expected);
+            const img = nativeImage
+              .createFromBitmap(buf, { width: pw, height: ph, scaleFactor: 1 })
+              .resize({ width: Math.max(240, Math.round(b.width / 2)), quality: 'good' });
+            return `data:image/jpeg;base64,${img.toJPEG(82).toString('base64')}`;
+          }
+        }
+      }
+    }
+    // Fallback: desktopCapturer crop
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: display.bounds.width, height: display.bounds.height },
+    });
+    const matched = sources.find((s) => String(s.display_id) === String(display.id)) ?? sources[0];
+    if (!matched || matched.thumbnail.isEmpty()) return null;
+    const cropped = matched.thumbnail.crop({
+      x: Math.max(0, Math.round(b.x - display.bounds.x)),
+      y: Math.max(0, Math.round(b.y - display.bounds.y)),
+      width: Math.max(4, Math.min(Math.round(b.width), matched.thumbnail.getSize().width)),
+      height: Math.max(4, Math.min(Math.round(b.height), matched.thumbnail.getSize().height)),
+    });
+    return `data:image/jpeg;base64,${cropped.toJPEG(82).toString('base64')}`;
+  } catch {
+    return null;
+  }
+});
+
 ipcMain.handle('spotlight:focus-main', () => {
   spotlightWindow?.hide();
   showAndFocusMainWindow();
@@ -3214,6 +4138,7 @@ function createLayerNavWindow(): BrowserWindow {
       nodeIntegration: false,
       sandbox: false,
       webSecurity: false,
+      backgroundThrottling: false,
     },
   });
   const devUrl = process.env.VITE_DEV_SERVER_URL;
@@ -3237,7 +4162,9 @@ ipcMain.handle('layer-nav:open', (_event, initialState?: unknown) => {
   win.setPosition(Math.round(cursorPt.x - w / 2), Math.max(20, Math.round(cursorPt.y - 24)));
   const showIt = () => {
     if (win.isDestroyed()) return;
-    applyWindowAlwaysOnTop(win, true);
+    // Use 'floating' (NOT 'screen-saver') on transparent pin windows so Windows 11 DWM MPO
+  // never blacks out hardware-accelerated video players (Edge/Chrome/PotPlayer) underneath!
+  win.setAlwaysOnTop(true, 'floating');
     win.show();
     win.focus();
     if (initialState) win.webContents.send('layer-nav:synced', initialState);
@@ -3382,6 +4309,7 @@ function createSnipOverlayWindow(display: Electron.Display, isDark: boolean): Br
     alwaysOnTop: true,
     hasShadow: false,
     enableLargerThanScreen: true,
+    opacity: 0,
     show: false,
     paintWhenInitiallyHidden: true,
     webPreferences: {
@@ -3501,18 +4429,25 @@ async function startScreenshotCapture(options?: { isDark?: boolean }): Promise<{
       if (b.width !== width || b.height !== height || b.x !== x || b.y !== y) {
         target.setBounds({ x, y, width, height });
       }
-      target.show();
+      // Show INACTIVE while opacity=0 so the previously focused window doesn't lose focus & repaint its titlebar!
+      target.showInactive();
       target.moveTop();
-      target.focus();
-      const fallback = setTimeout(() => {
-        if (!target.isDestroyed()) target.setOpacity(1);
-      }, 140);
+      // Give cold GPU swapchain enough time on first-ever F1 press so it never flashes blank before snip:painted!
+      const revealOpaque = () => {
+        if (target.isDestroyed()) return;
+        target.setOpacity(1);
+        target.focus();
+      };
+      const fallback = setTimeout(revealOpaque, 650);
       ipcMain.removeHandler('snip:painted');
       ipcMain.handle('snip:painted', () => {
         clearTimeout(fallback);
-        if (!target.isDestroyed()) target.setOpacity(1);
+        // Wait 1 vsync frame so DirectComposition finishes presenting the painted canvas to DWM
+        setTimeout(revealOpaque, 16);
       });
       target.webContents.send('snip:shown');
+      // Warm up spare pin shell lazily after F1 opens so clicking Pin is instant without costing idle RAM
+      setTimeout(() => prewarmPinShell(), 120);
     };
     ipcMain.removeHandler('snip:ready');
     ipcMain.handle('snip:ready', () => revealSnip());
@@ -3784,7 +4719,9 @@ function createPinShell(): { win: BrowserWindow; loaded: Promise<void> } {
       backgroundThrottling: false,
     },
   });
-  applyWindowAlwaysOnTop(win, true);
+  // Use 'floating' (NOT 'screen-saver') on transparent pin windows so Windows 11 DWM MPO
+  // never blacks out hardware-accelerated video players (Edge/Chrome/PotPlayer) underneath!
+  win.setAlwaysOnTop(true, 'floating');
   const loaded = new Promise<void>((resolve) => {
     win.webContents.once('did-finish-load', () => {
       if (!win.isDestroyed()) win.webContents.setZoomFactor(1);
@@ -3915,9 +4852,9 @@ async function createPinFromImage(
   pinReadyWaiters.delete(id);
   if (win.isDestroyed()) return { ok: false };
 
-  win.show();
+  // showInactive avoids stealing focus from playing video windows (prevents Win11 MPO video blackout)
+  win.showInactive();
   win.moveTop();
-  win.focus();
 
   if (opts.handoffFromSnip) {
     // Keep the frozen overlay on top until the pin has actually composited => zero flicker hand-off
@@ -3974,6 +4911,7 @@ function openRefBoardWindow(): { ok: boolean } {
       nodeIntegration: false,
       sandbox: false,
       webSecurity: false,
+      backgroundThrottling: false,
     },
   });
 
@@ -4031,6 +4969,7 @@ function openVinylDesktopWindow(): { ok: boolean } {
       nodeIntegration: false,
       sandbox: false,
       webSecurity: false,
+      backgroundThrottling: false,
     },
   });
 
@@ -4224,7 +5163,12 @@ async function runPinAction(id: string, action: string, value?: number): Promise
     sendPinHud(entry, `透明度 ${Math.round(entry.opacity * 100)}%`);
   } else if (action === 'toggle-top') {
     entry.alwaysOnTop = !entry.alwaysOnTop;
-    applyWindowAlwaysOnTop(entry.win, entry.alwaysOnTop);
+    if (entry.alwaysOnTop) {
+      entry.win.setAlwaysOnTop(true, 'floating');
+      entry.win.moveTop();
+    } else {
+      entry.win.setAlwaysOnTop(false);
+    }
     sendPinHud(entry, entry.alwaysOnTop ? '已保持置顶' : '已取消置顶');
   } else if (action === 'close') {
     entry.win.close();
@@ -4287,7 +5231,12 @@ ipcMain.handle(
     }
     if (typeof payload.alwaysOnTop === 'boolean') {
       entry.alwaysOnTop = payload.alwaysOnTop;
-      applyWindowAlwaysOnTop(entry.win, entry.alwaysOnTop);
+      if (entry.alwaysOnTop) {
+        entry.win.setAlwaysOnTop(true, 'floating');
+        entry.win.moveTop();
+      } else {
+        entry.win.setAlwaysOnTop(false);
+      }
     }
     const s = entry.targetScale ?? entry.scale;
     return {

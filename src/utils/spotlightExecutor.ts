@@ -173,9 +173,10 @@ export async function executeSpotlightCommand(
         store.setMainView('kanban');
         return { ok: true, summary: '已切换到「项目看板与排期」' };
       }
-      if (/^(打开?|进入?|去|看|切到?)(灵感)?便利贴(墙)?/.test(prompt)) {
+      if (/^(打开?|进入?|去|看|切到?)((灵感)?便利贴(墙)?|(待办)?清单)$/.test(prompt)) {
         store.setMainView('notes');
-        return { ok: true, summary: '已切换到「灵感便利贴墙」' };
+        const isMob = typeof window !== 'undefined' && window.innerWidth < 768;
+        return { ok: true, summary: isMob ? '已打开「待办清单」' : '已切换到「灵感便利贴墙」' };
       }
       if (/^(打开?|进入?|去|看|切到?)(知识|页面)?关系图(谱)?/.test(prompt)) {
         store.setMainView('graph');
@@ -253,9 +254,33 @@ export async function executeSpotlightCommand(
       }
     }
 
-    // ── 2. Direct Sticky Note mode ──────────────────────────────────────
-    if (mode === 'note' || (mode === 'auto' && /^(贴|记|新建)(一张|个)?便利贴/.test(prompt))) {
-      const content = prompt.replace(/^(贴|记|新建)(一张|个)?便利贴[：:\s]*/, '') || prompt;
+    // ── 2. Direct Todo / Sticky Note mode ───────────────────────────────
+    if (
+      mode === 'note' ||
+      (mode === 'auto' && /^(贴|记|新建|添加|加入?)(一张|一条|个)?(便利贴|待办|清单)/.test(prompt))
+    ) {
+      const content =
+        prompt.replace(/^(贴|记|新建|添加|加入?)(一张|一条|个)?(便利贴|待办事项|待办|清单)[：:\s]*/, '') || prompt;
+      const isMob = typeof window !== 'undefined' && window.innerWidth < 768;
+      if (isMob || /待办|清单/.test(prompt)) {
+        const now = Date.now();
+        store.setTodoItems([
+          {
+            id: `todo_sp_${now}`,
+            title: content.trim(),
+            kind: 'task',
+            priority: 'none',
+            repeat: 'none',
+            status: 'todo',
+            group: '生活',
+            completed: false,
+            createdAt: now,
+            updatedAt: now,
+          },
+          ...store.todoItems,
+        ]);
+        return { ok: true, summary: `已加入待办清单：「${content.slice(0, 24)}」` };
+      }
       store.addStickyNote(content, 'yellow', { style: 'memo', title: '智能速记' });
       return { ok: true, summary: `已贴上便利贴：「${content.slice(0, 24)}」` };
     }

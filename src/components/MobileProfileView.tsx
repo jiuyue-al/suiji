@@ -7,17 +7,15 @@ import {
   Star,
   Trash2,
   Settings,
-  Trophy,
   Info,
   Kanban,
-  StickyNote,
+  ListTodo,
   Network,
   LayoutTemplate,
   Sparkles,
   Sun,
   Moon,
   HardDrive,
-  Disc3,
   Cloud,
   CloudRain,
   CloudSnow,
@@ -32,9 +30,9 @@ import {
   Download,
   Copy,
   Check,
+  KeyRound,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
-import { TOTAL_ACHIEVEMENTS } from '../data/achievements';
 import { countStats } from '../utils/tree';
 import { UI_THEME_PALETTES } from '../utils/colors';
 import { getChineseDayMeta } from '../utils/chineseCalendar';
@@ -83,8 +81,8 @@ export const MobileProfileView: React.FC = () => {
     documents,
     folders,
     stickyNotes,
-    unlockedAchievements,
-    secretCodeUnlocked,
+    todoItems,
+    passwordEntries,
     settings,
     updateSettings,
     theme,
@@ -95,7 +93,6 @@ export const MobileProfileView: React.FC = () => {
     setSettingsOpen,
     updateBadgeVisible,
     availableUpdate,
-    openCdPlayer,
     selectDocument,
     createDocument,
   } = useWorkspaceStore();
@@ -298,9 +295,8 @@ export const MobileProfileView: React.FC = () => {
       monthDays: currentMonthStats.days,
       currentMonthActiveDays: currentMonthStats.activeDaysCount,
       recentMonths,
-      unlockedCount: Object.keys(unlockedAchievements).length,
     };
-  }, [documents, folders, stickyNotes, unlockedAchievements, todayMeta]);
+  }, [documents, folders, stickyNotes, todayMeta]);
 
   const [activityModalOpen, setActivityModalOpen] = useState(false);
   const [activityMonthIdx, setActivityMonthIdx] = useState(5); // default to current month (last item of 6)
@@ -792,7 +788,16 @@ export const MobileProfileView: React.FC = () => {
         >
           {[
             { icon: Kanban, label: '项目看板与排期', action: () => setMainView('kanban') },
-            { icon: StickyNote, label: '灵感便利贴墙', badge: stats.stickyCount > 0 ? String(stats.stickyCount) : undefined, action: () => setMainView('notes') },
+            {
+              icon: ListTodo,
+              label: '待办清单与提醒',
+              badge:
+                todoItems.filter((t) => (t.status ? t.status === 'todo' : !t.completed)).length > 0
+                  ? String(todoItems.filter((t) => (t.status ? t.status === 'todo' : !t.completed)).length)
+                  : undefined,
+              action: () => setMainView('notes'),
+            },
+            { icon: KeyRound, label: '密码管理', badge: passwordEntries.length > 0 ? String(passwordEntries.length) : undefined, action: () => setMainView('passwords') },
             { icon: Network, label: '知识关系图谱', action: () => setMainView('graph') },
             { icon: LayoutTemplate, label: '模板中心', action: () => setMainView('templates') },
             { icon: CloverAIIcon, label: 'AI 智能创作', action: () => setMainView('ai-create') },
@@ -840,37 +845,6 @@ export const MobileProfileView: React.FC = () => {
               <ChevronRight className="size-4" />
             </span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => openSettingsTab('suiji:open-achievements-tab')}
-            className="w-full flex items-center justify-between px-4 py-3.5 text-sm text-slate-800 dark:text-slate-100 active:bg-slate-50 dark:active:bg-slate-800/60 transition"
-          >
-            <span className="flex items-center gap-3">
-              <Trophy className="size-[18px] text-slate-500 dark:text-slate-400" />
-              <span className="font-medium">成就图鉴与典藏</span>
-            </span>
-            <span className="flex items-center gap-1.5 text-xs text-slate-400">
-              <span>
-                {stats.unlockedCount}/{TOTAL_ACHIEVEMENTS}
-              </span>
-              <ChevronRight className="size-4" />
-            </span>
-          </button>
-
-          {secretCodeUnlocked && (
-            <button
-              type="button"
-              onClick={() => openCdPlayer('cd_a')}
-              className="w-full flex items-center justify-between px-4 py-3.5 text-sm text-slate-800 dark:text-slate-100 active:bg-slate-50 dark:active:bg-slate-800/60 transition"
-            >
-              <span className="flex items-center gap-3">
-                <Disc3 className="size-[18px] text-slate-500 dark:text-slate-400" />
-                <span className="font-medium">黑胶典藏唱片机</span>
-              </span>
-              <ChevronRight className="size-4 text-slate-400" />
-            </button>
-          )}
 
           <button
             type="button"

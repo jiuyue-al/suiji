@@ -77,7 +77,7 @@ export const AchievementToast: React.FC = () => {
   const pct = Math.min(100, Math.round((unlockedCount / TOTAL_ACHIEVEMENTS) * 100));
 
   const containerStyle: React.CSSProperties | undefined = isMobile
-    ? { top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }
+    ? { top: 'calc(env(safe-area-inset-top, 0px) + 54px)' }
     : isTablet
     ? { top: 'calc(env(safe-area-inset-top, 0px) + 56px)' }
     : undefined;
@@ -89,7 +89,7 @@ export const AchievementToast: React.FC = () => {
     : 'right-5 bottom-5';
 
   const cardSizeClass = isMobile
-    ? 'w-[min(292px,calc(100vw-24px))] rounded-2xl'
+    ? 'w-[min(280px,calc(100vw-24px))] rounded-2xl'
     : isTablet
     ? 'w-[296px] max-w-[85vw] rounded-2xl'
     : 'w-[336px] max-w-[90vw] rounded-2xl';
@@ -97,7 +97,7 @@ export const AchievementToast: React.FC = () => {
   return createPortal(
     <div
       style={containerStyle}
-      className={`fixed ${containerPosClass} z-[1450] pointer-events-none select-none`}
+      className={`fixed ${containerPosClass} z-[70] pointer-events-none select-none`}
     >
       <div
         onClick={() => {

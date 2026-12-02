@@ -242,9 +242,82 @@ export interface SavedTemplate {
   createdAt: number;
 }
 
+export type TodoPriority = 'high' | 'medium' | 'low' | 'none';
+export type TodoKind = 'task' | 'event';
+export type TodoRepeat = 'none' | 'daily' | 'weekdays' | 'weekly';
+export type TodoReminder = 'none' | 'at-time' | '10m' | '30m' | '1h';
+export type TodoStatus = 'todo' | 'snoozed' | 'completed' | 'cancelled';
+
+export interface TodoSubtaskItem {
+  id: string;
+  title: string;
+  completed: boolean;
+}
+
+export interface TodoTaskItem {
+  id: string;
+  title: string;
+  kind: TodoKind;
+  priority: TodoPriority;
+  repeat: TodoRepeat;
+  /** GlassToDo 4-state lifecycle ('todo' | 'snoozed' | 'completed' | 'cancelled') */
+  status?: TodoStatus;
+  /** Category group name, e.g. '生活' | '工作' | '学习' */
+  group?: string;
+  /** Optional nested checklist steps */
+  subtasks?: TodoSubtaskItem[];
+  subtasksCollapsed?: boolean;
+  /** Start / due date YYYY-MM-DD; omitted for timeless one-off tasks like "修耳机" */
+  date?: string;
+  /** Optional time HH:mm for schedules like "09:00" */
+  time?: string;
+  /** Optional location like "大礼堂" */
+  location?: string;
+  /** Optional reminder offset */
+  reminder?: TodoReminder;
+  note?: string;
+  /** For non-repeating tasks/events */
+  completed?: boolean;
+  /** For repeating tasks: exact YYYY-MM-DD dates completed (e.g. ['2026-11-15']) */
+  completedDates?: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PasswordCustomField {
+  id: string;
+  label: string;
+  value: string;
+  secret?: boolean;
+}
+
+export interface PasswordEntry {
+  id: string;
+  title: string;
+  category: string;
+  username: string;
+  password: string;
+  url?: string;
+  notes?: string;
+  tags?: string[];
+  color?: string;
+  starred?: boolean;
+  customFields?: PasswordCustomField[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface VaultLockConfig {
+  enabled: boolean;
+  salt: string;
+  hash: string;
+  hint?: string;
+  autoLockOnLeave?: boolean;
+}
+
 export interface OpenTab {
   id: string;
-  kind: 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile' | 'refboard' | 'vinyl';
+  kind: 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile' | 'refboard' | 'vinyl' | 'passwords';
   folderFilter?: string;
   docId?: string;
   title: string;
@@ -259,7 +332,7 @@ export interface ViewMemory {
 }
 
 export type ViewMode = 'outline' | 'mindmap' | 'split' | 'whiteboard';
-export type MainView = 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile' | 'refboard' | 'vinyl';
+export type MainView = 'home' | 'editor' | 'kanban' | 'notes' | 'graph' | 'templates' | 'ai-create' | 'profile' | 'refboard' | 'vinyl' | 'passwords';
 export type MindMapLayout =
   | 'logic-right'
   | 'logic-left'
@@ -300,9 +373,13 @@ export interface SpotlightStyleSettings {
   shadowLevel?: 'none' | 'soft' | 'medium' | 'deep';
   minRows?: number; // 2..5
   bgColor?: string;
+  presetLabel?: string;
 }
 
+export type AppLanguage = 'zh-CN' | 'zh-TW' | 'en' | 'zh-EN';
+
 export interface AppSettings {
+  language?: AppLanguage;
   fontSize: number;
   lineHeight: number;
   uiScale: number; // 0.85 .. 1.25 global UI scale
@@ -366,6 +443,8 @@ export interface AppSettings {
   };
   templateTags?: string[];
   templateTagOverrides?: Record<string, string>;
+  passwordCategories?: string[];
+  passwordCategoryColors?: Record<string, string>;
   shortcuts?: Record<string, string>;
   // Mobile layout & touch adaptation preferences
   mobileNavStyle?: 'floating' | 'docked';
@@ -388,6 +467,9 @@ export interface WorkspaceData {
   categories?: string[];
   kanbanColumns?: KanbanColumn[];
   customTemplates?: SavedTemplate[];
+  passwordEntries?: PasswordEntry[];
+  vaultLock?: VaultLockConfig | null;
+  todoItems?: TodoTaskItem[];
   viewMemory?: Partial<ViewMemory>;
   activeDocumentId: string | null;
   theme: 'light' | 'dark';
@@ -418,22 +500,29 @@ declare global {
       hideQuickNote?: () => Promise<void>;
       setQuickNotePinned?: (on: boolean) => Promise<boolean>;
       quickNoteCommit?: (payload: {
-        action: 'create' | 'update' | 'delete' | 'open-main';
+        action: 'create' | 'update' | 'delete' | 'open-main' | 'sync-todos' | 'set-glass';
         id?: string;
         title?: string;
         content?: string;
         color?: StickyNote['color'];
         style?: StickyNoteStyle;
+        todos?: TodoTaskItem[];
+        cfg?: { mode?: 'clear' | 'frosted' | 'solid'; opacity?: number; tintColor?: string; windowOpacity?: number };
       }) => Promise<{ ok: boolean }>;
       onQuickNoteCommit?: (
         cb: (payload: {
-          action: 'create' | 'update' | 'delete' | 'open-main';
+          action: 'create' | 'update' | 'delete' | 'open-main' | 'sync-todos' | 'set-glass';
           id?: string;
           title?: string;
           content?: string;
           color?: StickyNote['color'];
           style?: StickyNoteStyle;
+          todos?: TodoTaskItem[];
+          cfg?: { mode?: 'clear' | 'frosted' | 'solid'; opacity?: number; tintColor?: string; windowOpacity?: number };
         }) => void
+      ) => () => void;
+      onQuickNoteGlassSynced?: (
+        cb: (cfg: { mode?: 'clear' | 'frosted' | 'solid'; opacity?: number; tintColor?: string; windowOpacity?: number }) => void
       ) => () => void;
       broadcastStickyNotes?: (notes: StickyNote[]) => Promise<void>;
       onStickyNotesSynced?: (cb: (notes: StickyNote[]) => void) => () => void;
@@ -623,6 +712,97 @@ declare global {
         warning?: string;
         error?: string;
       }>;
+      aiPickLocalFolder?: () => Promise<{
+        ok: boolean;
+        canceled?: boolean;
+        dir?: string;
+        name?: string;
+        sourceType?: 'obsidian' | 'logseq' | 'notion' | 'generic';
+        totalFiles?: number;
+        noteFiles?: number;
+        error?: string;
+      }>;
+      aiListLocalDir?: (options: {
+        dirPath: string;
+        maxDepth?: number;
+        maxEntries?: number;
+        includeHidden?: boolean;
+      }) => Promise<{
+        ok: boolean;
+        dirPath?: string;
+        name?: string;
+        sourceType?: 'obsidian' | 'logseq' | 'notion' | 'generic';
+        entries?: Array<{
+          relativePath: string;
+          fullPath: string;
+          type: 'dir' | 'file';
+          ext?: string;
+          size?: number;
+        }>;
+        extCounts?: Record<string, number>;
+        totalNoteFiles?: number;
+        truncated?: boolean;
+        error?: string;
+      }>;
+      aiReadLocalFile?: (options: {
+        filePath: string;
+        maxChars?: number;
+      }) => Promise<{
+        ok: boolean;
+        filePath?: string;
+        fileName?: string;
+        ext?: string;
+        size?: number;
+        content?: string;
+        truncated?: boolean;
+        totalChars?: number;
+        warning?: string;
+        error?: string;
+      }>;
+      aiSearchLocalFiles?: (options: {
+        dirPath: string;
+        query: string;
+        ext?: string;
+        searchContent?: boolean;
+        maxResults?: number;
+      }) => Promise<{
+        ok: boolean;
+        dirPath?: string;
+        query?: string;
+        matches?: Array<{
+          relativePath: string;
+          fullPath: string;
+          matchedIn: 'name' | 'content';
+          snippet?: string;
+        }>;
+        scanned?: number;
+        error?: string;
+      }>;
+      aiScanKnowledgeFolder?: (options: {
+        dirPath: string;
+        includeExtensions?: string[];
+        excludeFolders?: string[];
+        includePaths?: string[];
+        importImages?: boolean;
+        maxFiles?: number;
+      }) => Promise<{
+        ok: boolean;
+        dirPath?: string;
+        name?: string;
+        sourceType?: 'obsidian' | 'logseq' | 'notion' | 'generic';
+        files?: Array<{
+          relativePath: string;
+          folderPath: string;
+          fileName: string;
+          ext: string;
+          content: string;
+          images: Record<string, string>;
+        }>;
+        totalMatched?: number;
+        truncated?: boolean;
+        importedImagesCount?: number;
+        error?: string;
+      }>;
       pickDocBatch?: () => Promise<{
         ok: boolean;
         canceled?: boolean;
@@ -767,12 +947,16 @@ declare global {
         cb: (ev: { stage: string; message: string; percent?: number }) => void
       ) => () => void;
       hideSpotlight?: () => Promise<void>;
+      getSpotlightBackdrop?: () => Promise<string | null>;
+      captureQuickNoteScreen?: () => Promise<string | null>;
+      setSpotlightHeight?: (height: number) => void;
       focusMainFromSpotlight?: () => Promise<void>;
       submitSpotlight?: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
       sendSpotlightResult?: (res: { ok: boolean; summary: string; docId?: string; docTitle?: string }) => Promise<void>;
       syncSpotlightState?: (state: unknown) => Promise<void>;
       onSpotlightOpened?: (cb: () => void) => () => void;
       onSpotlightClosing?: (cb: () => void) => () => void;
+      onSpotlightBackdrop?: (cb: (dataUrl: string) => void) => () => void;
       onSpotlightRequestState?: (cb: () => void) => () => void;
       onSpotlightStateSynced?: (cb: (state: unknown) => void) => () => void;
       onSpotlightCommand?: (cb: (payload: Record<string, unknown>) => void) => () => void;

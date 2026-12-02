@@ -215,6 +215,12 @@ html.dark .outline-editable:empty::before {
     text-rendering: optimizeLegibility;
   }
 
+  html[data-window-mode="quicknote"],
+  html[data-window-mode="quicknote"] body,
+  html[data-window-mode="quicknote"] #root {
+    background: transparent !important;
+  }
+
   /* Lift ultra-tiny UI text slightly in size and stroke weight so panels/menus feel crisp & effortless to read */
   .text-\[9px\] {
     font-size: 10.5px !important;
@@ -1168,4 +1174,24 @@ html[data-small-text-custom="1"] .text-xs {
   border-radius: 16px !important;
   border: 1px solid rgba(226, 232, 240, 0.92) !important;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14) !important;
+}
+
+/* ==================== Global Language Layout Adaptation (EN / CN-EN Mixed) ==================== */
+html[data-lang="en"] header button,
+html[data-lang="zh-EN"] header button,
+html[data-lang="en"] nav button,
+html[data-lang="zh-EN"] nav button,
+html[data-lang="en"] aside button,
+html[data-lang="zh-EN"] aside button {
+  word-break: keep-all;
+}
+
+html[data-lang="en"] header button,
+html[data-lang="zh-EN"] header button {
+  white-space: nowrap;
+}
+
+html[data-lang="en"] aside button,
+html[data-lang="zh-EN"] aside button {
+  letter-spacing: -0.01em;
 }

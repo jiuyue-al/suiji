@@ -10,28 +10,41 @@ import {
   Network,
   Upload,
   Sparkles,
-  HardDrive,
   RefreshCw,
   SlidersHorizontal,
   Keyboard,
   ShieldCheck,
-  Palette,
+  Compass,
+  Plus,
+  IndentIncrease,
+  IndentDecrease,
+  CheckCircle2,
+  Play,
+  Globe,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { AppSettings, EditorFontFamily, ViewMode } from '../types';
 import { pageBgStyle } from './DocSettingsPopover';
 import { UI_THEME_PALETTES } from '../utils/colors';
+import { APP_LANGUAGE_OPTIONS, useI18n } from '../utils/i18n';
 
 type PageBg = NonNullable<AppSettings['pageBackground']>;
 
-const STEP_META = [
-  { title: '欢迎使用「随记」', subtitle: '1 分钟了解核心用法与高频快捷键，随时可跳过' },
-  { title: '外观与美学配色偏好', subtitle: '挑选最顺眼的明暗模式与全局视觉配色，实时生效' },
-  { title: '写作纸张与默认视图', subtitle: '设定纸张质感、字体与你最习惯的思考视图' },
-  { title: '备份、更新与安全指引', subtitle: '了解本地数据备份与版本更新方式，安心长期使用' },
+interface PracticeNode {
+  id: string;
+  text: string;
+  level: number;
+}
+
+const STEP_META_KEYS = [
+  { titleKey: 'onboarding.s0.title' as const, subtitleKey: 'onboarding.s0.sub' as const },
+  { titleKey: 'onboarding.s1.title' as const, subtitleKey: 'onboarding.s1.sub' as const },
+  { titleKey: 'onboarding.s2.title' as const, subtitleKey: 'onboarding.s2.sub' as const },
+  { titleKey: 'onboarding.s3.title' as const, subtitleKey: 'onboarding.s3.sub' as const },
 ];
 
 export const OnboardingWizard: React.FC = () => {
+  const { lang, setLang, t } = useI18n();
   const {
     hydrated,
     settings,
@@ -46,7 +59,44 @@ export const OnboardingWizard: React.FC = () => {
   const [step, setStep] = useState(0);
   const [importing, setImporting] = useState(false);
 
+  // Interactive mini-practice state for Step 0
+  const [practiceNodes, setPracticeNodes] = useState<PracticeNode[]>([
+    { id: 'p1', text: '本周工作与灵感清单', level: 0 },
+    { id: 'p2', text: '按 Tab 或点右侧缩进按钮，把我变成子层级', level: 0 },
+    { id: 'p3', text: '按 Enter 或点 + 新建同级条目', level: 1 },
+  ]);
+  const [activePracticeId, setActivePracticeId] = useState<string>('p2');
+  const [doneOutline, setDoneOutline] = useState(false);
+  const [doneViewSwitch, setDoneViewSwitch] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'outline' | 'split' | 'mindmap'>('outline');
+  const [doneQuickDemo, setDoneQuickDemo] = useState(false);
+
   if (!hydrated || settings.onboardingCompleted) return null;
+
+  const indentPracticeNode = (id: string, delta: 1 | -1) => {
+    setPracticeNodes((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, level: Math.max(0, Math.min(2, n.level + delta)) } : n))
+    );
+    setDoneOutline(true);
+  };
+
+  const addPracticeNodeAfter = (id: string) => {
+    const idx = practiceNodes.findIndex((n) => n.id === id);
+    const cur = practiceNodes[idx];
+    const nextId = `p_${Date.now()}`;
+    const nextNode: PracticeNode = {
+      id: nextId,
+      text: '新记录的灵感条目',
+      level: cur ? cur.level : 0,
+    };
+    const nextList = [...practiceNodes];
+    nextList.splice(idx + 1, 0, nextNode);
+    setPracticeNodes(nextList.slice(0, 6));
+    setActivePracticeId(nextId);
+    setDoneOutline(true);
+  };
+
+  const practiceDoneCount = (doneOutline ? 1 : 0) + (doneViewSwitch ? 1 : 0) + (doneQuickDemo ? 1 : 0);
 
   const papers: { id: PageBg; label: string }[] = [
     { id: 'default', label: '纯净白' },
@@ -65,8 +115,13 @@ export const OnboardingWizard: React.FC = () => {
 
   const featuredPalettes = UI_THEME_PALETTES.slice(0, 6);
 
-  const finish = () => {
+  const finish = (startTour = false) => {
     updateSettings({ onboardingCompleted: true });
+    if (startTour) {
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('suiji:start-interactive-tour'));
+      }, 180);
+    }
   };
 
   const handleImportMigration = async () => {
@@ -83,7 +138,7 @@ export const OnboardingWizard: React.FC = () => {
     }
   };
 
-  const meta = STEP_META[step];
+  const metaKey = STEP_META_KEYS[step];
 
   return (
     <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-4">
@@ -96,14 +151,14 @@ export const OnboardingWizard: React.FC = () => {
             </div>
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50 text-balance">
-                {meta.title}
+                {t(metaKey.titleKey)}
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">{meta.subtitle}</p>
+              <p className="text-xs text-slate-400 mt-0.5">{t(metaKey.subtitleKey)}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {STEP_META.map((_, i) => (
+            {STEP_META_KEYS.map((_, i) => (
               <button
                 key={i}
                 type="button"
@@ -125,59 +180,283 @@ export const OnboardingWizard: React.FC = () => {
         <div className="p-7 space-y-5 max-h-[68dvh] overflow-y-auto">
           {step === 0 && (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[
-                  {
-                    icon: ListTree,
-                    title: '一份笔记，四种视角',
-                    desc: '大纲写作、实时分屏、思维导图、自由画板与项目看板无缝联动，无需重复整理。',
-                  },
-                  {
-                    icon: HardDrive,
-                    title: '100% 本地隐私存储',
-                    desc: '文档、图片与设置全部留在你的设备本地，断网可用、零广告、不绑定云账号。',
-                  },
-                  {
-                    icon: Sparkles,
-                    title: 'AI 整理与模板中心',
-                    desc: '支持接入 DeepSeek / OpenAI / Gemini / Ollama，一键规整提纲或套用结构模板。',
-                  },
-                  {
-                    icon: Palette,
-                    title: '自由配色与专属背景图',
-                    desc: '内置多套美学配色规范，支持给每篇笔记单独导入背景图（模糊衬底 / 材质拼贴）。',
-                  },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <div
-                      key={item.title}
-                      className="rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 p-3.5"
-                    >
-                      <div className="flex items-center gap-2 mb-1.5">
-                        <Icon className="size-4 text-[var(--ui-accent)] shrink-0" />
-                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">{item.title}</span>
-                      </div>
-                      <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{item.desc}</p>
-                    </div>
-                  );
-                })}
+              {/* First-Launch Language Picker */}
+              <div className="rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <Globe className="size-3.5 text-[var(--ui-accent)]" />
+                    <span>{t('lang.title')}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-400">{t('lang.desc')}</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {APP_LANGUAGE_OPTIONS.map((opt) => {
+                    const active = lang === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setLang(opt.id)}
+                        className={`rounded-xl border px-2.5 py-2 text-left transition ${
+                          active
+                            ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] ring-1 ring-[var(--ui-accent)]'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60 hover:border-slate-300 dark:hover:border-slate-600'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {opt.label}
+                          </span>
+                          {active && <Check className="size-3.5 text-[var(--ui-accent-text)] shrink-0" />}
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5 truncate">{opt.sample}</div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800/40 px-4 py-3">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-2">
-                  <Keyboard className="size-3.5 text-[var(--ui-accent)]" /> 4 个最顺手的高频快捷键
+              {/* Interactive progress banner */}
+              <div className="flex items-center justify-between rounded-xl border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)]/70 px-3.5 py-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ui-accent-text)]">
+                  <Play className="size-3.5 shrink-0" />
+                  <span>{t('onboarding.practiceBanner')}</span>
+                </div>
+                <span className="text-[11px] font-bold tabular-nums text-[var(--ui-accent-text)] shrink-0">
+                  {practiceDoneCount} / 3
+                </span>
+              </div>
+
+              {/* Practice 1: Interactive Mini Outline */}
+              <div className="rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`size-5 rounded-full flex items-center justify-center text-[11px] font-bold ${
+                        doneOutline
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-[var(--ui-accent)] text-white'
+                      }`}
+                    >
+                      {doneOutline ? <Check className="size-3" /> : '1'}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      试一试大纲层级（点按钮或按 Tab / Enter）
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => indentPracticeNode(activePracticeId, -1)}
+                      title="左移升级 (Shift+Tab)"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-[var(--ui-accent)] transition"
+                    >
+                      <IndentDecrease className="size-3" /> 升级
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => indentPracticeNode(activePracticeId, 1)}
+                      title="右移缩进 (Tab)"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-2 py-1 text-[11px] font-semibold text-[var(--ui-accent-text)] hover:opacity-90 transition"
+                    >
+                      <IndentIncrease className="size-3" /> 缩进
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addPracticeNodeAfter(activePracticeId)}
+                      title="新建同级 (Enter)"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-[var(--ui-accent)] transition"
+                    >
+                      <Plus className="size-3" /> 新建
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900/80 p-2.5 space-y-1">
+                  {practiceNodes.map((node) => {
+                    const isActive = node.id === activePracticeId;
+                    return (
+                      <div
+                        key={node.id}
+                        onClick={() => setActivePracticeId(node.id)}
+                        style={{ paddingLeft: `${node.level * 22 + 8}px` }}
+                        className={`flex items-center gap-2 rounded-lg py-1.5 pr-2 transition-all cursor-text ${
+                          isActive
+                            ? 'bg-[var(--ui-accent-soft)]/70 ring-1 ring-[var(--ui-accent-border)]'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                        }`}
+                      >
+                        <span className="size-1.5 rounded-full bg-[var(--ui-accent)] shrink-0" />
+                        <input
+                          type="text"
+                          value={node.text}
+                          onFocus={() => setActivePracticeId(node.id)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPracticeNodes((prev) =>
+                              prev.map((n) => (n.id === node.id ? { ...n, text: val } : n))
+                            );
+                            setDoneOutline(true);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Tab') {
+                              e.preventDefault();
+                              indentPracticeNode(node.id, e.shiftKey ? -1 : 1);
+                            } else if (e.key === 'Enter') {
+                              e.preventDefault();
+                              addPracticeNodeAfter(node.id);
+                            }
+                          }}
+                          className="flex-1 bg-transparent text-xs text-slate-800 dark:text-slate-100 outline-none"
+                        />
+                        <span className="text-[10px] text-slate-400 shrink-0 tabular-nums">
+                          L{node.level + 1}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Practice 2: Live View Switcher Preview */}
+              <div className="rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`size-5 rounded-full flex items-center justify-center text-[11px] font-bold ${
+                        doneViewSwitch
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-[var(--ui-accent)] text-white'
+                      }`}
+                    >
+                      {doneViewSwitch ? <Check className="size-3" /> : '2'}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      试一试一份内容秒切多种视角
+                    </span>
+                  </div>
+                  <div className="inline-flex items-center rounded-lg bg-slate-200/80 dark:bg-slate-800 p-0.5 text-[11px] font-medium">
+                    {(
+                      [
+                        { id: 'outline', label: '大纲', icon: ListTree },
+                        { id: 'split', label: '实时分屏', icon: Columns2 },
+                        { id: 'mindmap', label: '思维导图', icon: Network },
+                      ] as const
+                    ).map((m) => {
+                      const Icon = m.icon;
+                      const active = previewMode === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            setPreviewMode(m.id);
+                            setViewMode(m.id);
+                            setDoneViewSwitch(true);
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
+                            active
+                              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                          }`}
+                        >
+                          <Icon className="size-3" />
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Mini visual preview reflecting current mode */}
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900/80 p-3">
+                  {previewMode === 'outline' && (
+                    <div className="space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      <div className="font-semibold text-slate-900 dark:text-slate-100">• 本周核心计划</div>
+                      <div className="pl-4">• 整理选题大纲与参考资料</div>
+                      <div className="pl-8 text-slate-400">• 勾选待办 / 插入互动表格</div>
+                    </div>
+                  )}
+                  {previewMode === 'split' && (
+                    <div className="grid grid-cols-2 gap-3 items-center text-[11px]">
+                      <div className="space-y-1 border-r border-slate-200 dark:border-slate-700 pr-3 text-slate-600 dark:text-slate-300">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">• 左侧写大纲</div>
+                        <div className="pl-3">• 结构自动同步 →</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-lg bg-[var(--ui-accent)] text-white px-2 py-1 text-[10px] font-semibold">
+                          核心主题
+                        </span>
+                        <span className="h-px w-4 bg-slate-300 dark:bg-slate-600" />
+                        <div className="space-y-1">
+                          <div className="rounded-md border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-2 py-0.5 text-[10px] text-[var(--ui-accent-text)]">
+                            右侧导图实时生长
+                          </div>
+                          <div className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[10px] text-slate-500">
+                            支持拖线新建
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {previewMode === 'mindmap' && (
+                    <div className="flex items-center justify-center gap-3 py-1">
+                      <span className="rounded-lg bg-[var(--ui-accent)] text-white px-3 py-1.5 text-[11px] font-semibold shadow-2xs">
+                        中心主题
+                      </span>
+                      <div className="flex flex-col gap-1.5">
+                        <span className="rounded-lg border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--ui-accent-text)]">
+                          分支 A · 向右/双向/鱼骨 6 套布局
+                        </span>
+                        <span className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-0.5 text-[10px] text-slate-600 dark:text-slate-300">
+                          分支 B · 滚轮/双指缩放与原地编辑
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Practice 3: Quick Shortcuts & Demo */}
+              <div className="rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800/40 px-3.5 py-3">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                    <span
+                      className={`size-5 rounded-full flex items-center justify-center text-[11px] font-bold ${
+                        doneQuickDemo
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-[var(--ui-accent)] text-white'
+                      }`}
+                    >
+                      {doneQuickDemo ? <Check className="size-3" /> : '3'}
+                    </span>
+                    <Keyboard className="size-3.5 text-[var(--ui-accent)]" />
+                    <span>记住 4 个高频效率快捷键</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDoneQuickDemo(true)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                      doneQuickDemo
+                        ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'
+                        : 'border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-[var(--ui-accent)]'
+                    }`}
+                  >
+                    <CheckCircle2 className="size-3" />
+                    {doneQuickDemo ? '已记住' : '我记住了'}
+                  </button>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                   {[
                     { key: 'Shift + Enter', label: '新建子节点' },
-                    { key: 'Tab', label: '节点缩进 / 层级图' },
-                    { key: 'Ctrl + K', label: '全局搜索与跳转' },
-                    { key: 'Ctrl + Space', label: '桌面聚光灯速记' },
+                    { key: 'Tab', label: '缩进 / 层级图' },
+                    { key: 'Ctrl + K', label: '全局搜索跳转' },
+                    { key: 'Ctrl + Space', label: '聚光灯智能速记' },
                   ].map((s) => (
                     <div
                       key={s.key}
-                      className="rounded-lg bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 border border-slate-200/70 dark:border-slate-700"
+                      onClick={() => setDoneQuickDemo(true)}
+                      className="rounded-lg bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 border border-slate-200/70 dark:border-slate-700 hover:border-[var(--ui-accent-border)] cursor-pointer transition"
                     >
                       <div className="font-mono text-[10px] font-semibold text-slate-800 dark:text-slate-100">
                         {s.key}
@@ -455,13 +734,13 @@ export const OnboardingWizard: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="px-7 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900 flex items-center justify-between">
+        <div className="px-7 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900 flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={finish}
+            onClick={() => finish(false)}
             className="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition"
           >
-            跳过引导
+            {t('common.skip')}
           </button>
 
           <div className="flex items-center gap-2">
@@ -471,25 +750,34 @@ export const OnboardingWizard: React.FC = () => {
                 onClick={() => setStep((s) => s - 1)}
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
               >
-                <ArrowLeft className="size-3.5" /> 上一步
+                <ArrowLeft className="size-3.5" /> {t('common.prev')}
               </button>
             )}
-            {step < STEP_META.length - 1 ? (
+            {step < STEP_META_KEYS.length - 1 ? (
               <button
                 type="button"
                 onClick={() => setStep((s) => s + 1)}
                 className="inline-flex items-center gap-1 rounded-lg bg-[var(--ui-accent)] text-white px-4 py-2 text-xs font-medium hover:opacity-90 transition shadow-xs"
               >
-                下一步 <ArrowRight className="size-3.5" />
+                {t('common.next')} <ArrowRight className="size-3.5" />
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={finish}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ui-accent)] text-white px-4 py-2 text-xs font-semibold hover:opacity-90 transition shadow-xs"
-              >
-                <Check className="size-3.5" /> 开始使用随记
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => finish(false)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  {t('common.startDirect')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => finish(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ui-accent)] text-white px-4 py-2 text-xs font-semibold hover:opacity-90 transition shadow-xs"
+                >
+                  <Compass className="size-3.5" /> {t('common.startTour')}
+                </button>
+              </>
             )}
           </div>
         </div>

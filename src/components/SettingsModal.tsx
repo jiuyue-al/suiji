@@ -42,6 +42,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useDeviceMode } from '../utils/platform';
+import { APP_LANGUAGE_OPTIONS, useI18n } from '../utils/i18n';
 import { formatAssetSize } from '../utils/updater';
 import {
   buildIssueMarkdown,
@@ -119,13 +120,16 @@ export const SettingsModal: React.FC = () => {
 
   const deviceMode = useDeviceMode();
   const isMobile = deviceMode === 'mobile';
+  const { lang, setLang, t } = useI18n();
   const [tab, setTab] = useState<TabKey>(() => (deviceMode === 'desktop' ? 'editor' : 'mobile'));
 
   useEffect(() => {
     if (deviceMode === 'desktop' && tab === 'mobile') {
       setTab('editor');
+    } else if (isMobile && tab === 'achievements') {
+      setTab('mobile');
     }
-  }, [deviceMode, tab]);
+  }, [deviceMode, isMobile, tab]);
   const [notice, setNotice] = useState<string | null>(null);
   const [previewQrSrc, setPreviewQrSrc] = useState<string | null>(null);
   const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
@@ -165,7 +169,10 @@ export const SettingsModal: React.FC = () => {
   const longPressTimerRef = React.useRef<number | null>(null);
 
   useEffect(() => {
-    const onOpenAch = () => setTab('achievements');
+    const onOpenAch = () => {
+      if (isMobile) return;
+      setTab('achievements');
+    };
     const onOpenData = () => setTab('data');
     const onOpenAbout = () => setTab('about');
     const onOpenTags = () => setTab('mobile');
@@ -286,17 +293,17 @@ export const SettingsModal: React.FC = () => {
   const navItems = (
     [
       ...(deviceMode !== 'desktop'
-        ? [{ id: 'mobile', label: deviceMode === 'tablet' ? '平板与触控' : '手机与触控', icon: Smartphone }]
+        ? [{ id: 'mobile', label: deviceMode === 'tablet' ? t('settings.tab.tablet') : t('settings.tab.mobile'), icon: Smartphone }]
         : []),
-      { id: 'editor', label: '编辑器与排版', icon: Type },
-      { id: 'mindmap', label: '思维导图', icon: Network },
-      { id: 'appearance', label: '外观与主题', icon: Palette },
-      ...(!isMobile ? [{ id: 'shortcuts', label: '快捷键设置', icon: Keyboard }] : []),
-      { id: 'ai', label: 'AI 模型与 API', icon: CloverAIIcon },
-      { id: 'achievements', label: '成就与典藏', icon: Trophy },
-      { id: 'data', label: '数据与更新', icon: Database },
-      { id: 'feedback', label: '反馈与支持', icon: MessageSquareHeart },
-      { id: 'about', label: '关于随记', icon: Info },
+      { id: 'editor', label: t('settings.tab.editor'), icon: Type },
+      { id: 'mindmap', label: t('settings.tab.mindmap'), icon: Network },
+      { id: 'appearance', label: t('settings.tab.appearance'), icon: Palette },
+      ...(!isMobile ? [{ id: 'shortcuts', label: t('settings.tab.shortcuts'), icon: Keyboard }] : []),
+      { id: 'ai', label: t('settings.tab.ai'), icon: CloverAIIcon },
+      ...(!isMobile ? [{ id: 'achievements', label: t('settings.tab.achievements'), icon: Trophy }] : []),
+      { id: 'data', label: t('settings.tab.data'), icon: Database },
+      { id: 'feedback', label: t('settings.tab.feedback'), icon: MessageSquareHeart },
+      { id: 'about', label: t('settings.tab.about'), icon: Info },
     ] as const
   );
 
@@ -315,10 +322,14 @@ export const SettingsModal: React.FC = () => {
               }
             : undefined
         }
-        className="w-full sm:max-w-2xl h-full sm:h-[560px] flex flex-col sm:flex-row rounded-none sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-3xl h-full sm:h-[580px] flex flex-col sm:flex-row rounded-none sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700 bg-[var(--app-bg)] shadow-2xl overflow-hidden"
       >
         {/* Left Navigation */}
-        <div className="w-full sm:w-44 shrink-0 border-b sm:border-b-0 sm:border-r border-slate-200 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-2 sm:p-3 flex flex-col">
+        <div
+          className={`w-full ${
+            lang === 'en' || lang === 'zh-EN' ? 'sm:w-52' : 'sm:w-44'
+          } shrink-0 border-b sm:border-b-0 sm:border-r border-slate-200 dark:border-slate-800 bg-[var(--ui-sidebar-bg)] p-2 sm:p-3 flex flex-col`}
+        >
           <div className="flex sm:block items-center justify-between px-2 py-1.5 sm:px-2.5 sm:py-2">
             <div className="flex items-center gap-2">
               <span className="text-base sm:text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -810,14 +821,16 @@ export const SettingsModal: React.FC = () => {
                       <span className="rounded-full border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-accent-text)]">
                         v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setTab('achievements')}
-                        className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-0.5 text-[11px] text-slate-600 dark:text-slate-300"
-                      >
-                        <Trophy className="size-3 text-amber-500" />
-                        成就 {Object.keys(unlockedAchievements).length}/{TOTAL_ACHIEVEMENTS}
-                      </button>
+                      {!isMobile && (
+                        <button
+                          type="button"
+                          onClick={() => setTab('achievements')}
+                          className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-0.5 text-[11px] text-slate-600 dark:text-slate-300"
+                        >
+                          <Trophy className="size-3 text-amber-500" />
+                          成就 {Object.keys(unlockedAchievements).length}/{TOTAL_ACHIEVEMENTS}
+                        </button>
+                      )}
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       大纲笔记 · 思维导图 · 知识图谱 · 美学手账画板
@@ -1604,6 +1617,40 @@ export const SettingsModal: React.FC = () => {
 
             {tab === 'appearance' && (
               <>
+                {/* Interface Language Selector */}
+                <div className="rounded-xl border border-slate-200/85 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/40 p-3.5 space-y-2.5">
+                  <div className="flex flex-col gap-0.5">
+                    <div className="font-semibold text-slate-800 dark:text-slate-100">{t('lang.title')}</div>
+                    <span className="text-[11px] text-slate-400 leading-relaxed">{t('lang.desc')}</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {APP_LANGUAGE_OPTIONS.map((opt) => {
+                      const active = lang === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setLang(opt.id);
+                            flash(`已切换界面语言：${opt.label}`);
+                          }}
+                          className={`rounded-xl border px-3 py-2 text-left transition min-w-0 ${
+                            active
+                              ? 'border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] shadow-2xs'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-semibold whitespace-nowrap truncate">{opt.label}</span>
+                            {active && <Check className="size-3.5 shrink-0" />}
+                          </div>
+                          <div className="text-[10px] opacity-70 mt-0.5 whitespace-nowrap truncate">{opt.sample}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div>
                   <div className="font-semibold text-slate-700 dark:text-slate-200 mb-2">界面明暗模式</div>
                   <div className="grid grid-cols-2 gap-3">
@@ -2314,8 +2361,8 @@ export const SettingsModal: React.FC = () => {
                   const sp = settings.spotlightStyle ?? {};
                   const patchSp = (patch: Partial<NonNullable<typeof settings.spotlightStyle>>) =>
                     updateSettings({ spotlightStyle: { ...sp, ...patch } });
-                  const op = sp.opacity ?? 96;
-                  const rad = sp.borderRadius ?? 22;
+                  const op = sp.opacity ?? 36;
+                  const rad = sp.borderRadius ?? 26;
                   const bw = sp.borderWidth ?? 1;
                   const minR = sp.minRows ?? 3;
                   const sh = sp.shadowLevel ?? 'medium';
@@ -2329,6 +2376,19 @@ export const SettingsModal: React.FC = () => {
                     label: string;
                     style: NonNullable<typeof settings.spotlightStyle>;
                   }> = [
+                    {
+                      label: '液态玻璃',
+                      style: {
+                        opacity: 36,
+                        borderRadius: 26,
+                        borderWidth: 1,
+                        borderColor: 'rgba(255,255,255,0.68)',
+                        bgColor: '#ffffff',
+                        glassSheen: true,
+                        topGlow: true,
+                        shadowLevel: 'deep',
+                      },
+                    },
                     {
                       label: '极简纯白',
                       style: {
@@ -2461,21 +2521,48 @@ export const SettingsModal: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* 4 Quick Presets */}
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {presets.map((p) => (
-                          <button
-                            key={p.label}
-                            type="button"
-                            onClick={() => {
-                              updateSettings({ spotlightStyle: { ...sp, ...p.style } });
-                              flash(`已应用调板预设：${p.label}`);
-                            }}
-                            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)] transition"
-                          >
-                            {p.label}
-                          </button>
-                        ))}
+                      {/* 5 Quick Presets */}
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {presets.map((p) => {
+                          const ps = p.style;
+                          const matchedByValues =
+                            (ps.opacity ?? 96) === op &&
+                            (ps.borderRadius ?? 24) === rad &&
+                            (ps.borderWidth ?? 1) === bw &&
+                            (ps.shadowLevel ?? 'medium') === sh &&
+                            (ps.bgColor || '') === (sp.bgColor || '') &&
+                            (ps.topGlow ?? true) === topGlow;
+                          const isActive = sp.presetLabel
+                            ? sp.presetLabel === p.label
+                            : matchedByValues;
+                          return (
+                            <button
+                              key={p.label}
+                              type="button"
+                              aria-pressed={isActive}
+                              onClick={() => {
+                                updateSettings({
+                                  spotlightStyle: {
+                                    ...sp,
+                                    borderColor: '',
+                                    glowColor: '',
+                                    bgColor: '',
+                                    ...p.style,
+                                    presetLabel: p.label,
+                                  },
+                                });
+                                flash(`已应用调板预设：${p.label}`);
+                              }}
+                              className={`rounded-lg border py-1.5 px-1 text-[11px] whitespace-nowrap truncate transition ${
+                                isActive
+                                  ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-text)] font-semibold ring-1 ring-[var(--ui-accent)]/40 shadow-xs'
+                                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium text-slate-600 dark:text-slate-300 hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)]'
+                              }`}
+                            >
+                              {p.label}
+                            </button>
+                          );
+                        })}
                       </div>
 
                       {/* Sliders */}
@@ -2487,7 +2574,7 @@ export const SettingsModal: React.FC = () => {
                           </div>
                           <input
                             type="range"
-                            min={65}
+                            min={18}
                             max={100}
                             step={1}
                             value={op}
@@ -3025,6 +3112,8 @@ export const SettingsModal: React.FC = () => {
                             flash(
                               `当前网络没连上中转，已存入待发队列（${getQueuedFeedbackCount()} 条），联网后打开此页会自动重发；也可用右侧「跳转仓库发送」立刻提交`,
                             );
+                          } else if (res.error === '请求超时') {
+                            flash('网络超时，结果未知：可能已经提交成功，请勿立即重复发送；稍后到 GitHub Issues 确认');
                           } else {
                             flash(`一键发送失败（${res.error || '网络异常'}），可点击右侧「跳转仓库发送」`);
                           }
@@ -3133,15 +3222,15 @@ export const SettingsModal: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Cooperation & Open-Source Collaboration Card */}
+                {/* Cooperation & Ecosystem Card */}
                 <div className="rounded-2xl border border-slate-200/85 dark:border-slate-700/80 bg-[var(--app-bg)] p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                        商务合作与开源共建
+                        商务合作与生态定制
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        欢迎品牌联名、创作者推荐、团队私有化定制、插件/主题生态合作与 GitHub 开源共建
+                        欢迎品牌联名、创作者推荐、团队私有化定制与插件/主题生态合作
                       </p>
                     </div>
                     <button
@@ -3161,7 +3250,7 @@ export const SettingsModal: React.FC = () => {
                     {[
                       { title: '创作者与媒体联名', desc: '小红书 / B站 / 播客测评与专属模板联名' },
                       { title: '功能定制与工作流', desc: '个人或小团队专属知识库与 AI 流程定制' },
-                      { title: '开源社区共建', desc: 'MIT 开源仓库，欢迎提交 PR、主题与多语言' },
+                      { title: '生态与主题定制', desc: '专属美学主题、模板包与工作流扩展合作' },
                     ].map((c) => (
                       <div
                         key={c.title}
@@ -3207,7 +3296,7 @@ export const SettingsModal: React.FC = () => {
                       打赏支持 · 你的支持是我更新的最大动力
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
-                      「随记」完全免费且 MIT 开源，无广告、无会员限制。如果它确实帮到了你的学习与创作，欢迎请作者九月喝杯咖啡！
+                      「随记」由独立开发者九月持续打磨，坚持纯本地优先、零广告与纯净体验。如果它确实帮到了你的学习与创作，欢迎请作者喝杯咖啡！
                     </p>
                   </div>
                   <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
@@ -3589,6 +3678,18 @@ export const SettingsModal: React.FC = () => {
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
                   >
                     <Compass className="size-3.5" /> 重新运行新手偏好向导
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      window.setTimeout(() => {
+                        window.dispatchEvent(new CustomEvent('suiji:start-interactive-tour'));
+                      }, 150);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-text)] hover:opacity-90 transition"
+                  >
+                    <Compass className="size-3.5" /> 启动实景操作指引
                   </button>
                 </div>
 

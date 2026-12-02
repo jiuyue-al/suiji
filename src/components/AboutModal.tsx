@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, FolderOpen, ShieldCheck, Sparkles, Layers, Cpu, User, Trophy, Github, Copy, Check, ExternalLink } from 'lucide-react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { TOTAL_ACHIEVEMENTS } from '../data/achievements';
+import { useDeviceMode } from '../utils/platform';
 
 declare const __APP_VERSION__: string | undefined;
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.5.5';
@@ -21,6 +22,7 @@ export const AboutModal: React.FC = () => {
   const logoClicksRef = useRef<number[]>([]);
   const cooldownRef = useRef<number>(0);
   const [copiedRepo, setCopiedRepo] = useState(false);
+  const isMobile = useDeviceMode() === 'mobile';
 
   useEffect(() => {
     if (!aboutOpen) return;
@@ -34,6 +36,7 @@ export const AboutModal: React.FC = () => {
   if (!aboutOpen) return null;
 
   const handleLogoSecretClick = () => {
+    if (isMobile) return;
     const now = Date.now();
     if (easterEggOpen || now < cooldownRef.current) return;
     const recent = [...logoClicksRef.current.filter((t) => now - t < 2200), now];
@@ -69,7 +72,7 @@ export const AboutModal: React.FC = () => {
             <button
               type="button"
               onClick={handleLogoSecretClick}
-              title="随记 SuiJi（连点 5 次试试？）"
+              title={isMobile ? '随记 SuiJi' : '随记 SuiJi（连点 5 次试试？）'}
               className="group relative size-14 shrink-0 rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center hover:border-[var(--ui-accent-border)] transition"
             >
               <img
@@ -88,18 +91,20 @@ export const AboutModal: React.FC = () => {
                 <span className="inline-flex items-center rounded-full border border-[var(--ui-accent-border)] bg-[var(--ui-accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ui-accent-text)] tabular-nums">
                   v{APP_VERSION}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAboutOpen(false);
-                    window.dispatchEvent(new CustomEvent('suiji:open-achievements-tab'));
-                    setSettingsOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-[var(--ui-accent-border)] transition tabular-nums"
-                >
-                  <Trophy className="size-3 text-amber-500" />
-                  成就 {Object.keys(unlockedAchievements).length}/{TOTAL_ACHIEVEMENTS}
-                </button>
+                {!isMobile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAboutOpen(false);
+                      window.dispatchEvent(new CustomEvent('suiji:open-achievements-tab'));
+                      setSettingsOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-[var(--ui-accent-border)] transition tabular-nums"
+                  >
+                    <Trophy className="size-3 text-amber-500" />
+                    成就 {Object.keys(unlockedAchievements).length}/{TOTAL_ACHIEVEMENTS}
+                  </button>
+                )}
               </div>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 大纲笔记 · 思维导图 · 知识图谱 · 美学手账画板
@@ -149,7 +154,7 @@ export const AboutModal: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                  GitHub 开源仓库
+                  项目主页与核心组件
                 </div>
                 <a
                   href={GITHUB_WEB_URL}

@@ -46,6 +46,8 @@ const MODES: { id: SpotlightMode; label: string; hint: string }[] = [
 
 export const SpotlightPopup: React.FC = () => {
   const [visible, setVisible] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [backdropUrl, setBackdropUrl] = useState<string | null>(null);
   const [backdrop, setBackdrop] = useState<string | null>(null);
   const [openTick, setOpenTick] = useState(0);
   useEffect(() => {
@@ -93,7 +95,7 @@ export const SpotlightPopup: React.FC = () => {
     setVoiceMenuOpen(false);
     setTimeout(() => {
       void window.electronAPI?.hideSpotlight?.();
-    }, 170);
+    }, 225);
   };
 
   useEffect(() => {
@@ -103,7 +105,15 @@ export const SpotlightPopup: React.FC = () => {
     const root = document.getElementById('root');
     if (root) root.style.setProperty('background', 'transparent', 'important');
 
+    const pullBackdrop = () => {
+      void window.electronAPI?.getSpotlightBackdrop?.().then((url) => {
+        if (url) setBackdropUrl(url);
+      });
+    };
+    pullBackdrop();
+
     const offOpened = window.electronAPI?.onSpotlightOpened?.(() => {
+      pullBackdrop();
       setAttachMenuOpen(false);
       setModelMenuOpen(false);
       setVoiceMenuOpen(false);
@@ -115,11 +125,16 @@ export const SpotlightPopup: React.FC = () => {
       setTimeout(() => inputRef.current?.focus(), 45);
     });
     const offClosing = window.electronAPI?.onSpotlightClosing?.(() => {
+      // 清掉旧底图，避免下次在别的位置打开时先闪一下上一张
+      setBackdropUrl(null);
       stopVoice();
       setAttachMenuOpen(false);
       setModelMenuOpen(false);
       setVoiceMenuOpen(false);
       setVisible(false);
+    });
+    const offBackdrop = window.electronAPI?.onSpotlightBackdrop?.((url) => {
+      setBackdropUrl(url || null);
     });
     const offState = window.electronAPI?.onSpotlightStateSynced?.((raw) => {
       const st = raw as SyncedSpotlightState;
@@ -155,6 +170,7 @@ export const SpotlightPopup: React.FC = () => {
     return () => {
       if (offOpened) offOpened();
       if (offClosing) offClosing();
+      if (offBackdrop) offBackdrop();
       if (offState) offState();
       if (offResult) offResult();
       window.removeEventListener('keydown', onKey);
@@ -162,6 +178,24 @@ export const SpotlightPopup: React.FC = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 窗口即卡片：把卡片真实高度同步给主进程，DWM Acrylic 才不会在下方留一块空玻璃。
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const report = () => {
+      // offsetHeight 不受弹入动画 scale 影响，避免把缩放后的高度报给主进程导致窗口越缩越小
+      const h = Math.ceil(el.offsetHeight);
+      if (h > 0) window.electronAPI?.setSpotlightHeight?.(h);
+    };
+    const ro = new ResizeObserver(() => requestAnimationFrame(report));
+    ro.observe(el);
+    const timer = window.setTimeout(report, 60);
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [visible]);
 
   const handlePickDoc = async () => {
     setAttachMenuOpen(false);
@@ -216,26 +250,42 @@ export const SpotlightPopup: React.FC = () => {
 
   const st = synced.spotlightStyle ?? {};
   const isDark = Boolean(synced.isDark);
-  const cardAlpha = Math.max(0.65, Math.min(1, (st.opacity ?? 96) / 100));
-  const cardRadius = st.borderRadius ?? 22;
-  const cardBorderW = st.borderWidth ?? 1;
+  const rawOpacity = st.opacity ?? 36;
+  const isLiquidGlass = rawOpacity <= 72;
+  const cardAlpha = Math.max(0.12, Math.min(1, rawOpacity / 100));
+  const cardRadius = st.borderRadius ?? (isLiquidGlass ? 26 : 22);
+  const cardBorderW = st.borderWidth ?? (isLiquidGlass ? 1.25 : 1);
   const cardBorderCol =
-    st.borderColor?.trim() || (isDark ? 'rgba(148,163,184,0.28)' : 'rgba(148,163,184,0.45)');
-  const baseBgHex = st.bgColor?.trim() || (isDark ? '#0f172a' : '#ffffff');
-  const cardBgCss =
-    st.glassSheen !== false
-      ? `linear-gradient(180deg, ${hexToRgba(baseBgHex, Math.min(1, cardAlpha + 0.03))} 0%, ${hexToRgba(
-          baseBgHex,
-          Math.max(0.62, cardAlpha - 0.05)
-        )} 100%)`
-      : hexToRgba(baseBgHex, cardAlpha);
-  const shadowLevel = st.shadowLevel ?? 'medium';
-  const insetHighlight =
-    st.glassSheen !== false
+    st.borderColor?.trim() ||
+    (isLiquidGlass
       ? isDark
-        ? ', inset 0 1px 0 rgba(255,255,255,0.12)'
-        : ', inset 0 1px 0 rgba(255,255,255,0.95)'
-      : '';
+        ? 'rgba(255,255,255,0.30)'
+        : 'rgba(255,255,255,0.82)'
+      : isDark
+      ? 'rgba(148,163,184,0.28)'
+      : 'rgba(148,163,184,0.45)');
+  const baseBgHex = st.bgColor?.trim() || (isLiquidGlass ? (isDark ? '#141822' : '#ffffff') : isDark ? '#0f172a' : '#ffffff');
+  const cardBgCss = isLiquidGlass
+    ? `linear-gradient(155deg, ${hexToRgba(baseBgHex, Math.min(0.86, cardAlpha + 0.10))} 0%, ${hexToRgba(
+        baseBgHex,
+        Math.max(0.06, cardAlpha - 0.14)
+      )} 50%, ${hexToRgba(baseBgHex, Math.min(0.84, cardAlpha + 0.05))} 100%)`
+    : st.glassSheen !== false
+    ? `linear-gradient(180deg, ${hexToRgba(baseBgHex, Math.min(1, cardAlpha + 0.03))} 0%, ${hexToRgba(
+        baseBgHex,
+        Math.max(0.62, cardAlpha - 0.05)
+      )} 100%)`
+    : hexToRgba(baseBgHex, cardAlpha);
+  const shadowLevel = st.shadowLevel ?? 'medium';
+  const insetHighlight = isLiquidGlass
+    ? isDark
+      ? ', inset 0 1.5px 1.5px rgba(255,255,255,0.42), inset 0 -1.5px 2px rgba(255,255,255,0.14), inset 2px 0 3px rgba(103,232,249,0.22), inset -2px 0 3px rgba(251,191,36,0.18)'
+      : ', inset 0 2px 2px rgba(255,255,255,0.98), inset 0 -2px 3px rgba(255,255,255,0.58), inset 2.5px 0 4px rgba(103,232,249,0.52), inset -2.5px 0 4px rgba(253,186,116,0.44)'
+    : st.glassSheen !== false
+    ? isDark
+      ? ', inset 0 1px 0 rgba(255,255,255,0.12)'
+      : ', inset 0 1px 0 rgba(255,255,255,0.95)'
+    : '';
   const cardShadow =
     shadowLevel === 'none'
       ? insetHighlight.replace(/^, /, '') || 'none'
@@ -249,23 +299,126 @@ export const SpotlightPopup: React.FC = () => {
   const minRows = Math.max(2, Math.min(5, st.minRows ?? 3));
 
   return (
-    <div className="relative w-full h-full px-7 pt-5 pb-9 flex flex-col justify-start bg-transparent select-none overflow-hidden">
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          closeSmooth();
+        }
+      }}
+      className="relative w-full h-full p-0 flex flex-col justify-start bg-transparent select-none"
+    >
+      {/* Hidden SVG Optical Chromatic Dispersion Filter (RGB channel refraction split for iOS 26 Liquid Glass) */}
+      {isLiquidGlass && (
+        <svg aria-hidden width="0" height="0" className="absolute pointer-events-none">
+          <defs>
+            <filter id="suiji-liquid-dispersion" x="-6%" y="-6%" width="112%" height="112%" colorInterpolationFilters="sRGB">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="14" result="blurred" />
+              <feColorMatrix
+                in="blurred"
+                type="matrix"
+                values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"
+                result="rChan"
+              />
+              <feOffset in="rChan" dx="-3.2" dy="-0.8" result="rShift" />
+              <feColorMatrix
+                in="blurred"
+                type="matrix"
+                values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0"
+                result="gChan"
+              />
+              <feColorMatrix
+                in="blurred"
+                type="matrix"
+                values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"
+                result="bChan"
+              />
+              <feOffset in="bChan" dx="3.2" dy="0.8" result="bShift" />
+              <feBlend in="rShift" in2="gChan" mode="screen" result="rg" />
+              <feBlend in="rg" in2="bShift" mode="screen" result="rgbDispersed" />
+              <feColorMatrix in="rgbDispersed" type="saturate" values="2.15" />
+            </filter>
+          </defs>
+        </svg>
+      )}
       <div
+        ref={cardRef}
         style={{
-          borderRadius: `${cardRadius}px`,
+          // 透明窗口 + 打开前截屏做玻璃底：圆角完全按「卡片圆角」设置来，不受 DWM 8px 限制。
+          borderRadius: cardRadius,
           borderWidth: `${cardBorderW}px`,
           borderStyle: 'solid',
-          borderColor: cardBorderCol,
-          background: cardBgCss,
-          boxShadow: cardShadow,
+          // 卡片铺满窗口时，外阴影会被窗口裁成一圈“黑边”；玻璃态改用浅色发丝边 + 只留内高光
+          borderColor: backdropUrl
+            ? isDark
+              ? 'rgba(255,255,255,0.16)'
+              : 'rgba(255,255,255,0.55)'
+            : cardBorderCol,
+          background: backdropUrl ? 'transparent' : cardBgCss,
+          boxShadow: backdropUrl
+            ? 'inset 0 1px 0 rgba(255,255,255,0.45)'
+            : cardShadow,
+          isolation: 'isolate',
           transition: visible
-            ? 'opacity 210ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1)'
-            : 'opacity 150ms cubic-bezier(0.4, 0, 1, 1), transform 160ms cubic-bezier(0.4, 0, 1, 1)',
+            ? 'opacity 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 230ms cubic-bezier(0.16, 1, 0.3, 1)'
+            : 'opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 210ms cubic-bezier(0.4, 0, 0.2, 1)',
         }}
-        className={`relative w-full origin-top overflow-hidden ${
-          visible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.94] -translate-y-2.5'
+        className={`relative w-full shrink-0 origin-top overflow-hidden ${
+          visible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.92] -translate-y-3'
         }`}
       >
+        {backdropUrl && (
+          <>
+            {/* 打开面板前截的桌面底图，固定按窗口尺寸铺，圆角由卡片裁切 */}
+            <div
+              aria-hidden
+              style={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: -2,
+                borderRadius: cardRadius,
+                overflow: 'hidden',
+                pointerEvents: 'none',
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  backgroundImage: `url(${backdropUrl})`,
+                  backgroundSize: `${window.innerWidth}px 470px`,
+                  backgroundPosition: '0px 0px',
+                  filter: 'blur(18px) saturate(1.35) brightness(1.02)',
+                  transform: 'scale(1.03)',
+                }}
+              />
+            </div>
+            <div
+              aria-hidden
+              style={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: -1,
+                borderRadius: cardRadius,
+                pointerEvents: 'none',
+                background: cardBgCss,
+              }}
+            />
+          </>
+        )}
+        {/* Liquid Glass 极淡的边缘色散：只做一点点色彩暗示，不把整条染成渐变 */}
+        {isLiquidGlass && (
+          <div
+            aria-hidden
+            style={{
+              borderRadius: cardRadius,
+              background: isDark
+                ? 'linear-gradient(128deg, rgba(255,255,255,0.10) 0%, rgba(56,189,248,0.05) 22%, transparent 48%, rgba(167,139,250,0.05) 76%, rgba(251,146,60,0.06) 100%)'
+                : 'linear-gradient(128deg, rgba(255,255,255,0.20) 0%, rgba(56,189,248,0.05) 22%, transparent 48%, rgba(167,139,250,0.04) 76%, rgba(251,146,60,0.05) 100%)',
+            }}
+            className="pointer-events-none absolute inset-0 z-[3]"
+          />
+        )}
+        <div className="relative z-10">
         {showTopGlow && (
           <div
             style={{
@@ -604,6 +757,7 @@ export const SpotlightPopup: React.FC = () => {
             </button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

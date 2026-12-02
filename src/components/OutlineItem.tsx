@@ -129,6 +129,9 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
   const deviceMode = useDeviceMode();
   const isTouch = deviceMode === 'mobile' || deviceMode === 'tablet';
   const editorRef = useRef<HTMLDivElement>(null);
+  // 中文输入法组字期间不要回写节点内容：受控重渲染会把未上屏的拼音冲掉，
+  // 表现就是「输入法里有字、输入框里没有」。等 compositionend 再提交。
+  const isComposingRef = useRef(false);
   const [leftMenuPos, setLeftMenuPos] = useState<{ left: number; top: number } | null>(null);
   const [leftSubPanel, setLeftSubPanel] = useState<'none' | 'textColor' | 'highlight' | 'icon'>('none');
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
@@ -1141,7 +1144,17 @@ export const OutlineItem: React.FC<OutlineItemProps> = ({
                     : '输入大纲主题，Shift+Enter 下一层级，输入 / 嵌入媒体...'
                   : '输入内容...'
               }
-              onInput={(e) => updateNodeContent(node.id, e.currentTarget.innerHTML)}
+              onInput={(e) => {
+                if (isComposingRef.current) return;
+                updateNodeContent(node.id, e.currentTarget.innerHTML);
+              }}
+              onCompositionStart={() => {
+                isComposingRef.current = true;
+              }}
+              onCompositionEnd={(e) => {
+                isComposingRef.current = false;
+                updateNodeContent(node.id, e.currentTarget.innerHTML);
+              }}
               onFocus={() => setFocusedNodeId(node.id)}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}

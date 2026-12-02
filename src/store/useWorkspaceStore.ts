@@ -12,8 +12,11 @@ import {
   MindMapTheme,
   OpenTab,
   OutlineNode,
+  PasswordEntry,
   SavedTemplate,
   StickyNote,
+  TodoTaskItem,
+  VaultLockConfig,
   ViewMemory,
   ViewMode,
   WhiteboardMediaItem,
@@ -171,6 +174,7 @@ function getTabTitleForMainView(
   if (view === 'ai-create') return 'AI 智能创建';
   if (view === 'refboard') return '自由参考板';
   if (view === 'vinyl') return '黑胶唱片工坊';
+  if (view === 'passwords') return '密码管理';
   if (sidebarFilter === 'recent') return '最近编辑';
   if (sidebarFilter === 'starred') return '星标收藏';
   if (sidebarFilter === 'trash') return '回收站';
@@ -205,6 +209,9 @@ interface WorkspaceState extends WorkspaceData {
   categories: string[];
   kanbanColumns: KanbanColumn[];
   customTemplates: SavedTemplate[];
+  passwordEntries: PasswordEntry[];
+  vaultLock: VaultLockConfig | null;
+  todoItems: TodoTaskItem[];
   viewMemory: ViewMemory;
   openTabs: OpenTab[];
   activeTabId: string | null;
@@ -304,6 +311,17 @@ interface WorkspaceState extends WorkspaceData {
   updateCustomTemplate: (id: string, patch: Partial<Omit<SavedTemplate, 'id' | 'createdAt'>>) => void;
   deleteCustomTemplate: (id: string) => void;
 
+  // Password Vault
+  addPasswordEntry: (entry: Omit<PasswordEntry, 'id' | 'createdAt' | 'updatedAt'>) => string;
+  updatePasswordEntry: (id: string, patch: Partial<Omit<PasswordEntry, 'id' | 'createdAt'>>) => void;
+  deletePasswordEntry: (id: string) => void;
+  reorderPasswordEntries: (orderedIds: string[]) => void;
+  importPasswordEntries: (entries: PasswordEntry[]) => number;
+  setVaultLock: (config: VaultLockConfig | null) => void;
+
+  // Todo & Schedule List (Shared across StickyNotesView & QuickNotePopup)
+  setTodoItems: (items: TodoTaskItem[]) => void;
+
   // Categories
   addCategory: (name: string) => void;
   deleteCategory: (name: string) => void;
@@ -364,7 +382,7 @@ interface WorkspaceState extends WorkspaceData {
   addStickyNote: (
     content?: string,
     color?: StickyNote['color'],
-    extra?: Partial<Omit<StickyNote, 'id' | 'content' | 'color' | 'createdAt' | 'updatedAt'>>
+    extra?: Partial<Omit<StickyNote, 'content' | 'color' | 'createdAt' | 'updatedAt'>>
   ) => string;
   updateStickyNote: (id: string, patch: Partial<StickyNote>) => void;
   deleteStickyNote: (id: string) => void;
@@ -544,6 +562,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     categories: [...DEFAULT_CATEGORIES],
     kanbanColumns: [...DEFAULT_KANBAN_COLUMNS],
     customTemplates: [],
+    passwordEntries: [],
+    vaultLock: null,
+    todoItems: [],
     viewMemory: { ...DEFAULT_VIEW_MEMORY },
     openTabs: [{ id: 'tab-home-all', kind: 'home', folderFilter: 'all', title: '我的文档' }],
     activeTabId: 'tab-home-all',
@@ -835,6 +856,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
               ? loaded.kanbanColumns
               : [...DEFAULT_KANBAN_COLUMNS],
           customTemplates: loaded.customTemplates ?? [],
+          passwordEntries: loaded.passwordEntries ?? [],
+          vaultLock: loaded.vaultLock ?? null,
+          todoItems: loaded.todoItems ?? [],
           viewMemory: { ...DEFAULT_VIEW_MEMORY, ...(loaded.viewMemory ?? {}) },
           dataFilePath: loadedPath,
           activeDocumentId: migratedActiveExists ? loaded.activeDocumentId : migratedFallback?.id ?? null,
@@ -868,6 +892,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         categories: s.categories,
         kanbanColumns: s.kanbanColumns,
         customTemplates: s.customTemplates,
+        passwordEntries: s.passwordEntries,
+        vaultLock: s.vaultLock,
+        todoItems: s.todoItems,
         viewMemory: s.viewMemory,
         activeDocumentId: s.activeDocumentId,
         theme: s.theme,
@@ -1520,6 +1547,96 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         customTemplates: s.customTemplates.filter((t) => t.id !== id),
         saveStatus: 'saving',
       }));
+      scheduleSave(get().persist);
+    },
+
+    addPasswordEntry: (entry) => {
+      const id = `pwd-${createId()}`;
+      const now = Date.now();
+      const item: PasswordEntry = { ...entry, id, createdAt: now, updatedAt: now };
+      set((s) => ({
+        passwordEntries: [item, ...s.passwordEntries],
+        saveStatus: 'saving',
+      }));
+      scheduleSave(get().persist);
+      return id;
+    },
+
+    updatePasswordEntry: (id, patch) => {
+      set((s) => ({
+        passwordEntries: s.passwordEntries.map((e) =>
+          e.id === id ? { ...e, ...patch, updatedAt: Date.now() } : e
+        ),
+        saveStatus: 'saving',
+      }));
+      scheduleSave(get().persist);
+    },
+
+    deletePasswordEntry: (id) => {
+      set((s) => ({
+        passwordEntries: s.passwordEntries.filter((e) => e.id !== id),
+        saveStatus: 'saving',
+      }));
+      scheduleSave(get().persist);
+    },
+
+    reorderPasswordEntries: (orderedIds) => {
+      set((s) => {
+        const rank = new Map(orderedIds.map((id, idx) => [id, idx]));
+        const next = [...s.passwordEntries].sort((a, b) => {
+          const ra = rank.has(a.id) ? rank.get(a.id)! : 999999;
+          const rb = rank.has(b.id) ? rank.get(b.id)! : 999999;
+          return ra - rb;
+        });
+        return { passwordEntries: next, saveStatus: 'saving' };
+      });
+      scheduleSave(get().persist);
+    },
+
+    importPasswordEntries: (incoming) => {
+      const now = Date.now();
+      const existing = get().passwordEntries;
+      const existingKeys = new Set(existing.map((e) => `${e.title.trim().toLowerCase()}|${e.username.trim().toLowerCase()}`));
+      const toAdd: PasswordEntry[] = [];
+      for (const raw of incoming) {
+        if (!raw || typeof raw.title !== 'string') continue;
+        const key = `${raw.title.trim().toLowerCase()}|${(raw.username || '').trim().toLowerCase()}`;
+        if (existingKeys.has(key)) continue;
+        existingKeys.add(key);
+        toAdd.push({
+          ...raw,
+          id: `pwd-${createId()}`,
+          createdAt: raw.createdAt || now,
+          updatedAt: now,
+        });
+      }
+      if (toAdd.length > 0) {
+        set((s) => ({
+          passwordEntries: [...toAdd, ...s.passwordEntries],
+          saveStatus: 'saving',
+        }));
+        scheduleSave(get().persist);
+      }
+      return toAdd.length;
+    },
+
+    setVaultLock: (vaultLock) => {
+      set({ vaultLock, saveStatus: 'saving' });
+      scheduleSave(get().persist);
+    },
+
+    setTodoItems: (todoItems) => {
+      set({ todoItems, saveStatus: 'saving' });
+      try {
+        localStorage.setItem('suiji-todos-v1', JSON.stringify(todoItems));
+        if (typeof BroadcastChannel !== 'undefined') {
+          const ch = new BroadcastChannel('suiji-todos-sync');
+          ch.postMessage({ type: 'todos', items: todoItems });
+          ch.close();
+        }
+      } catch {
+        // ignore
+      }
       scheduleSave(get().persist);
     },
 
@@ -2270,10 +2387,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     },
 
     addStickyNote: (content = '', color = 'yellow', extra) => {
-      get().unlockAchievement('ach_sticky_create');
-      const id = createId();
-      const now = Date.now();
       const existing = get().stickyNotes;
+      if (extra?.id && existing.some((n) => n.id === extra.id)) {
+        get().updateStickyNote(extra.id, {
+          content,
+          color,
+          title: extra.title,
+        });
+        return extra.id;
+      }
+      get().unlockAchievement('ach_sticky_create');
+      const id = extra?.id || createId();
+      const now = Date.now();
       const maxZ = existing.reduce((m, n) => Math.max(m, n.zIndex ?? 1), 1);
       const note: StickyNote = {
         id,
