@@ -1,4 +1,4 @@
-import type { OutlineNode } from './types';
+﻿import type { OutlineNode } from './types.js';
 
 /**
  * 深度优先遍历大纲树（先序）。

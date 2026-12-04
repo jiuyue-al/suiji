@@ -1,4 +1,4 @@
-export type HeadingLevel = 0 | 1 | 2 | 3;
+﻿export type HeadingLevel = 0 | 1 | 2 | 3;
 
 export type BlockBgColor = 'none' | 'yellow' | 'blue' | 'green' | 'pink' | 'purple' | 'gray';
 export type TagColor = 'none' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'gray';

@@ -1,4 +1,4 @@
-import type { DocumentItem, FolderItem } from './types';
+﻿import type { DocumentItem, FolderItem } from './types.js';
 
 /** `.suiji` 分享包格式标识。 */
 export const SHARE_PACKAGE_KIND = 'suiji-share-v1' as const;

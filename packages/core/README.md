@@ -19,6 +19,14 @@
 - 云同步、账号体系、许可证校验
 - 各端打包脚本与官方发行版
 
+## 安装
+
+```bash
+npm i @suiji/core
+```
+
+零依赖、ESM、自带类型声明（`dist/*.d.ts`）。不想走 npm 也可以直接用源码：`cd packages/core && npm i && npm run build`（Node 18+，TypeScript 5.6+）。
+
 ## 使用
 
 ```ts

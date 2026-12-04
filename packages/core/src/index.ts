@@ -1,3 +1,3 @@
-export * from './types';
-export * from './outline';
-export * from './package';
+﻿export * from './types.js';
+export * from './outline.js';
+export * from './package.js';
