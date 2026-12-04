@@ -1,0 +1,26 @@
+﻿name: core-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ['packages/core/**', 'tools/**', '.github/workflows/core-ci.yml']
+  pull_request:
+    paths: ['packages/core/**', 'tools/**', '.github/workflows/core-ci.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: @suiji/core tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Run unit tests
+        working-directory: packages/core
+        run: node --test test/*.test.ts

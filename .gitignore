@@ -1,16 +1,10 @@
-node_modules/
+﻿node_modules/
 dist/
 dist-electron/
 release/
-release-publish/
-release-sync/
-android/
-ios/
-SuijiData/
 *.log
 .DS_Store
 Thumbs.db
-
-# Python 缓存
 __pycache__/
 *.pyc
+.tmp/
