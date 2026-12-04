@@ -1,4 +1,4 @@
-# 随记 · Suiji
+﻿# 随记 · Suiji
 
 [![Release](https://img.shields.io/github/v/release/jiuyue-al/suiji?label=release)](https://github.com/jiuyue-al/suiji/releases)
 [![Build All Platforms](https://github.com/jiuyue-al/suiji/actions/workflows/build-all-platforms.yml/badge.svg)](https://github.com/jiuyue-al/suiji/actions/workflows/build-all-platforms.yml)
@@ -216,9 +216,20 @@ Release 说明会自动从 `CHANGELOG.md` 对应小节生成，所以更新日�
 
 ## 许可与版权
 
-- **完整客户端与前端代码**：版权归作者九月所有，未经书面许可不得反编译、二次打包、套壳分发或用于商业转载。
-- **核心组件与部分自定义扩展**：遵循对应核心组件仓的开源协议（与官方正式发行版严格区分）。
-- **品牌与素材**（「随记」名称、图标、界面截图、宣传片与片中的音乐）：版权归作者所有，未经许可请勿用于商业宣传或二次发行。
-- 第三方依赖遵循各自许可证（Remotion、Excalidraw、faster-whisper 等）。
+**公开仓库当前遵循根目录 [LICENSE](LICENSE)（MIT）**——仓库内的核心层代码可按 MIT 条款使用、修改与分发。
 
-> 如果这个软件对你有帮助，欢迎通过应用内「反馈与支持」提出宝贵建议。
+- **开源范围**：底层核心数据结构、`.suiji` 包格式、本地迁移工具与基础自定义扩展（`packages/core`，即 `@suiji/core`）。
+- **官方客户端**：完整前端交互、视觉体系、Pro 高阶模块与五端签名安装包由作者九月在**独立私有仓库**维护与发行，不随本仓库公开。
+- **品牌与素材**（「随记」名称、图标、界面截图、宣传片与片中音乐）：版权归作者所有，MIT 不涵盖商标与品牌素材。
+- **第三方依赖**：遵循各自许可证（Excalidraw、Tesseract.js、faster-whisper、yt-dlp、ffmpeg 等），再分发时保留对应声明。
+- **授权沿革**：`v1.6.8` 及更早版本已按 MIT 发布，该授权不可撤回；自 `v1.7.0` 起官方客户端收敛至私有仓库。
+
+### 三档速览
+
+| 档位 | 定位 | 关键差异 |
+| :--- | :--- | :--- |
+| 免费版 ¥0 | 用得下去 | 无限记录 / 大纲导图 / 截屏 OCR / 手机扫描 / 全部导出 / 本地模型无限免费 / 检查更新永久免费 |
+| Pro 买断 | 用得爽、跨设备 | P2P 局域网直连、桌面悬浮套件、看板·图谱·密码箱、进阶画板、自定义云端 API、AI 知识库、视频提取、全套材质；5 台设备、永久更新 |
+| Cloud + AI | 不用自己配 | 星芒 AI 托管额度 600 次/月起、异地跨网同步、加密云备份、官方模板素材每月新增 |
+
+详细口径以 `docs/版本与定价方案.md` 为准，官网矩阵与该文件同源。
