@@ -1,21 +1,14 @@
-MIT License
+随记（SuiJi）许可声明
+=====================
 
-Copyright (c) 2026 九月 (jiuyue-al)
+本仓库采用分层授权：
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. **开源部分**：`packages/core/`（`@suiji/core`）与 `tools/` 下的迁移脚本，依各自目录内的 LICENSE 以 **MIT** 授权。
+2. **其余部分**：`README.md`、`docs/`、`latest.json`，以及 **Releases 中的安装包与更新资产**，按《随记最终用户许可协议》（[EULA.md](./EULA.md)）授权，为专有软件，保留所有权利。未经作者书面许可，不得复制分发、二次打包、套壳上架或作为服务对外提供。
+3. 「随记」「SuiJi」名称、图标、界面截图与宣传素材归作者所有。
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+说明：`v1.6.8` 及更早的公开版本已按 MIT 发布，该授权不可撤回；本声明仅适用于此后新增的内容与发行物。
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+---
+
+Copyright (c) 2026 九月 (jiuyue-al). 保留所有权利。

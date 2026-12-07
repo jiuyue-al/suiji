@@ -10,6 +10,8 @@
 
 > 官方客户端（五端安装包）在独立私有仓维护与发行。**下载与更新**以 [Releases](https://github.com/jiuyue-al/suiji/releases) 为准。
 
+> **许可**：`packages/core` 为 MIT；客户端与 Releases 中的安装包为专有软件，按 [EULA](EULA.md) 授权——MIT 不适用于安装包与更新资产。
+
 ---
 
 ## 为什么只开源核心
