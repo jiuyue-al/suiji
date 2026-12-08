@@ -1,4 +1,4 @@
-﻿name: core-ci
+name: core-ci
 
 on:
   push:
