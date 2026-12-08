@@ -10,7 +10,7 @@ on:
 
 jobs:
   test:
-    name: @suiji/core tests (Node ${{ matrix.node }})
+    name: "@suiji/core tests (Node ${{ matrix.node }})"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
