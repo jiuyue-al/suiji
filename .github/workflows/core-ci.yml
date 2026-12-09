@@ -15,7 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['20', '22', '24']
+        node: ['22', '24']
+    # 源码测试用 .ts 直跑，需要 Node ≥22.6 的类型剥离；发布到 npm 的 dist 仍是普通 JS，engines >=18 对使用方有效。
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
