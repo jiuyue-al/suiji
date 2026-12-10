@@ -5,6 +5,10 @@
 > 本地优先的大纲笔记 × 思维导图 × 白板画板 × 项目看板 × 参考板 × AI 语音。
 > 数据全在本机，不登录、零广告、零订阅，不联网也能写；同一 Wi-Fi 下手机和电脑直连同步。
 
+![产品宣传片预览](docs/media/promo-preview.gif)
+
+[▶ 完整版 16 秒（1080p · 含配乐）](https://github.com/jiuyue-al/suiji/raw/main/docs/media/suiji-promo-1.7.mp4)
+
 ![大纲与思维导图实时分屏](docs/screenshots/split-view.png)
 
 ## 下载
