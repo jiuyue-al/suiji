@@ -11,10 +11,10 @@
 <br />
 
 <p>
-  <a href="https://suiji-website.suiji-app.workers.dev/"><img src="https://img.shields.io/badge/官方网站-suiji--website-5E6AD2?style=for-the-badge&logo=safari&logoColor=white" alt="官方网站" /></a>
-  <a href="https://github.com/jiuyue-al/suiji/releases"><img src="https://img.shields.io/github/v/release/jiuyue-al/suiji?style=for-the-badge&color=4F46E5&label=最新版本" alt="Release" /></a>
-  <a href="https://github.com/jiuyue-al/suiji/actions/workflows/core-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jiuyue-al/suiji/core-ci.yml?style=for-the-badge&label=%40suiji%2Fcore%20CI" alt="Core CI" /></a>
-  <a href="https://github.com/jiuyue-al/suiji/stargazers"><img src="https://img.shields.io/github/stars/jiuyue-al/suiji?style=for-the-badge&color=64748B&label=Stars" alt="Stars" /></a>
+  <a href="https://suiji-website.suiji-app.workers.dev/"><img src="https://img.shields.io/badge/Website-Suiji-5E6AD2?style=flat-square&logo=safari&logoColor=white" alt="官方网站" /></a>
+  <a href="https://github.com/jiuyue-al/suiji/releases"><img src="https://img.shields.io/github/v/release/jiuyue-al/suiji?style=flat-square&color=4F46E5&label=Release" alt="Release" /></a>
+  <a href="https://github.com/jiuyue-al/suiji/actions/workflows/core-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jiuyue-al/suiji/core-ci.yml?style=flat-square&label=%40suiji%2Fcore" alt="Core CI" /></a>
+  <a href="https://github.com/jiuyue-al/suiji/stargazers"><img src="https://img.shields.io/github/stars/jiuyue-al/suiji?style=flat-square&color=64748B&label=Stars" alt="Stars" /></a>
 </p>
 
 <p>
@@ -28,7 +28,11 @@
 
 <br />
 
-<img src="docs/screenshots/hero-showcase.png" width="100%" alt="随记桌面端与移动端跨端一览" />
+<img src="docs/media/promo-preview.gif" width="96%" alt="随记产品宣传片预览" />
+
+<p>
+  <sub>20 秒自动预览 · <a href="docs/media/suiji-promo.mp4">观看 / 下载 60 秒完整版宣传片 (1080p 60fps · 含配乐)</a></sub>
+</p>
 
 </div>
 
@@ -40,6 +44,10 @@
 ---
 
 ## 界面一览
+
+<p align="center">
+  <img src="docs/screenshots/hero-showcase.png" width="100%" alt="随记桌面端与移动端跨端一览" />
+</p>
 
 <table>
   <tr>
@@ -59,17 +67,6 @@
     </td>
   </tr>
 </table>
-
-<details>
-<summary>观看产品宣传片（1080p 60fps · 含配乐）</summary>
-<br />
-<p align="center">
-  <img src="docs/media/promo-preview.gif" width="88%" alt="随记产品宣传动画预览" />
-</p>
-<p align="center">
-  <a href="docs/media/suiji-promo.mp4">观看 / 下载完整 60 秒高清宣传片 (MP4)</a>
-</p>
-</details>
 
 ---
 
