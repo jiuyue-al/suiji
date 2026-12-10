@@ -1,203 +1,162 @@
-# 随记 · Suiji
+<div align="center">
 
-[![Release](https://img.shields.io/github/v/release/jiuyue-al/suiji?label=release)](https://github.com/jiuyue-al/suiji/releases)
-[![Build All Platforms](https://github.com/jiuyue-al/suiji/actions/workflows/build-all-platforms.yml/badge.svg)](https://github.com/jiuyue-al/suiji/actions/workflows/build-all-platforms.yml)
-[![Stars](https://img.shields.io/github/stars/jiuyue-al/suiji?style=social)](https://github.com/jiuyue-al/suiji/stargazers)
+<img src="docs/screenshots/logo.png" width="76" height="76" alt="随记 SuiJi Logo" />
 
-> 一款好用、方便、多功能的**本地优先**笔记软件：大纲笔记 × 思维导图 × 白板画布 × 项目看板 × 便利贴 × AI 语音。
->
-> 数据全部存在本机，打开即用，不联网也能写。
->
-> 许可：客户端与安装包为专有软件，按 [EULA](EULA.md) 授权；核心层 `@suiji/core` 为 MIT。
+# 随记 · SuiJi
 
----
+**本地优先的五端知识工作台**
 
-## 🎬 产品宣传片
+大纲笔记 · 思维导图 · 自由参考板 · 项目看板 · 无限便利贴 · 随记星芒 AI
 
-![随记 · 产品宣传动画预览](docs/media/promo-preview.gif)
+<br />
 
-> 上面是 **20 秒动图预览**（自动播放：大纲 ⇄ 思维导图 → 看板排期）。
-> 完整版 60 秒：**[观看 / 下载完整宣传片](docs/media/suiji-promo.mp4)**（1920×1080 / 60fps / 含配乐）
+<p>
+  <a href="https://suiji-website.suiji-app.workers.dev/"><img src="https://img.shields.io/badge/官方网站-suiji--website-5E6AD2?style=for-the-badge&logo=safari&logoColor=white" alt="官方网站" /></a>
+  <a href="https://github.com/jiuyue-al/suiji/releases"><img src="https://img.shields.io/github/v/release/jiuyue-al/suiji?style=for-the-badge&color=4F46E5&label=最新版本" alt="Release" /></a>
+  <a href="https://github.com/jiuyue-al/suiji/actions/workflows/core-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jiuyue-al/suiji/core-ci.yml?style=for-the-badge&label=%40suiji%2Fcore%20CI" alt="Core CI" /></a>
+  <a href="https://github.com/jiuyue-al/suiji/stargazers"><img src="https://img.shields.io/github/stars/jiuyue-al/suiji?style=for-the-badge&color=64748B&label=Stars" alt="Stars" /></a>
+</p>
 
----
+<p>
+  <a href="https://suiji-website.suiji-app.workers.dev/">访问官网</a> ·
+  <a href="#下载全端安装包">下载安装</a> ·
+  <a href="#核心能力">核心能力</a> ·
+  <a href="#开源核心层">开源核心层</a> ·
+  <a href="CHANGELOG.md">更新日志</a> ·
+  <a href="https://github.com/jiuyue-al/suiji/issues/new/choose">问题反馈</a>
+</p>
 
-## 📸 界面
+<br />
 
-**我的文档** —— 文件夹 + 分类标签 + 网格/画廊/表格/列表四种视图
+<img src="docs/screenshots/hero-showcase.png" width="100%" alt="随记桌面端与移动端跨端一览" />
 
-![我的文档](docs/screenshots/overview.png)
+</div>
 
-**大纲 ⇄ 思维导图实时分屏** —— 左边写，右边同步生长
+<br />
 
-![分屏视图](docs/screenshots/split-view.png)
-
-**AI 助手** —— 提炼要点、整理层级、把想法拆成任务加进看板
-
-![AI 助手](docs/screenshots/ai-assistant.png)
-
-**项目看板** —— 极简短彩条列头，卡片带排期，可切时间轴与日历
-
-![项目看板](docs/screenshots/kanban.png)
-
-**自由参考板** —— 图片、文档、网页卡片随手摆放，框选分区与连线
-
-![自由参考板](docs/screenshots/refboard.png)
+> 数据全部存在本机，离线可写、无云端锁定；支持 Windows / macOS / Linux / Android / iOS 与离线 PWA 五端协同。  
+> 授权边界：官方客户端与安装包为专有软件，按 [EULA.md](EULA.md) 授权；核心层 `@suiji/core` 按 [LICENSE](LICENSE) 以 MIT 开源。
 
 ---
 
-## ✨ 功能
+## 界面一览
 
-### 笔记与视图
-- **大纲笔记**：块级大纲，`Enter` 同级、`Tab` 缩进、`Ctrl/⌘ + .` 折叠，跨行拖拽框选、多选批量操作
-- **思维导图**：与大纲实时双向同步，右键改布局（向右/双向/组织架构图）
-- **分屏视图**：左大纲 + 右导图同屏
-- **白板画布**：内置 Excalidraw，可嵌入视频/音乐
-- **视觉化皮肤**：字体、行高、UI 缩放、莫兰迪配色、自定义强调色
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/card-outline-mindmap.png" alt="大纲笔记与思维导图" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/card-refboard.png" alt="自由参考板" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/card-kanban-sticky.png" alt="项目看板与无限便利贴" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/card-ai-dark.png" alt="随记星芒 AI 与护眼深色" width="100%" />
+    </td>
+  </tr>
+</table>
 
-### 组织与排期
-- **多维项目视图**：看板 / 自由时间轴 / 日历三合一，任务卡片可跨行拖动改期
-- **便利贴墙**：全局速记浮窗（快捷键呼出），支持贴回主窗口
-- **页面关系图**：文档之间的引用关系可视化
-- **模板中心** + 自定义分类 + 星标 + 回收站
-
-### AI
-- **多 API 渠道管理**：DeepSeek / OpenAI / 智谱 GLM / 小米 MiMo / 硅基流动 / Ollama / 自定义中转
-  - 每个渠道标注能力（对话 / 语音转写 / 视觉），切换模型不影响其他渠道配置
-- **语音转写三引擎**：
-  - **本地模型**（faster-whisper，本地离线运行、可一键下载）
-  - **系统识别**（Windows 自带语音引擎）
-  - **渠道 API**（OpenAI Whisper / 智谱 `glm-asr-2512` / 小米 `mimo-v2.5-asr`）
-  - **流式逐字听写**：边说边落字，停止后可让 AI 智能排布成层级大纲
-- **AI 助手**：整理文档、生成大纲、一键拆解任务入看板、把想法转成结构化笔记
-- **文档提取**：Word / PDF / Markdown / TXT / HTML → 大纲
-- **全局聚光灯**：`Ctrl/⌘ + Space` 随时唤起，用自然语言指挥 AI 操作笔记
-
-### 桌面端
-- 系统托盘常驻、窗口置顶、关闭到托盘、全局快捷键、深浅色主题
-- 数据目录可迁移，一键打包「换电脑迁移包」（.zip）
+<details>
+<summary>观看产品宣传片（1080p 60fps · 含配乐）</summary>
+<br />
+<p align="center">
+  <img src="docs/media/promo-preview.gif" width="88%" alt="随记产品宣传动画预览" />
+</p>
+<p align="center">
+  <a href="docs/media/suiji-promo.mp4">观看 / 下载完整 60 秒高清宣传片 (MP4)</a>
+</p>
+</details>
 
 ---
 
-## 📦 下载
+## 核心能力
 
-**当前版本 v1.7.0** · **[查看全部版本与历史包（Releases）](https://github.com/jiuyue-al/suiji/releases)**
+| 模块 | 核心特性 |
+| :--- | :--- |
+| **大纲 × 导图 × 画板** | 块级大纲与思维导图实时双向分屏；节点内嵌互动表格与独立导图；内置汉化 Excalidraw 真材质笔刷画板与 25 套手账版式 |
+| **参考板 × 便利贴** | 无限画布自由参考板（图片、`.docx` 图文混排、PDF、网页卡片、框选分区与可拖拽连线）；多款手账纸感便利贴与全局速记浮窗 |
+| **看板 × 排期 × 图谱** | 看板 / 自由时间轴 / 农历日历三合一视图，支持跨行拖拽改期与一键出图；页面关系图谱、待办暂缓与密码管理保险箱 |
+| **随记星芒 AI × 语音** | 内置星芒 AI 与多渠道自定义 API（OpenAI / DeepSeek / 智谱 / MiMo / Ollama）；流式「边说边出字」多语言语音转写与 `Ctrl/⌘ + Space` 全局智能调板 |
+| **本地优先 × 隐私同步** | 纯 JSON 落盘、局域网端到端加密 P2P 双端直连（一机一密钥可撤销）；全域截图贴图与离线 OCR；外观配色、墨色浓度与 4 档独立毛玻璃右键风格 |
+
+---
+
+## 下载全端安装包
+
+官网直达：**[https://suiji-website.suiji-app.workers.dev/](https://suiji-website.suiji-app.workers.dev/)** ｜ 全部版本：**[GitHub Releases](https://github.com/jiuyue-al/suiji/releases)**
 
 | 平台 | 文件 | 说明 |
-|---|---|---|
-| Windows 10/11 x64 | `suiji-1.7.0-windows-setup.exe` | NSIS 安装版，可覆盖升级 |
-| Windows 10/11 x64 | `suiji-1.7.0-windows-portable.exe` | 便携版，双击即用 |
-| macOS（Apple 芯片 M1–M4） | `suiji-1.7.0-macos-arm64.dmg` | 未签名，见下方提示 |
-| macOS（Intel） | `suiji-1.7.0-macos-x64.dmg` | 未签名，见下方提示 |
-| Linux x64 | `suiji-1.7.0-linux-x86_64.AppImage` | 免安装：`chmod +x` 后运行（Ubuntu 24.04 需 `--no-sandbox`，程序已默认处理） |
-| Linux x64 | `suiji-1.7.0-linux-amd64.deb` | Debian / Ubuntu：`sudo apt install ./xxx.deb` |
-| Android 8.0+ | `suiji-1.7.0-android.apk` | debug 签名，可直装（内置相机扫描与录音权限） |
-| iOS 14+ | `suiji-1.7.0-ios-unsigned.ipa` | **未签名**，需 Sideloadly / AltStore 侧载 |
-| 浏览器 / 局域网部署 | `suiji-1.7.0-pwa-offline.zip` | 解压到任意静态服务器，可「添加到主屏幕」离线使用 |
+| :--- | :--- | :--- |
+| **Windows 10 / 11 (x64)** | `suiji-1.7.0-windows-setup.exe` | 标准安装版，支持覆盖升级与软件内一键更新 |
+| **Windows 10 / 11 (x64)** | `suiji-1.7.0-windows-portable.exe` | 免安装便携版，双击即用 |
+| **macOS (Apple Silicon M1–M4)** | `suiji-1.7.0-macos-arm64.dmg` | 苹果 M 芯片原生包 |
+| **macOS (Intel x64)** | `suiji-1.7.0-macos-x64.dmg` | Intel 芯片机型 |
+| **Linux (x86_64)** | `suiji-1.7.0-linux-x86_64.AppImage` / `.deb` | 通用免安装与 Ubuntu / Debian 安装包 |
+| **Android 8.0+** | `suiji-1.7.0-android.apk` | 手机与平板原生安装包（内置拍照文档扫描） |
+| **iOS / iPadOS 14+** | `suiji-1.7.0-ios-unsigned.ipa` | 未签名包，支持侧载安装 |
+| **浏览器 / 离线 PWA** | `suiji-1.7.0-pwa-offline.zip` | 静态托管，支持添加到主屏幕离线使用 |
 
-### 历史版本
+<details>
+<summary>平台首次安装提示（macOS / Linux / iOS）</summary>
 
-| 版本 | 发布 | 主要内容 |
-|---|---|---|
-| **v1.7.0** | 2026-12-10 | 手机 ⇄ 电脑局域网加密同步、软件内一键更新、流式语音与多语言跟随、参考板类「无边记」、看板极简短彩条与自研日历、右键菜单 4 档风格与分域撤回、Pro 觉醒仪式与全站视觉统一 |
-| **v1.6.8** | 2026-12-02 | AI 本地路径只读探查与 Obsidian/Notion 笔记库一键整理导入、全站四语言（简/繁/英/中英）与副窗同步、便利贴分享卡预览（复制/保存 PNG）、浮动速记窗自动保存防丢稿、密码管理与待办提醒 |
-| **v1.6.7** | 2026-12-01 | 手机端拍照文档扫描仪与离线/AI 双引擎 OCR、模板中心可视化新建与从文档转模板、项目看板丝滑让位与容器自适应、便利贴终极防糊与自由调大小、自由画板贴边渐进折叠 |
-| **v1.6.6** | 2026-12-01 | 时间轴拖拽 Portal 像素跟手、日历圆角拖影、便利贴建立日期与统一设置侧栏 |
-| **v1.6.5** | 2026-12-01 | 便利贴锐利字体与 Apple/AI 样式台、双向导图左右双端口与拖线选级别、时间轴实体跨行移动 |
-| **v1.6.1–1.6.4** | 2026-12-01 | 真材质自由画板笔刷与三模橡皮擦、黑胶唱片工坊、互动表格与独立内嵌导图、无损图片压缩、Win11 窗口置顶修复、全局 `ThemedSelect` |
-| **v1.6.0** | 2026-11-30 | 全域截图标注与 OCR、贴图置顶、自由参考图看板、手机全局智能调板、近 6 个月创作点阵与分享卡 |
-| **v1.5.6** | 2026-11-29 | 手机端一体化界面（文档列表 / 胶囊底栏 / 新建面板 / 我的空间）、三档设备布局、设置「手机与触控」页 |
-| v1.5.14 | 2026-11-30 | 导览条滚到底部同步、悬停浮动预览（延迟开合不跳动） |
-| v1.5.13 | 2026-11-30 | 桌面端更新红点、大纲导航条不再跳、关于页改用真实图标 |
-| v1.5.12 | 2026-11-30 | 思维导图重做（多布局 / 多行节点 / 手机编辑面板）、IME 防误提交、Android 版本号自动同步 |
-| v1.5.11 | 2026-11-30 | 反馈弱网可靠性：多端点回退 + 本地待发队列 + endpoint 缓存修正 |
-| v1.5.10 | 2026-11-29 | 反馈页「一键发送」+「跳转仓库发送」双按钮 |
-| v1.5.9 | 2026-11-29 | 黑胶唱机在线曲目与彩胶配色、侧边栏快捷入口与拖拽调宽、语音浮标磁性吸附 |
-| v1.5.8 | 2026-11-29 | 反馈支持四种类型 + 模块标签 + 可选静默提交（Cloudflare Worker 中转） |
-| v1.5.7 | 2026-11-29 | 设置内「检查更新」与「反馈与支持」（一键提 GitHub Issue） |
-| v1.5.6 | 2026-11-29 | 手机端一体化界面（文档列表 / 胶囊底栏 / 新建面板 / 我的空间）、三档设备布局 |
-| v1.5.5 | 2026-11-29 | 手机端密度收紧、设置单栏、时间轴可调行高列宽 |
-| v1.5.4 | 2026-11-29 | 新增 Linux（AppImage / deb）、移动端顶部栏自适应、底部 Tab 选中态统一 + 点击动效 |
-| v1.5.3 | 2026-11-29 | 成就系统（37 枚）、黑胶唱片机、便利贴无限画布、全局字体、多色高亮 |
-| v1.3.0 | 2026-11-28 | 首个四端打包版本（语音转写三引擎 / 多 API 渠道 / 五视图） |
+- **macOS**：当前安装包未公证签名，首次打开请右键 App →「打开」，或执行：
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/随记.app
+  ```
+- **Linux**：AppImage 需先赋予执行权限 `chmod +x suiji-*.AppImage`；Debian / Ubuntu 可执行 `sudo apt install ./suiji-*.deb`。
+- **iOS**：未签名 `.ipa` 需通过 Sideloadly / AltStore / TrollStore 自签侧载。
 
-> 每个版本都是**独立 tag + 独立 Release**，旧版本的安装包不会被覆盖或删除。
+</details>
 
-> **macOS 首次打开**：右键 App →「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/随记.app`
-> **iOS 安装**：未签名 ipa 不能直装；用 Sideloadly 搭配个人 Apple ID（7 天有效），或自备开发者证书签名。
+<details>
+<summary>查看历史版本演进（v1.3.0 ～ v1.7.0）</summary>
+
+| 版本 | 日期 | 主要更新 |
+| :--- | :--- | :--- |
+| **v1.7.0** | 2026-12-10 | 局域网加密 P2P 双端同步、应用内双轨一键更新、流式语音与多语言跟随、参考板底部创作坞与 `.docx` 图文混排、独立 4 档亮白毛玻璃右键风格、看板极简短彩条与自研日历 |
+| **v1.6.8** | 2026-12-02 | AI 本地路径只读探查与外部笔记库整理导入、全站四语言（简/繁/英/中英）与副窗同步、便利贴分享卡预览、浮动速记窗自动落盘、密码管理与待办提醒 |
+| **v1.6.7** | 2026-12-01 | 手机端拍照文档扫描仪（双引擎 OCR）、模板中心可视化新建、项目看板自适应布局、便利贴防糊渲染、自由画板渐进折叠 |
+| **v1.6.0–1.6.6** | 2026-11-30 | 全域截图标注/贴图/OCR、自由参考图看板、真材质笔刷画板、黑胶唱片工坊、互动表格与独立内嵌导图 |
+| **v1.5.0–1.5.14** | 2026-11-29 | 手机端一体化界面、三阶响应式适配、Linux 双格式支持、成就系统与思维导图重构 |
+| **v1.3.0** | 2026-11-28 | 首个多端打包版本，支持大纲/导图/画板/看板与三引擎语音转写 |
+
+完整记录请见 [CHANGELOG.md](CHANGELOG.md)。
+
+</details>
 
 ---
 
-## 🧱 开源核心层
+## 开源核心层
 
-本仓库公开的是**可审计的核心层**，不含官方客户端源码：
+本仓库公开**可审计的核心数据结构与本地工具**，确保你的笔记格式透明、无供应商锁定：
 
-| 这里有什么 | 这里没有什么 |
-| :-- | :-- |
-| `@suiji/core`：数据模型、大纲树操作、`.suiji` 分享包格式（MIT） | 完整前端交互与视觉体系 |
-| 本地数据迁移工具（`tools/`） | 桌面 / 移动端客户端源码 |
-| 分发清单 `latest.json` 与各版本更新日志 | 许可证签发、云端服务实现 |
+| 仓库包含 | 独立发行范围 |
+| :--- | :--- |
+| `packages/core`（`@suiji/core`）：数据模型、大纲树操作、`.suiji` 包格式与单测（MIT） | 完整前端交互界面与全套美学视觉体系 |
+| `tools/`：本地数据迁移与格式转换脚本 | 桌面端 / 移动端正式客户端源码 |
+| `latest.json` 与 `CHANGELOG.md`：版本分发清单与更新记录 | 许可证签发与云端托管服务 |
 
 ```bash
-npm install && npm test        # @suiji/core 10 项单测
+npm install && npm test   # 运行 @suiji/core 单元测试
 ```
 
-**数据格式承诺**：纯 JSON 落盘、无数据库；字段只增不删，旧版本读新文件时未知字段原样保留；文档图片内联 DataURL，迁移不依赖任何 CDN。
+**数据格式承诺**：纯 JSON 落盘、无封闭数据库；字段只增不删，旧版读取新版文件时未知字段原样保留；图片内联 DataURL，换机迁移不依赖任何外部 CDN。
 
 ---
 
-## ⚠️ 已知限制
+## 版本与授权
 
-- **移动端功能不完整**：文件导入导出、字体导入、本地 faster-whisper 都依赖 Electron IPC，
-  Capacitor 壳里暂不可用（数据走 localStorage）。需要补 Capacitor 插件桥。
-- 安装包**未代码签名**：macOS 需手动放行，iOS 需侧载；上架商店需自备证书。
-- 本地语音模型默认 smallest 档（`small`，约 460MB），中文有错字，可在设置里换 `medium` / `large-v3`。
-
----
-
-## 🤝 发行说明与核心组件边界
-
-随记采用**「核心组件与部分自定义模块开源 + 完整前端与官方正式客户端独立发行」**模式，将开源社区基础版与官方正式版清晰区分：
-
-- **开源范围**：仅开源底层核心数据结构、本地迁移工具与部分基础自定义扩展模块，便于开发者审计本地数据安全、验证无锁定格式并参与基础生态扩展。
-- **独立发行范围**：完整前端交互界面、全套美学主题与正式多端客户端独立发行，**不包含在开源仓库范围内**。
-
-### 反馈与交流
-
-| 方式 | 入口 |
-|---|---|
-| 报 Bug / 提需求 | [新建 Issue](https://github.com/jiuyue-al/suiji/issues/new/choose)，或用 App 内「设置 → 反馈与支持」一键提交 |
-
-### 版本节奏
-
-每个版本打独立 tag 并在本仓 [Releases](https://github.com/jiuyue-al/suiji/releases) 发布，同时更新 `latest.json`——客户端「检查更新」读的就是这份清单。
-
----
-
-## 📝 更新记录
-
-- **[CHANGELOG.md](CHANGELOG.md)** —— 每个版本的新增 / 改进 / 修复
-- **[docs/版本与定价方案.md](docs/版本与定价方案.md)** —— 三档定价口径
-
----
-
-## 许可与版权
-
-**官方客户端为专有软件，保留所有权利。** 本仓库只公开可审计的核心层与分发清单：`packages/core` 按根目录 [LICENSE](LICENSE) 以 MIT 授权；Releases 中的安装包与更新资产另按 [EULA.md](EULA.md) 授权，未经书面许可不得复制、分发、二次打包、套壳上架或用于商业用途。
-
-- **开源的只有核心层**：`packages/core`（`@suiji/core`，数据模型 / 大纲树操作 / `.suiji` 包格式与单测）在公开仓库 `jiuyue-al/suiji` 以 **MIT** 发布，便于审计数据格式不被锁定。
-- **品牌与素材**（「随记」名称、图标、界面截图、宣传片与片中音乐）：版权归作者所有，不随代码授权。
-- **第三方依赖**：遵循各自许可证（Excalidraw、Tesseract.js、faster-whisper、yt-dlp、ffmpeg 等），再分发时保留对应声明。
-
-> `main` 分支历史上曾按 MIT 发布过客户端源码（`v1.6.8` 及更早），该授权不可撤回；自 `v1.7.0` 起客户端源码转入独立仓库维护，本仓只保留核心层、文档与分发清单。
-
-### 三档速览
-
-| 档位 | 定位 | 关键差异 |
+| 档位 | 定位 | 核心覆盖 |
 | :--- | :--- | :--- |
-| 免费版 ¥0 | 用得下去 | 无限记录 / 大纲导图 / 截屏 OCR / 手机扫描 / 全部导出 / 本地模型无限免费 / 检查更新永久免费 |
-| Pro 买断 | 用得爽、跨设备 | P2P 局域网直连、桌面悬浮套件、看板·图谱·密码箱、进阶画板、自定义云端 API、AI 知识库、视频提取、全套材质；2 枚码（首机 + 换机）、永久更新 |
-| Cloud + AI | 不用自己配 | 星芒 AI 托管额度 600 次/月起、异地跨网同步、加密云备份、官方模板素材每月新增 |
+| **基础版** | 开箱即写 | 本地无限记录、大纲与思维导图、全域截图与 OCR、手机拍照扫描、全格式导出、本地模型接入与应用内检查更新 |
+| **Pro 买断** | 跨端与深度创作 | 局域网 P2P 加密同步、桌面悬浮套件、项目看板/关系图谱/密码箱、进阶画板与参考板、自定义云端 API、全套视觉材质与双机激活 |
+| **Cloud + AI** | 托管省心 | 随记星芒 AI 托管额度、跨网同步、加密云备份与持续更新模板素材 |
 
-详细口径以 `docs/版本与定价方案.md` 为准，官网矩阵与该文件保持同源。
+详细规则以 [docs/版本与定价方案.md](docs/版本与定价方案.md) 及 [官方网站](https://suiji-website.suiji-app.workers.dev/) 为准。
 
-> 如果这个软件对你有帮助，欢迎通过应用内「反馈与支持」提出宝贵建议。
+- **开源协议**：`packages/core` 按根目录 [LICENSE](LICENSE) 以 MIT 开源；官方客户端安装包与更新资产按 [EULA.md](EULA.md) 授权。
+- **反馈入口**：在应用内打开「设置 → 反馈与支持」一键提交，或在 [GitHub Issues](https://github.com/jiuyue-al/suiji/issues/new/choose) 留言。
