@@ -9,12 +9,12 @@
     {
       "name": "suiji-1.7.0-android.apk",
       "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-android.apk",
-      "size": 10112428
+      "size": 10112267
     },
     {
       "name": "suiji-1.7.0-ios-unsigned.ipa",
       "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-ios-unsigned.ipa",
-      "size": 6277920
+      "size": 6277578
     },
     {
       "name": "suiji-1.7.0-linux-amd64.deb",
@@ -39,7 +39,7 @@
     {
       "name": "suiji-1.7.0-pwa-offline.zip",
       "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-pwa-offline.zip",
-      "size": 15452123
+      "size": 15452403
     },
     {
       "name": "suiji-1.7.0-windows-portable.exe",
