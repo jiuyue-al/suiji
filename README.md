@@ -1,26 +1,87 @@
-# 随记 (SuiJi) · 开源核心
+# 随记 · SuiJi
 
-本地优先的大纲笔记 / 思维导图 / 手账画板 / 参考图看板工作台 —— **本仓库只放可审计的核心层**，不含官方客户端源码。
+[![Latest release](https://img.shields.io/github/v/release/jiuyue-al/suiji?label=release&color=5e6ad2)](https://github.com/jiuyue-al/suiji/releases) [![Stars](https://img.shields.io/github/stars/jiuyue-al/suiji?style=social)](https://github.com/jiuyue-al/suiji/stargazers) [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS%20%7C%20Android-5e6ad2)](#下载)
+
+> 本地优先的大纲笔记 × 思维导图 × 白板画板 × 项目看板 × 参考板 × AI 语音。
+> 数据全在本机，不登录、零广告、零订阅，不联网也能写；同一 Wi-Fi 下手机和电脑直连同步。
+
+![大纲与思维导图实时分屏](docs/screenshots/split-view.png)
+
+## 下载
+
+**当前版本 v1.7.0** · 全部版本与历史包见 [Releases](https://github.com/jiuyue-al/suiji/releases)
+
+| 平台 | 安装包 | 说明 |
+| :-- | :-- | :-- |
+| Windows 10/11 x64 | `suiji-1.7.0-windows-setup.exe` | 安装版，可覆盖升级并保留数据 |
+| Windows 10/11 x64 | `suiji-1.7.0-windows-portable.exe` | 便携版，双击即用 |
+| macOS（Apple 芯片 M1–M4） | `suiji-1.7.0-macos-arm64.dmg` | 未签名，首次右键「打开」 |
+| macOS（Intel） | `suiji-1.7.0-macos-x64.dmg` | 同上 |
+| Linux x64 | `suiji-1.7.0-linux-x86_64.AppImage` | `chmod +x` 后运行 |
+| Linux x64 | `suiji-1.7.0-linux-amd64.deb` | `sudo apt install ./xxx.deb` |
+| Android 8.0+ | `suiji-1.7.0-android.apk` | 直接安装，可覆盖升级 |
+| iOS 14+ | `suiji-1.7.0-ios-unsigned.ipa` | 未签名，需 Sideloadly / AltStore 侧载 |
+| 浏览器 / 局域网部署 | `suiji-1.7.0-pwa-offline.zip` | 解压到静态服务器，可「添加到主屏幕」离线使用 |
+
+> macOS 未签名：`xattr -dr com.apple.quarantine /Applications/随记.app`；Android 覆盖安装失败时先导出 `.suiji` 备份再卸载重装。
+
+## v1.7.0 更新了什么
+
+- **手机 ⇄ 电脑局域网同步**：同一 Wi-Fi 扫码配对即双向增量同步，AES-256-GCM 端到端加密，数据不经任何服务器。
+- **应用内一键更新**：应用内下载并「重启并更新」，笔记与激活状态保留；小版本走 6–8 MB 增量热补丁。
+- **语音「边说边出字」**：四类输入口实时逐字落字，简体 / 繁体 / 中英混合 / 英文各自正确输出。
+- **参考板「无边记」**：视频、文档与网页卡片原地预览，`.docx` 图文混排，分区与连线绘图。
+- **看板、图谱与撤销**：极简短彩条看板 + 自研白瓷日历、图谱 5 套配色、撤销按功能域隔离。
+
+完整日志见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 界面
+
+**我的文档** —— 文件夹 + 分类标签，网格 / 画廊 / 表格 / 列表四种视图
+
+![我的文档](docs/screenshots/overview.png)
+
+**项目看板** —— 极简短彩条列头，卡片带排期，可切时间轴与日历
+
+![项目看板](docs/screenshots/kanban.png)
+
+**自由参考板** —— 图片、文档、网页卡片随意摆放，框选分区、直线曲线连线
+
+![自由参考板](docs/screenshots/refboard.png)
+
+## 能做什么
+
+- **大纲笔记**：无限层级、拖拽重排、多标签分类、内嵌表格、图片与公式
+- **思维导图**：与大纲实时分屏，双向同步生长，多布局与多行节点
+- **白板 / 手账**：真材质笔刷、三模橡皮擦、AI 转画板
+- **项目看板**：看板 / 时间轴 / 日历三视图，卡片排期与拖拽改期
+- **参考板**：图片、视频、文档、网页卡片与连线分区，像「无边记」一样拼灵感
+- **AI 与语音**：全局星芒 AI 整理、拆解任务入看板；流式语音听写、录音转文字
+- **截图 / OCR / 贴图**：全域截图标注、离线 OCR、贴图置顶
+- **多端**：Windows / macOS / Linux 桌面端，iOS / Android 移动端与离线 PWA
+- **本地优先**：纯 JSON 落盘，数据目录可迁移，一键打包「换电脑迁移包」
+
+<details>
+<summary>展开更多功能</summary>
+
+- 全局聚光灯 `Ctrl/⌘ + Space` 唤起，用自然语言指挥 AI 操作笔记
+- 密码保险箱、便利贴、页面关系图、模板中心、黑胶唱片工坊
+- 文档提取：Word / PDF / Markdown / TXT / HTML → 大纲
+- 内置表格与导图、无损图压、分享长图导出（PNG / HTML / PDF / Markdown / Word）
+- 四语言界面（简体 / 繁體 / English / 中英混合），简繁转换离线完成
+- 局域网 P2P 同步、一键导出标准 `.ics` 日程
+
+</details>
+
+## 关于本仓库
+
+本仓库只放**可审计的核心层**，不含官方客户端源码。
 
 | 这里有什么 | 这里没有什么 |
-| :--- | :--- |
+| :-- | :-- |
 | `@suiji/core`：数据模型、大纲树操作、`.suiji` 分享包格式（MIT） | 完整前端交互与视觉体系 |
 | 本地数据迁移工具（`tools/`） | 桌面 / 移动端客户端源码 |
 | 分发清单 `latest.json` 与各版本更新日志 | 许可证签发、云端服务实现 |
-
-> 官方客户端（五端安装包）在独立私有仓维护与发行。**下载与更新**以 [Releases](https://github.com/jiuyue-al/suiji/releases) 为准。
-
-> **许可**：`packages/core` 为 MIT；客户端与 Releases 中的安装包为专有软件，按 [EULA](EULA.md) 授权——MIT 不适用于安装包与更新资产。
-
----
-
-## 为什么只开源核心
-
-笔记软件最该被验证的是「你的数据能不能带走」。所以这里公开的是**数据格式、树操作与打包协议**——你可以自己读、自己解析、自己写一个导入导出器，不必信我们的界面。
-
-界面、交互与多端打磨属于官方发行版的增值部分，闭源维护。这不是藏私：`v1.6.8` 及更早的公开版本已按 MIT 发布，那份授权不可撤回。
-
-## 快速使用
 
 ```bash
 # 直接用源码（无构建步骤，Node 20+）
@@ -31,30 +92,15 @@ npm test                      # 10 项单元测试
 #   import { outlineToMarkdown, parseSharePackage } from '@suiji/core'
 ```
 
-`packages/core/src/index.ts` 导出全部公开 API：`DocumentItem` / `OutlineNode` 类型、大纲树增删改、`outlineToMarkdown`、`htmlToPlainText`、`.suiji` 分包与解包。
+**数据格式承诺**：纯 JSON 落盘、无数据库；字段只增不删，旧版本读新文件时未知字段原样保留；文档图片内联 DataURL，迁移不依赖任何 CDN。
 
-## 数据格式承诺
-
-1. **纯 JSON 落盘**，无数据库、无二进制私有格式；`.suiji` 包是可解压的压缩容器。
-2. **字段只增不删**，旧版本读新文件时未知字段原样保留。
-3. 文档里的图片是内联 DataURL，迁移不依赖任何 CDN。
-
-任何一条不成立，都请开 Issue。
-
-## 三档价格（官方客户端）
-
-| 档位 | 定位 | 关键差异 |
-| :--- | :--- | :--- |
-| 免费版 ¥0 | 用得下去 | 无限记录 / 大纲导图 / 截屏 OCR / 手机扫描 / 全部导出 / 本地模型无限免费 / 检查更新永久免费 |
-| Pro 买断 | 用得爽、跨设备 | P2P 局域网直连、桌面悬浮套件、看板·图谱·密码箱、进阶画板、自定义云端 API、视频提取、全套材质；5 台设备 |
-| Cloud + AI | 不用自己配 | 星芒 AI 托管额度、异地跨网同步、加密云备份、官方模板素材每月新增 |
-
-完整口径见 [docs/版本与定价方案.md](docs/版本与定价方案.md)。
-
-## 参与
-
-只接受针对 `packages/core` 与 `tools/` 的改动。提交 PR 即表示同意：该改动同时授权作者在其他发行版本中使用（避免核心层被单方锁死）。
+客户端为闭源官方发行版：`v1.6.8` 及更早的公开版本曾按 MIT 发布，该授权不可撤回。版本与定价见 [docs/版本与定价方案.md](docs/版本与定价方案.md)。
 
 ## 许可
 
-本仓库全部内容依 [LICENSE](LICENSE)（MIT）授权。官方客户端为专有软件，不在本仓库范围内；「随记 / SuiJi」名称、图标与宣传素材版权归作者所有，MIT 不涵盖品牌素材。
+- `packages/core` 及 `tools/`：**MIT**
+- 官方客户端与 Releases 中的安装包：**专有软件**，按 [EULA.md](EULA.md) 授权 —— MIT 不适用于安装包与更新资产
+
+---
+
+> 反馈与需求：本仓 [Issues](https://github.com/jiuyue-al/suiji/issues)。安装包与更新清单均由此仓 Releases 分发，客户端「检查更新」读取的就是这里的 `latest.json`。
