@@ -1,109 +1,46 @@
 {
-    "version":  "1.7.0",
-    "tag":  "v1.7.0",
-    "pageUrl":  "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.0",
-    "releasesUrl":  "https://github.com/jiuyue-al/suiji/releases",
-    "feedbackEndpoint":  "https://suiji-feedback.suiji-app.workers.dev",
-    "publishedAt":  "2026-12-10T12:01:02Z",
-    "assets":  [
-                   {
-                       "name":  "suiji-1.7.0-android.apk",
-                       "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-android.apk",
-                       "size":  10112267
-                   },
-                   {
-                       "name":  "suiji-1.7.0-ios-unsigned.ipa",
-                       "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-ios-unsigned.ipa",
-                       "size":  6277578
-                   },
-                   {
-                       "name":  "suiji-1.7.0-linux-amd64.deb",
-                       "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-linux-amd64.deb",
-                       "size":  178668544
-                   },
-                   {
-                       "name":  "suiji-1.7.0-linux-x86_64.AppImage",
-                       "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-linux-x86_64.AppImage",
-                       "size":  219196213
-                   },
-                   {
-                       "name":  "suiji-1.7.0-macos-arm64.dmg",
-                       "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-macos-arm64.dmg",
-                       "size":  209446348
-                   },
-                   {
-                       "name":  "suiji-1.7.0-macos-x64.dmg",
-                       "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-macos-x64.dmg",
-                       "size":  214034010
-                   },
-                   {
-                       "name":  "suiji-1.7.0-pwa-offline.zip",
-                       "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-pwa-offline.zip",
-                       "size":  15452403
-                   },
-                   {
-                       "name":  "suiji-1.7.0-windows-portable.exe",
-                       "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-windows-portable.exe",
-                       "size":  137000776
-                   },
-                   {
-                       "name":  "suiji-1.7.0-windows-setup.exe",
-                       "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-windows-setup.exe",
-                       "size":  179470636
-                   }
-               ],
-    "channels":  {
-                     "desktop":  {
-                                     "version":  "1.7.0",
-                                     "tag":  "v1.7.0",
-                                     "pageUrl":  "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.0",
-                                     "publishedAt":  "2026-12-10T12:01:02Z",
-                                     "assets":  [
-                                                    {
-                                                        "name":  "suiji-1.7.0-linux-amd64.deb",
-                                                        "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-linux-amd64.deb",
-                                                        "size":  178668544
-                                                    },
-                                                    {
-                                                        "name":  "suiji-1.7.0-linux-x86_64.AppImage",
-                                                        "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-linux-x86_64.AppImage",
-                                                        "size":  219196213
-                                                    },
-                                                    {
-                                                        "name":  "suiji-1.7.0-macos-arm64.dmg",
-                                                        "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-macos-arm64.dmg",
-                                                        "size":  209446348
-                                                    },
-                                                    {
-                                                        "name":  "suiji-1.7.0-macos-x64.dmg",
-                                                        "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-macos-x64.dmg",
-                                                        "size":  214034010
-                                                    },
-                                                    {
-                                                        "name":  "suiji-1.7.0-windows-portable.exe",
-                                                        "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-windows-portable.exe",
-                                                        "size":  137000776
-                                                    },
-                                                    {
-                                                        "name":  "suiji-1.7.0-windows-setup.exe",
-                                                        "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-windows-setup.exe",
-                                                        "size":  179470636
-                                                    }
-                                                ]
-                                 },
-                     "mobile":  {
-                                    "version":  "1.7.2",
-                                    "tag":  "v1.7.2-mobile",
-                                    "notes":  "\u003c!-- mobile --\u003e\n### 手机端 v1.7.2 体验升级\n\n- **离线中英 OCR 全面升级（Google ML Kit 原生引擎）**：全离线、免 Key、速度快 10 倍以上，自动识别正拍、倒拍、90°/270° 侧拍与斜拍文字，无需手动旋转\n- **侧边栏双向跟手滑动手势**：左侧右滑 60fps 实时跟手拉出侧栏（自动避让系统返回边与画板/导图画布），侧栏内左滑跟手推回收起\n- **全仓相机与视频加载体验优化**：拍照取景、扫码与本地视频统一消除 Android WebView 巨型黑色播放键并接入轻加载提示\n- **扫描「加入待办清单」直达待办子页**：不再落到随时便签，一步看到刚加入的待办项\n- **应用内进度条下载 + 永久正式签名**：支持 App 内实时进度条下载并直接覆盖升级，永久保留本地笔记与 Pro 激活\n\u003c!-- /mobile --\u003e",
-                                    "pageUrl":  "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.2-mobile",
-                                    "publishedAt":  "2026-12-10T17:03:48Z",
-                                    "assets":  [
-                                                   {
-                                                       "name":  "suiji-1.7.2-android.apk",
-                                                       "url":  "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2-mobile/suiji-1.7.2-android.apk",
-                                                       "size":  28474905
-                                                   }
-                                               ]
-                                }
-                 }
+  "version": "1.7.2",
+  "tag": "v1.7.2",
+  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.2",
+  "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
+  "feedbackEndpoint": "https://suiji-feedback.suiji-app.workers.dev",
+  "publishedAt": "2026-12-12T13:33:00Z",
+  "assets": [
+    {
+      "name": "suiji-1.7.2-windows-setup.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/suiji-1.7.2-windows-setup.exe"
+    },
+    {
+      "name": "suiji-1.7.2-windows-portable.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/suiji-1.7.2-windows-portable.exe"
+    },
+    {
+      "name": "suiji-1.7.0-macos-arm64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-macos-arm64.dmg"
+    },
+    {
+      "name": "suiji-1.7.0-macos-x64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-macos-x64.dmg"
+    },
+    {
+      "name": "suiji-1.7.0-linux-x86_64.AppImage",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-linux-x86_64.AppImage"
+    },
+    {
+      "name": "suiji-1.7.0-linux-amd64.deb",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-linux-amd64.deb"
+    },
+    {
+      "name": "suiji-1.7.2-android.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/suiji-1.7.2-android.apk"
+    },
+    {
+      "name": "suiji-1.7.0-ios-unsigned.ipa",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.0/suiji-1.7.0-ios-unsigned.ipa"
+    },
+    {
+      "name": "suiji-1.7.2-pwa-offline.zip",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/suiji-1.7.2-pwa-offline.zip"
+    }
+  ]
 }
