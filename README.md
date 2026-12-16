@@ -28,7 +28,7 @@
 
 <br />
 
-<img src="docs/media/promo-preview.gif" width="96%" alt="随记产品宣传片预览" />
+<img src="docs/media/promo-preview.webp" width="96%" alt="随记产品宣传片预览" />
 
 <p>
   <sub>20 秒自动预览 · <a href="docs/media/suiji-promo.mp4">观看 / 下载 60 秒完整版宣传片 (1080p 60fps · 含配乐)</a></sub>
