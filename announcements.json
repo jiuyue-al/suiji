@@ -1,4 +1,33 @@
 {
-  "announcements": [],
+  "announcements": [
+    {
+      "id": "ann-20261218-v175-mobile",
+      "category": "update",
+      "platforms": [
+        "mobile"
+      ],
+      "publishedAt": "2026-12-18",
+      "pinned": true,
+      "title": "随记 v1.7.5 · 手机记录与跨端备份",
+      "summary": "手机可直接导出本地备份，安卓修复 WebDAV 连接和建目录报错。",
+      "body": "手机写大纲时，在键盘上方就能缩进、添加子主题和切换待办。\n\n从「我的空间 → 偏好设置 → 同步与备份」导出本地备份，普通版也能用。安卓更新后可重新测试 WebDAV 连接并创建备份目录。\n\n换设备时，先在原设备点「立即备份」，另一端使用相同目录，点「从云端恢复」合并后再备份。\n\nWebDAV 可试用 7 天，电脑和平板的全量 JSON 备份共用本机试用期。测试连接不计时。局域网直连需 Pro。",
+      "actionLabel": "查看 v1.7.5",
+      "actionUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.5"
+    },
+    {
+      "id": "ann-20261218-v175-desktop",
+      "category": "update",
+      "platforms": [
+        "desktop"
+      ],
+      "publishedAt": "2026-12-18",
+      "pinned": true,
+      "title": "随记 v1.7.5 · 电脑端备份与恢复",
+      "summary": "更准确地提示备份失败，更新普通版与 Pro 操作指引。",
+      "body": "在「设置 → 数据与更新」展开 WebDAV 备份。建目录失败时会停止上传。若服务返回登录网页，请检查地址和账号后重试。\n\n换设备时，先在原设备点「立即备份」，另一端使用相同目录，点「从云端恢复」合并后再备份。\n\nWebDAV 可试用 7 天，电脑和平板的全量 JSON 备份共用本机试用期。测试连接不计时。局域网直连需 Pro。",
+      "actionLabel": "查看 v1.7.5",
+      "actionUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.5"
+    }
+  ],
   "updatedAt": "2026-12-18"
 }

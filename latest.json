@@ -1,45 +1,143 @@
 {
-  "version": "1.7.2",
-  "tag": "v1.7.2",
-  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.2",
+  "version": "1.7.5",
+  "tag": "v1.7.5",
+  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.5",
   "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
   "feedbackEndpoint": "https://feedback.suijiapp.cn",
-  "publishedAt": "2026-12-12T13:34:26Z",
+  "notes": "## 随记 v1.7.5 · 手机记录与跨端备份\n\n<!-- mobile -->\n### 手机与平板\n- 手机编辑大纲时，在键盘上方就能调整缩进、添加子主题和勾选待办。收起键盘后可以继续浏览。\n- 手机普通版可在「我的空间 → 偏好设置 → 同步与备份」导出本地备份。安卓可直接选择保存位置，取消保存不会启动试用。\n- 修复安卓 WebDAV 测试连接和新建目录时报错的问题，改进覆盖升级后 Pro 许可证的恢复。\n<!-- /mobile -->\n\n<!-- desktop -->\n### 电脑\n- 在「设置 → 数据与更新」里可测试 WebDAV 连接、立即备份或合并恢复。建目录失败时停止上传，避免给出错误的成功提示。\n- 更新实景指引，普通版跳过尚未解锁的看板和密码管理操作。\n<!-- /desktop -->\n\n### 同步与版本权益\n- WebDAV、flomo 和 Memos 会识别返回的登录网页。请核对服务地址和账号后重试。\n- 普通版可长期使用大纲、导图、基础画板、待办和单篇导出。随记星芒 AI 与高阶画板排版各可体验 3 次。\n- 手机本地导出不占试用。电脑和平板的全量 JSON 备份与 WebDAV 共用本机 7 天试用。手机的 WebDAV 同样可试用 7 天。确认开始才计时，测试连接不计时。\n- 激活 Pro 后可继续使用上述备份功能，并开放局域网 P2P 直连、看板、密码管理和自定义云端 API。P2P 不在备份试用内。两种版本共用同一安装包。\n\n**换设备时**，先在原设备备份。在另一台设备填写相同目录，先从云端恢复并核对笔记，再开启自动备份。同一目录会更新同一个备份文件。",
   "assets": [
     {
-      "name": "app-release.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/app-release.apk",
-      "size": 28538055
+      "name": "suiji-1.7.5-windows-setup.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-setup.exe",
+      "size": 183806071,
+      "sha256": "d39feb3b00e0d4fdf6ecb79b022c8f6659010e7b85eaf4d2d802a4282fc1e087"
     },
     {
-      "name": "suiji-1.7.2-android.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/suiji-1.7.2-android.apk",
-      "size": 28488439
+      "name": "suiji-1.7.5-windows-portable.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-portable.exe",
+      "size": 141734891,
+      "sha256": "e9aa3d9f4d33286da1cc3871fdc249a74d0afe4aa512a4b959f88353a557bff0"
     },
     {
-      "name": "suiji-1.7.2-linux-amd64.deb",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/suiji-1.7.2-linux-amd64.deb",
-      "size": 178761408
+      "name": "suiji-1.7.5-macos-arm64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-arm64.dmg",
+      "size": 215520629,
+      "sha256": "a8834c990bd840c78cd41957138bd6630fef0e4f8d1dda00e79443bcd94f9427"
     },
     {
-      "name": "suiji-1.7.2-linux-x86_64.AppImage",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/suiji-1.7.2-linux-x86_64.AppImage",
-      "size": 219336870
+      "name": "suiji-1.7.5-macos-x64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-x64.dmg",
+      "size": 220125970,
+      "sha256": "61b63f3be3cf0347c1fcbe2d1ee9cce69cd6d26dc4a1289ed9938f37dbde5644"
     },
     {
-      "name": "suiji-1.7.2-pwa-offline.zip",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/suiji-1.7.2-pwa-offline.zip",
-      "size": 15474036
+      "name": "suiji-1.7.5-linux-x86_64.AppImage",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-x86_64.AppImage",
+      "size": 225279076,
+      "sha256": "566fcd9df0fb0d641ebf00884e8d4406710f7e0b94e90f3abeb44643436f25b0"
     },
     {
-      "name": "suiji-1.7.2-windows-portable.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/suiji-1.7.2-windows-portable.exe",
-      "size": 137107451
+      "name": "suiji-1.7.5-linux-amd64.deb",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-amd64.deb",
+      "size": 184490104,
+      "sha256": "4bdad3b4c7cde86f06fb913eb4cf53fe322ee02a393fe1f7ccb61c8e82cba2be"
     },
     {
-      "name": "suiji-1.7.2-windows-setup.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.2/suiji-1.7.2-windows-setup.exe",
-      "size": 178258756
+      "name": "suiji-1.7.5-android.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-android.apk",
+      "size": 34843619,
+      "sha256": "72eac4b6b0504dc47b73cb154b85d9af27be0caaf3ed80d9db61ddd185302777"
+    },
+    {
+      "name": "suiji-1.7.5-ios-unsigned.ipa",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-ios-unsigned.ipa",
+      "size": 12069618,
+      "sha256": "0ac3369b479924d04b5f9d907d65613b17bd51439b2b461dd9a6b32e3cc1c501"
+    },
+    {
+      "name": "suiji-1.7.5-pwa-offline.zip",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-pwa-offline.zip",
+      "size": 21433202,
+      "sha256": "7d3eeaa95166db6c6445cdb6bbda497a1e4287acdd6cb25062b9c1e97ec1d531"
     }
-  ]
+  ],
+  "channels": {
+    "desktop": {
+      "version": "1.7.5",
+      "tag": "v1.7.5",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.5",
+      "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
+      "feedbackEndpoint": "https://feedback.suijiapp.cn",
+      "notes": "## 随记 v1.7.5 · 手机记录与跨端备份\n\n<!-- mobile -->\n### 手机与平板\n- 手机编辑大纲时，在键盘上方就能调整缩进、添加子主题和勾选待办。收起键盘后可以继续浏览。\n- 手机普通版可在「我的空间 → 偏好设置 → 同步与备份」导出本地备份。安卓可直接选择保存位置，取消保存不会启动试用。\n- 修复安卓 WebDAV 测试连接和新建目录时报错的问题，改进覆盖升级后 Pro 许可证的恢复。\n<!-- /mobile -->\n\n<!-- desktop -->\n### 电脑\n- 在「设置 → 数据与更新」里可测试 WebDAV 连接、立即备份或合并恢复。建目录失败时停止上传，避免给出错误的成功提示。\n- 更新实景指引，普通版跳过尚未解锁的看板和密码管理操作。\n<!-- /desktop -->\n\n### 同步与版本权益\n- WebDAV、flomo 和 Memos 会识别返回的登录网页。请核对服务地址和账号后重试。\n- 普通版可长期使用大纲、导图、基础画板、待办和单篇导出。随记星芒 AI 与高阶画板排版各可体验 3 次。\n- 手机本地导出不占试用。电脑和平板的全量 JSON 备份与 WebDAV 共用本机 7 天试用。手机的 WebDAV 同样可试用 7 天。确认开始才计时，测试连接不计时。\n- 激活 Pro 后可继续使用上述备份功能，并开放局域网 P2P 直连、看板、密码管理和自定义云端 API。P2P 不在备份试用内。两种版本共用同一安装包。\n\n**换设备时**，先在原设备备份。在另一台设备填写相同目录，先从云端恢复并核对笔记，再开启自动备份。同一目录会更新同一个备份文件。",
+      "assets": [
+        {
+          "name": "suiji-1.7.5-windows-setup.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-setup.exe",
+          "size": 183806071,
+          "sha256": "d39feb3b00e0d4fdf6ecb79b022c8f6659010e7b85eaf4d2d802a4282fc1e087"
+        },
+        {
+          "name": "suiji-1.7.5-windows-portable.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-portable.exe",
+          "size": 141734891,
+          "sha256": "e9aa3d9f4d33286da1cc3871fdc249a74d0afe4aa512a4b959f88353a557bff0"
+        },
+        {
+          "name": "suiji-1.7.5-macos-arm64.dmg",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-arm64.dmg",
+          "size": 215520629,
+          "sha256": "a8834c990bd840c78cd41957138bd6630fef0e4f8d1dda00e79443bcd94f9427"
+        },
+        {
+          "name": "suiji-1.7.5-macos-x64.dmg",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-x64.dmg",
+          "size": 220125970,
+          "sha256": "61b63f3be3cf0347c1fcbe2d1ee9cce69cd6d26dc4a1289ed9938f37dbde5644"
+        },
+        {
+          "name": "suiji-1.7.5-linux-x86_64.AppImage",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-x86_64.AppImage",
+          "size": 225279076,
+          "sha256": "566fcd9df0fb0d641ebf00884e8d4406710f7e0b94e90f3abeb44643436f25b0"
+        },
+        {
+          "name": "suiji-1.7.5-linux-amd64.deb",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-amd64.deb",
+          "size": 184490104,
+          "sha256": "4bdad3b4c7cde86f06fb913eb4cf53fe322ee02a393fe1f7ccb61c8e82cba2be"
+        }
+      ],
+      "publishedAt": "2026-12-18T13:36:24Z"
+    },
+    "mobile": {
+      "version": "1.7.5",
+      "tag": "v1.7.5",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.5",
+      "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
+      "feedbackEndpoint": "https://feedback.suijiapp.cn",
+      "notes": "## 随记 v1.7.5 · 手机记录与跨端备份\n\n<!-- mobile -->\n### 手机与平板\n- 手机编辑大纲时，在键盘上方就能调整缩进、添加子主题和勾选待办。收起键盘后可以继续浏览。\n- 手机普通版可在「我的空间 → 偏好设置 → 同步与备份」导出本地备份。安卓可直接选择保存位置，取消保存不会启动试用。\n- 修复安卓 WebDAV 测试连接和新建目录时报错的问题，改进覆盖升级后 Pro 许可证的恢复。\n<!-- /mobile -->\n\n<!-- desktop -->\n### 电脑\n- 在「设置 → 数据与更新」里可测试 WebDAV 连接、立即备份或合并恢复。建目录失败时停止上传，避免给出错误的成功提示。\n- 更新实景指引，普通版跳过尚未解锁的看板和密码管理操作。\n<!-- /desktop -->\n\n### 同步与版本权益\n- WebDAV、flomo 和 Memos 会识别返回的登录网页。请核对服务地址和账号后重试。\n- 普通版可长期使用大纲、导图、基础画板、待办和单篇导出。随记星芒 AI 与高阶画板排版各可体验 3 次。\n- 手机本地导出不占试用。电脑和平板的全量 JSON 备份与 WebDAV 共用本机 7 天试用。手机的 WebDAV 同样可试用 7 天。确认开始才计时，测试连接不计时。\n- 激活 Pro 后可继续使用上述备份功能，并开放局域网 P2P 直连、看板、密码管理和自定义云端 API。P2P 不在备份试用内。两种版本共用同一安装包。\n\n**换设备时**，先在原设备备份。在另一台设备填写相同目录，先从云端恢复并核对笔记，再开启自动备份。同一目录会更新同一个备份文件。",
+      "assets": [
+        {
+          "name": "suiji-1.7.5-android.apk",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-android.apk",
+          "size": 34843619,
+          "sha256": "72eac4b6b0504dc47b73cb154b85d9af27be0caaf3ed80d9db61ddd185302777"
+        },
+        {
+          "name": "suiji-1.7.5-ios-unsigned.ipa",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-ios-unsigned.ipa",
+          "size": 12069618,
+          "sha256": "0ac3369b479924d04b5f9d907d65613b17bd51439b2b461dd9a6b32e3cc1c501"
+        },
+        {
+          "name": "suiji-1.7.5-pwa-offline.zip",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-pwa-offline.zip",
+          "size": 21433202,
+          "sha256": "7d3eeaa95166db6c6445cdb6bbda497a1e4287acdd6cb25062b9c1e97ec1d531"
+        }
+      ],
+      "publishedAt": "2026-12-18T13:36:24Z"
+    }
+  },
+  "publishedAt": "2026-12-18T13:36:24Z"
 }

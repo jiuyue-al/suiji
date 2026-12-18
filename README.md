@@ -82,20 +82,22 @@
 
 ---
 
-## 下载全端安装包
+## 下载随记 v1.7.5
 
-官网直达：**[https://suijiapp.cn/](https://suijiapp.cn/)** ｜ 全部版本：**[GitHub Releases](https://github.com/jiuyue-al/suiji/releases)**
+普通版和 Pro 共用安装包，激活后即可用 Pro 功能。安卓用户请保留原应用，直接覆盖安装。
+
+官网直达：**[https://suijiapp.cn/download](https://suijiapp.cn/download)** ｜ 全部版本：**[GitHub Releases](https://github.com/jiuyue-al/suiji/releases)**
 
 | 平台 | 文件 | 说明 |
 | :--- | :--- | :--- |
-| **Windows 10 / 11 (x64)** | `suiji-1.7.0-windows-setup.exe` | 标准安装版，支持覆盖升级与软件内一键更新 |
-| **Windows 10 / 11 (x64)** | `suiji-1.7.0-windows-portable.exe` | 免安装便携版，双击即用 |
-| **macOS (Apple Silicon M1–M4)** | `suiji-1.7.0-macos-arm64.dmg` | 苹果 M 芯片原生包 |
-| **macOS (Intel x64)** | `suiji-1.7.0-macos-x64.dmg` | Intel 芯片机型 |
-| **Linux (x86_64)** | `suiji-1.7.0-linux-x86_64.AppImage` / `.deb` | 通用免安装与 Ubuntu / Debian 安装包 |
-| **Android 8.0+** | `suiji-1.7.0-android.apk` | 手机与平板原生安装包（内置拍照文档扫描） |
-| **iOS / iPadOS 14+** | `suiji-1.7.0-ios-unsigned.ipa` | 未签名包，支持侧载安装 |
-| **浏览器 / 离线 PWA** | `suiji-1.7.0-pwa-offline.zip` | 静态托管，支持添加到主屏幕离线使用 |
+| **Windows 10 / 11 (x64)** | [suiji-1.7.5-windows-setup.exe](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-setup.exe) | 标准安装版，支持覆盖升级与软件内一键更新 |
+| **Windows 10 / 11 (x64)** | [suiji-1.7.5-windows-portable.exe](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-portable.exe) | 免安装便携版，双击即用 |
+| **macOS (Apple Silicon M1–M4)** | [suiji-1.7.5-macos-arm64.dmg](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-arm64.dmg) | 苹果 M 芯片原生包 |
+| **macOS (Intel x64)** | [suiji-1.7.5-macos-x64.dmg](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-x64.dmg) | Intel 芯片机型 |
+| **Linux (x86_64)** | [suiji-1.7.5-linux-x86_64.AppImage](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-x86_64.AppImage) / [suiji-1.7.5-linux-amd64.deb](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-amd64.deb) | 通用免安装与 Ubuntu / Debian 安装包 |
+| **Android 8.0+** | [suiji-1.7.5-android.apk](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-android.apk) | 手机与平板原生安装包（内置拍照文档扫描） |
+| **iOS / iPadOS 14+** | [suiji-1.7.5-ios-unsigned.ipa](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-ios-unsigned.ipa) | 未签名包，支持侧载安装 |
+| **浏览器 / 离线 PWA** | [suiji-1.7.5-pwa-offline.zip](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-pwa-offline.zip) | 静态托管，支持添加到主屏幕离线使用 |
 
 <details>
 <summary>平台首次安装提示（macOS / Linux / iOS）</summary>
@@ -110,10 +112,12 @@
 </details>
 
 <details>
-<summary>查看历史版本演进（v1.3.0 ～ v1.7.0）</summary>
+<summary>查看历史版本演进（v1.3.0 ～ v1.7.5）</summary>
 
 | 版本 | 日期 | 主要更新 |
 | :--- | :--- | :--- |
+| **v1.7.5** | 2026-12-18 | 手机输入快捷栏、手机本地备份、安卓 WebDAV 与 Pro 授权恢复修复、电脑备份错误提示 |
+| **v1.7.2** | 2026-12-12 | 本地知识库扫描、安卓离线 OCR 与应用内更新 |
 | **v1.7.0** | 2026-12-10 | 局域网加密 P2P 双端同步、应用内双轨一键更新、流式语音与多语言跟随、参考板底部创作坞与 `.docx` 图文混排、独立 4 档亮白毛玻璃右键风格、看板极简短彩条与自研日历 |
 | **v1.6.8** | 2026-12-02 | AI 本地路径只读探查与外部笔记库整理导入、全站四语言（简/繁/英/中英）与副窗同步、便利贴分享卡预览、浮动速记窗自动落盘、密码管理与待办提醒 |
 | **v1.6.7** | 2026-12-01 | 手机端拍照文档扫描仪（双引擎 OCR）、模板中心可视化新建、项目看板自适应布局、便利贴防糊渲染、自由画板渐进折叠 |
@@ -149,9 +153,10 @@ npm install && npm test   # 运行 @suiji/core 单元测试
 
 | 档位 | 定位 | 核心覆盖 |
 | :--- | :--- | :--- |
-| **基础版** | 开箱即写 | 本地无限记录、大纲与思维导图、全域截图与 OCR、手机拍照扫描、全格式导出、本地模型接入与应用内检查更新 |
+| **普通版** | 开箱即写 | 大纲、导图、基础画板、待办、单篇导出、手机本地备份、桌面截图与 OCR、本地模型。星芒 AI 和高阶画板排版各可体验 3 次 |
 | **Pro 买断** | 跨端与深度创作 | 局域网 P2P 加密同步、桌面悬浮套件、项目看板/关系图谱/密码箱、进阶画板与参考板、自定义云端 API、全套视觉材质与双机激活 |
-| **Cloud + AI** | 托管省心 | 随记星芒 AI 托管额度、跨网同步、加密云备份与持续更新模板素材 |
+
+WebDAV 可试用 7 天，电脑和平板的全量 JSON 备份共用本机试用期。测试连接不计时。试用结束后需激活 Pro 才能继续使用这些备份功能。局域网直连仅限 Pro。
 
 详细规则以 [docs/版本与定价方案.md](docs/版本与定价方案.md) 及 [官方网站](https://suijiapp.cn/) 为准。
 
