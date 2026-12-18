@@ -11,14 +11,14 @@
 <br />
 
 <p>
-  <a href="https://suiji-website.suiji-app.workers.dev/"><img src="https://img.shields.io/badge/Website-Suiji-5E6AD2?style=flat-square&logo=safari&logoColor=white" alt="官方网站" /></a>
+  <a href="https://suijiapp.cn/"><img src="https://img.shields.io/badge/Website-Suiji-5E6AD2?style=flat-square&logo=safari&logoColor=white" alt="官方网站" /></a>
   <a href="https://github.com/jiuyue-al/suiji/releases"><img src="https://img.shields.io/github/v/release/jiuyue-al/suiji?style=flat-square&color=4F46E5&label=Release" alt="Release" /></a>
   <a href="https://github.com/jiuyue-al/suiji/actions/workflows/core-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jiuyue-al/suiji/core-ci.yml?style=flat-square&label=%40suiji%2Fcore" alt="Core CI" /></a>
   <a href="https://github.com/jiuyue-al/suiji/stargazers"><img src="https://img.shields.io/github/stars/jiuyue-al/suiji?style=flat-square&color=64748B&label=Stars" alt="Stars" /></a>
 </p>
 
 <p>
-  <a href="https://suiji-website.suiji-app.workers.dev/">访问官网</a> ·
+  <a href="https://suijiapp.cn/">访问官网</a> ·
   <a href="#下载全端安装包">下载安装</a> ·
   <a href="#核心能力">核心能力</a> ·
   <a href="#开源核心层">开源核心层</a> ·
@@ -38,7 +38,7 @@
 
 <br />
 
-> 数据全部存在本机，离线可写、无云端锁定；支持 Windows / macOS / Linux / Android / iOS 与离线 PWA 五端协同。  
+> 数据全部存在本机，离线可写、无云端锁定；支持 Windows / macOS / Linux / Android / iOS 与离线 PWA 五端协同。
 > 授权边界：官方客户端与安装包为专有软件，按 [EULA.md](EULA.md) 授权；核心层 `@suiji/core` 按 [LICENSE](LICENSE) 以 MIT 开源。
 
 ---
@@ -84,7 +84,7 @@
 
 ## 下载全端安装包
 
-官网直达：**[https://suiji-website.suiji-app.workers.dev/](https://suiji-website.suiji-app.workers.dev/)** ｜ 全部版本：**[GitHub Releases](https://github.com/jiuyue-al/suiji/releases)**
+官网直达：**[https://suijiapp.cn/](https://suijiapp.cn/)** ｜ 全部版本：**[GitHub Releases](https://github.com/jiuyue-al/suiji/releases)**
 
 | 平台 | 文件 | 说明 |
 | :--- | :--- | :--- |
@@ -153,7 +153,7 @@ npm install && npm test   # 运行 @suiji/core 单元测试
 | **Pro 买断** | 跨端与深度创作 | 局域网 P2P 加密同步、桌面悬浮套件、项目看板/关系图谱/密码箱、进阶画板与参考板、自定义云端 API、全套视觉材质与双机激活 |
 | **Cloud + AI** | 托管省心 | 随记星芒 AI 托管额度、跨网同步、加密云备份与持续更新模板素材 |
 
-详细规则以 [docs/版本与定价方案.md](docs/版本与定价方案.md) 及 [官方网站](https://suiji-website.suiji-app.workers.dev/) 为准。
+详细规则以 [docs/版本与定价方案.md](docs/版本与定价方案.md) 及 [官方网站](https://suijiapp.cn/) 为准。
 
 - **开源协议**：`packages/core` 按根目录 [LICENSE](LICENSE) 以 MIT 开源；官方客户端安装包与更新资产按 [EULA.md](EULA.md) 授权。
 - **反馈入口**：在应用内打开「设置 → 反馈与支持」一键提交，或在 [GitHub Issues](https://github.com/jiuyue-al/suiji/issues/new/choose) 留言。
