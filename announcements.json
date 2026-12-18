@@ -1,17 +1,4 @@
 {
-  "announcements": [
-    {
-      "category": "announcement",
-      "platforms": [
-        "desktop"
-      ],
-      "pinned": false,
-      "title": "测试",
-      "body": "123",
-      "summary": "123",
-      "id": "ann-fcdd0364-e959-4d31-827f-fce8d588dc0f",
-      "publishedAt": "2026-12-18"
-    }
-  ],
+  "announcements": [],
   "updatedAt": "2026-12-18"
 }
