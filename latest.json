@@ -1,143 +1,143 @@
 {
-  "version": "1.7.5",
-  "tag": "v1.7.5",
-  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.5",
+  "version": "1.7.6",
+  "tag": "v1.7.6",
+  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.6",
   "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
   "feedbackEndpoint": "https://feedback.suijiapp.cn",
-  "notes": "## 随记 v1.7.5 · 手机记录与跨端备份\n\n<!-- mobile -->\n### 手机与平板\n- 手机编辑大纲时，在键盘上方就能调整缩进、添加子主题和勾选待办。收起键盘后可以继续浏览。\n- 手机普通版可在「我的空间 → 偏好设置 → 同步与备份」导出本地备份。安卓可直接选择保存位置，取消保存不会启动试用。\n- 修复安卓 WebDAV 测试连接和新建目录时报错的问题，改进覆盖升级后 Pro 许可证的恢复。\n<!-- /mobile -->\n\n<!-- desktop -->\n### 电脑\n- 在「设置 → 数据与更新」里可测试 WebDAV 连接、立即备份或合并恢复。建目录失败时停止上传，避免给出错误的成功提示。\n- 更新实景指引，普通版跳过尚未解锁的看板和密码管理操作。\n- 修复「关于随记」在激活 Pro 后仍显示试用版的问题。小窗口中，标题、版本号和成就不再挤在一起。\n<!-- /desktop -->\n\n### 同步与版本权益\n- WebDAV、flomo 和 Memos 会识别返回的登录网页。请核对服务地址和账号后重试。\n- 普通版可长期使用大纲、导图、基础画板、待办和单篇导出。随记星芒 AI 与高阶画板排版各可体验 3 次。\n- 手机本地导出不占试用。电脑和平板的全量 JSON 备份与 WebDAV 共用本机 7 天试用。手机的 WebDAV 同样可试用 7 天。确认开始才计时，测试连接不计时。\n- 激活 Pro 后可继续使用上述备份功能，并开放局域网 P2P 直连、看板、密码管理和自定义云端 API。P2P 不在备份试用内。两种版本共用同一安装包。\n\n**换设备时**，先在原设备备份。在另一台设备填写相同目录，先从云端恢复并核对笔记，再开启自动备份。同一目录会更新同一个备份文件。",
+  "notes": "## v1.7.6 · 下载加速与断点续传\n\n- 官网、桌面端和安卓端优先尝试官方直连，连接失败时自动尝试 GH-Proxy 和 GitHub。\n- 桌面端和安卓端并行下载多个分段，网络中断后重试可复用已完成的分段。\n- 安装前核对完整文件的 SHA-256，下载不完整或校验失败时停止安装。\n\n旧版用户可先从[随记官网](https://suijiapp.cn/download)下载安装。应用内的新下载方式从安装 v1.7.6 后生效。\n",
   "assets": [
     {
-      "name": "suiji-1.7.5-windows-setup.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-setup.exe",
-      "size": 183805681,
-      "sha256": "24f4cf7f4ee2650db3aae93a3bf5d13e9e44beb457f316e88893ca2f360e3e48"
+      "name": "suiji-1.7.6-windows-setup.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-windows-setup.exe",
+      "size": 183807631,
+      "sha256": "961dcf2108926b197ef9250fdd15459cb59da65aca44f8eb78c74b7f016d06a2"
     },
     {
-      "name": "suiji-1.7.5-windows-portable.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-portable.exe",
-      "size": 141738379,
-      "sha256": "5981fcbe4612cda5ebb1cb637869995ac1f026476f997b9e3029deef3c86c909"
+      "name": "suiji-1.7.6-windows-portable.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-windows-portable.exe",
+      "size": 141730504,
+      "sha256": "34629b232f498d12b2f5834a95aa3126674946fbdbeac021af5c82c9e1ffc79d"
     },
     {
-      "name": "suiji-1.7.5-macos-arm64.dmg",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-arm64.dmg",
-      "size": 215520282,
-      "sha256": "fc5b5c970687e133463310642f3c64e41934c9577753e96131c1d6ca16560295"
+      "name": "suiji-1.7.6-macos-arm64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-macos-arm64.dmg",
+      "size": 215535172,
+      "sha256": "485257c37c81fd3a1b520d502c8c0533dbcbbe558e3cab042770ea95a4dd830a"
     },
     {
-      "name": "suiji-1.7.5-macos-x64.dmg",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-x64.dmg",
-      "size": 220126847,
-      "sha256": "9942729cf2f37433b9d125997a2717e6304a3e21be1fd30a2fdb76c698035b95"
+      "name": "suiji-1.7.6-macos-x64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-macos-x64.dmg",
+      "size": 220133312,
+      "sha256": "6bd54d70d06a4afc861652097a6cec78ad9585b31dc33820db84e677cd446276"
     },
     {
-      "name": "suiji-1.7.5-linux-x86_64.AppImage",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-x86_64.AppImage",
-      "size": 225274973,
-      "sha256": "745f52f7dd7c168e26a0cac9a93c2bb80f368594bdce8a0374741dccfe77d6f2"
+      "name": "suiji-1.7.6-linux-x86_64.AppImage",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-linux-x86_64.AppImage",
+      "size": 225286929,
+      "sha256": "af76456ec4a046f55e92354258373389a5677a7d38502158c83b94107ddbb9c1"
     },
     {
-      "name": "suiji-1.7.5-linux-amd64.deb",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-amd64.deb",
-      "size": 184489848,
-      "sha256": "4c235a9d64398e48c3394a474f1ae3603fc7bb728b79000ee92b90741b96142c"
+      "name": "suiji-1.7.6-linux-amd64.deb",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-linux-amd64.deb",
+      "size": 184494084,
+      "sha256": "90821dc35eee4385ec96db7751ffd14fc5a2e3298465204fa5e22a805b5a72fa"
     },
     {
-      "name": "suiji-1.7.5-android.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-android.apk",
-      "size": 34843364,
-      "sha256": "c470c564943ff53a7435b95c37dabf8c7e1084b30f2315776b1cd295990c39e4"
+      "name": "suiji-1.7.6-android.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-android.apk",
+      "size": 34849855,
+      "sha256": "68f8c92d785f51dc513d0eadaf1a3f6fbf9008f5639f5e3e834691c6238f3b3b"
     },
     {
-      "name": "suiji-1.7.5-ios-unsigned.ipa",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-ios-unsigned.ipa",
-      "size": 12069424,
-      "sha256": "ccb427cc8e5518190b6775df0deefab4af9a8cbb388c01bde21d191bb92117a2"
+      "name": "suiji-1.7.6-ios-unsigned.ipa",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-ios-unsigned.ipa",
+      "size": 12071397,
+      "sha256": "8b9e4857bce688fe461927c82d1b0b496f4f26bc8cab475bfb51628a5dc3a0cb"
     },
     {
-      "name": "suiji-1.7.5-pwa-offline.zip",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-pwa-offline.zip",
-      "size": 21433008,
-      "sha256": "5aa1d632fb3313ed8de01ef2c3fad705111c6cfb8dccff0529844765826cd060"
+      "name": "suiji-1.7.6-pwa-offline.zip",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-pwa-offline.zip",
+      "size": 21434986,
+      "sha256": "1c0553d0bc74bce5ce29ee6172e4aefe80191155ecb8daa94fc2fe2a923fedd9"
     }
   ],
   "channels": {
     "desktop": {
-      "version": "1.7.5",
-      "tag": "v1.7.5",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.5",
+      "version": "1.7.6",
+      "tag": "v1.7.6",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.6",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "## 随记 v1.7.5 · 手机记录与跨端备份\n\n<!-- mobile -->\n### 手机与平板\n- 手机编辑大纲时，在键盘上方就能调整缩进、添加子主题和勾选待办。收起键盘后可以继续浏览。\n- 手机普通版可在「我的空间 → 偏好设置 → 同步与备份」导出本地备份。安卓可直接选择保存位置，取消保存不会启动试用。\n- 修复安卓 WebDAV 测试连接和新建目录时报错的问题，改进覆盖升级后 Pro 许可证的恢复。\n<!-- /mobile -->\n\n<!-- desktop -->\n### 电脑\n- 在「设置 → 数据与更新」里可测试 WebDAV 连接、立即备份或合并恢复。建目录失败时停止上传，避免给出错误的成功提示。\n- 更新实景指引，普通版跳过尚未解锁的看板和密码管理操作。\n- 修复「关于随记」在激活 Pro 后仍显示试用版的问题。小窗口中，标题、版本号和成就不再挤在一起。\n<!-- /desktop -->\n\n### 同步与版本权益\n- WebDAV、flomo 和 Memos 会识别返回的登录网页。请核对服务地址和账号后重试。\n- 普通版可长期使用大纲、导图、基础画板、待办和单篇导出。随记星芒 AI 与高阶画板排版各可体验 3 次。\n- 手机本地导出不占试用。电脑和平板的全量 JSON 备份与 WebDAV 共用本机 7 天试用。手机的 WebDAV 同样可试用 7 天。确认开始才计时，测试连接不计时。\n- 激活 Pro 后可继续使用上述备份功能，并开放局域网 P2P 直连、看板、密码管理和自定义云端 API。P2P 不在备份试用内。两种版本共用同一安装包。\n\n**换设备时**，先在原设备备份。在另一台设备填写相同目录，先从云端恢复并核对笔记，再开启自动备份。同一目录会更新同一个备份文件。",
+      "notes": "## v1.7.6 · 下载加速与断点续传\n\n- 官网、桌面端和安卓端优先尝试官方直连，连接失败时自动尝试 GH-Proxy 和 GitHub。\n- 桌面端和安卓端并行下载多个分段，网络中断后重试可复用已完成的分段。\n- 安装前核对完整文件的 SHA-256，下载不完整或校验失败时停止安装。\n\n旧版用户可先从[随记官网](https://suijiapp.cn/download)下载安装。应用内的新下载方式从安装 v1.7.6 后生效。\n",
       "assets": [
         {
-          "name": "suiji-1.7.5-windows-setup.exe",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-setup.exe",
-          "size": 183805681,
-          "sha256": "24f4cf7f4ee2650db3aae93a3bf5d13e9e44beb457f316e88893ca2f360e3e48"
+          "name": "suiji-1.7.6-windows-setup.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-windows-setup.exe",
+          "size": 183807631,
+          "sha256": "961dcf2108926b197ef9250fdd15459cb59da65aca44f8eb78c74b7f016d06a2"
         },
         {
-          "name": "suiji-1.7.5-windows-portable.exe",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-portable.exe",
-          "size": 141738379,
-          "sha256": "5981fcbe4612cda5ebb1cb637869995ac1f026476f997b9e3029deef3c86c909"
+          "name": "suiji-1.7.6-windows-portable.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-windows-portable.exe",
+          "size": 141730504,
+          "sha256": "34629b232f498d12b2f5834a95aa3126674946fbdbeac021af5c82c9e1ffc79d"
         },
         {
-          "name": "suiji-1.7.5-macos-arm64.dmg",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-arm64.dmg",
-          "size": 215520282,
-          "sha256": "fc5b5c970687e133463310642f3c64e41934c9577753e96131c1d6ca16560295"
+          "name": "suiji-1.7.6-macos-arm64.dmg",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-macos-arm64.dmg",
+          "size": 215535172,
+          "sha256": "485257c37c81fd3a1b520d502c8c0533dbcbbe558e3cab042770ea95a4dd830a"
         },
         {
-          "name": "suiji-1.7.5-macos-x64.dmg",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-x64.dmg",
-          "size": 220126847,
-          "sha256": "9942729cf2f37433b9d125997a2717e6304a3e21be1fd30a2fdb76c698035b95"
+          "name": "suiji-1.7.6-macos-x64.dmg",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-macos-x64.dmg",
+          "size": 220133312,
+          "sha256": "6bd54d70d06a4afc861652097a6cec78ad9585b31dc33820db84e677cd446276"
         },
         {
-          "name": "suiji-1.7.5-linux-x86_64.AppImage",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-x86_64.AppImage",
-          "size": 225274973,
-          "sha256": "745f52f7dd7c168e26a0cac9a93c2bb80f368594bdce8a0374741dccfe77d6f2"
+          "name": "suiji-1.7.6-linux-x86_64.AppImage",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-linux-x86_64.AppImage",
+          "size": 225286929,
+          "sha256": "af76456ec4a046f55e92354258373389a5677a7d38502158c83b94107ddbb9c1"
         },
         {
-          "name": "suiji-1.7.5-linux-amd64.deb",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-amd64.deb",
-          "size": 184489848,
-          "sha256": "4c235a9d64398e48c3394a474f1ae3603fc7bb728b79000ee92b90741b96142c"
+          "name": "suiji-1.7.6-linux-amd64.deb",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-linux-amd64.deb",
+          "size": 184494084,
+          "sha256": "90821dc35eee4385ec96db7751ffd14fc5a2e3298465204fa5e22a805b5a72fa"
         }
       ],
-      "publishedAt": "2026-12-18T13:36:24Z"
+      "publishedAt": "2026-12-19T15:44:02Z"
     },
     "mobile": {
-      "version": "1.7.5",
-      "tag": "v1.7.5",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.5",
+      "version": "1.7.6",
+      "tag": "v1.7.6",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.7.6",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "## 随记 v1.7.5 · 手机记录与跨端备份\n\n<!-- mobile -->\n### 手机与平板\n- 手机编辑大纲时，在键盘上方就能调整缩进、添加子主题和勾选待办。收起键盘后可以继续浏览。\n- 手机普通版可在「我的空间 → 偏好设置 → 同步与备份」导出本地备份。安卓可直接选择保存位置，取消保存不会启动试用。\n- 修复安卓 WebDAV 测试连接和新建目录时报错的问题，改进覆盖升级后 Pro 许可证的恢复。\n<!-- /mobile -->\n\n<!-- desktop -->\n### 电脑\n- 在「设置 → 数据与更新」里可测试 WebDAV 连接、立即备份或合并恢复。建目录失败时停止上传，避免给出错误的成功提示。\n- 更新实景指引，普通版跳过尚未解锁的看板和密码管理操作。\n- 修复「关于随记」在激活 Pro 后仍显示试用版的问题。小窗口中，标题、版本号和成就不再挤在一起。\n<!-- /desktop -->\n\n### 同步与版本权益\n- WebDAV、flomo 和 Memos 会识别返回的登录网页。请核对服务地址和账号后重试。\n- 普通版可长期使用大纲、导图、基础画板、待办和单篇导出。随记星芒 AI 与高阶画板排版各可体验 3 次。\n- 手机本地导出不占试用。电脑和平板的全量 JSON 备份与 WebDAV 共用本机 7 天试用。手机的 WebDAV 同样可试用 7 天。确认开始才计时，测试连接不计时。\n- 激活 Pro 后可继续使用上述备份功能，并开放局域网 P2P 直连、看板、密码管理和自定义云端 API。P2P 不在备份试用内。两种版本共用同一安装包。\n\n**换设备时**，先在原设备备份。在另一台设备填写相同目录，先从云端恢复并核对笔记，再开启自动备份。同一目录会更新同一个备份文件。",
+      "notes": "## v1.7.6 · 下载加速与断点续传\n\n- 官网、桌面端和安卓端优先尝试官方直连，连接失败时自动尝试 GH-Proxy 和 GitHub。\n- 桌面端和安卓端并行下载多个分段，网络中断后重试可复用已完成的分段。\n- 安装前核对完整文件的 SHA-256，下载不完整或校验失败时停止安装。\n\n旧版用户可先从[随记官网](https://suijiapp.cn/download)下载安装。应用内的新下载方式从安装 v1.7.6 后生效。\n",
       "assets": [
         {
-          "name": "suiji-1.7.5-android.apk",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-android.apk",
-          "size": 34843364,
-          "sha256": "c470c564943ff53a7435b95c37dabf8c7e1084b30f2315776b1cd295990c39e4"
+          "name": "suiji-1.7.6-android.apk",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-android.apk",
+          "size": 34849855,
+          "sha256": "68f8c92d785f51dc513d0eadaf1a3f6fbf9008f5639f5e3e834691c6238f3b3b"
         },
         {
-          "name": "suiji-1.7.5-ios-unsigned.ipa",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-ios-unsigned.ipa",
-          "size": 12069424,
-          "sha256": "ccb427cc8e5518190b6775df0deefab4af9a8cbb388c01bde21d191bb92117a2"
+          "name": "suiji-1.7.6-ios-unsigned.ipa",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-ios-unsigned.ipa",
+          "size": 12071397,
+          "sha256": "8b9e4857bce688fe461927c82d1b0b496f4f26bc8cab475bfb51628a5dc3a0cb"
         },
         {
-          "name": "suiji-1.7.5-pwa-offline.zip",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-pwa-offline.zip",
-          "size": 21433008,
-          "sha256": "5aa1d632fb3313ed8de01ef2c3fad705111c6cfb8dccff0529844765826cd060"
+          "name": "suiji-1.7.6-pwa-offline.zip",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-pwa-offline.zip",
+          "size": 21434986,
+          "sha256": "1c0553d0bc74bce5ce29ee6172e4aefe80191155ecb8daa94fc2fe2a923fedd9"
         }
       ],
-      "publishedAt": "2026-12-18T13:36:24Z"
+      "publishedAt": "2026-12-19T15:44:02Z"
     }
   },
-  "publishedAt": "2026-12-18T13:36:24Z"
+  "publishedAt": "2026-12-19T15:44:02Z"
 }

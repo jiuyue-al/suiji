@@ -82,7 +82,7 @@
 
 ---
 
-## 下载随记 v1.7.5
+## 下载随记 v1.7.6
 
 普通版和 Pro 共用安装包，激活后即可用 Pro 功能。安卓用户请保留原应用，直接覆盖安装。
 
@@ -90,14 +90,14 @@
 
 | 平台 | 文件 | 说明 |
 | :--- | :--- | :--- |
-| **Windows 10 / 11 (x64)** | [suiji-1.7.5-windows-setup.exe](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-setup.exe) | 标准安装版，支持覆盖升级与软件内一键更新 |
-| **Windows 10 / 11 (x64)** | [suiji-1.7.5-windows-portable.exe](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-windows-portable.exe) | 免安装便携版，双击即用 |
-| **macOS (Apple Silicon M1–M4)** | [suiji-1.7.5-macos-arm64.dmg](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-arm64.dmg) | 苹果 M 芯片原生包 |
-| **macOS (Intel x64)** | [suiji-1.7.5-macos-x64.dmg](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-macos-x64.dmg) | Intel 芯片机型 |
-| **Linux (x86_64)** | [suiji-1.7.5-linux-x86_64.AppImage](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-x86_64.AppImage) / [suiji-1.7.5-linux-amd64.deb](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-linux-amd64.deb) | 通用免安装与 Ubuntu / Debian 安装包 |
-| **Android 8.0+** | [suiji-1.7.5-android.apk](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-android.apk) | 手机与平板原生安装包（内置拍照文档扫描） |
-| **iOS / iPadOS 14+** | [suiji-1.7.5-ios-unsigned.ipa](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-ios-unsigned.ipa) | 未签名包，支持侧载安装 |
-| **浏览器 / 离线 PWA** | [suiji-1.7.5-pwa-offline.zip](https://github.com/jiuyue-al/suiji/releases/download/v1.7.5/suiji-1.7.5-pwa-offline.zip) | 静态托管，支持添加到主屏幕离线使用 |
+| **Windows 10 / 11 (x64)** | [suiji-1.7.6-windows-setup.exe](https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-windows-setup.exe) | 标准安装版，支持覆盖升级与软件内一键更新 |
+| **Windows 10 / 11 (x64)** | [suiji-1.7.6-windows-portable.exe](https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-windows-portable.exe) | 免安装便携版，双击即用 |
+| **macOS (Apple Silicon M1–M4)** | [suiji-1.7.6-macos-arm64.dmg](https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-macos-arm64.dmg) | 苹果 M 芯片原生包 |
+| **macOS (Intel x64)** | [suiji-1.7.6-macos-x64.dmg](https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-macos-x64.dmg) | Intel 芯片机型 |
+| **Linux (x86_64)** | [suiji-1.7.6-linux-x86_64.AppImage](https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-linux-x86_64.AppImage) / [suiji-1.7.6-linux-amd64.deb](https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-linux-amd64.deb) | 通用免安装与 Ubuntu / Debian 安装包 |
+| **Android 8.0+** | [suiji-1.7.6-android.apk](https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-android.apk) | 手机与平板原生安装包（内置拍照文档扫描） |
+| **iOS / iPadOS 14+** | [suiji-1.7.6-ios-unsigned.ipa](https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-ios-unsigned.ipa) | 未签名包，支持侧载安装 |
+| **浏览器 / 离线 PWA** | [suiji-1.7.6-pwa-offline.zip](https://github.com/jiuyue-al/suiji/releases/download/v1.7.6/suiji-1.7.6-pwa-offline.zip) | 静态托管，支持添加到主屏幕离线使用 |
 
 <details>
 <summary>平台首次安装提示（macOS / Linux / iOS）</summary>
@@ -112,10 +112,11 @@
 </details>
 
 <details>
-<summary>查看历史版本演进（v1.3.0 ～ v1.7.5）</summary>
+<summary>查看历史版本演进（v1.3.0 ～ v1.7.6）</summary>
 
 | 版本 | 日期 | 主要更新 |
 | :--- | :--- | :--- |
+| **v1.7.6** | 2026-12-19 | 官方直连、多线路回退和分段续传 |
 | **v1.7.5** | 2026-12-18 | 手机首页、手势、设置与编辑快捷栏重构，新增相册识字并优化导图和选餐；电脑视频兼容下载与更新提速，补齐手机本地备份、安卓 WebDAV 与 Pro 授权恢复 |
 | **v1.7.2** | 2026-12-12 | 本地知识库扫描、安卓离线 OCR 与应用内更新 |
 | **v1.7.0** | 2026-12-10 | 局域网加密 P2P 双端同步、应用内双轨一键更新、流式语音与多语言跟随、参考板底部创作坞与 `.docx` 图文混排、独立 4 档亮白毛玻璃右键风格、看板极简短彩条与自研日历 |
