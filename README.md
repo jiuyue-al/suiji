@@ -46,24 +46,24 @@
 ## 界面一览
 
 <p align="center">
-  <img src="docs/screenshots/hero-showcase.png" width="100%" alt="随记桌面端与移动端跨端一览" />
+  <img src="docs/screenshots/hero-showcase.png" width="100%" alt="随记 v1.7.5 桌面端与移动端跨端实机界面" />
 </p>
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/card-outline-mindmap.png" alt="大纲笔记与思维导图" width="100%" />
+      <img src="docs/screenshots/card-outline-mindmap.png" alt="随记 v1.7.5 大纲笔记与思维导图实时分屏" width="100%" />
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/card-refboard.png" alt="自由参考板" width="100%" />
+      <img src="docs/screenshots/card-refboard.png" alt="随记 v1.7.5 自由参考板" width="100%" />
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/card-kanban-sticky.png" alt="项目看板与无限便利贴" width="100%" />
+      <img src="docs/screenshots/card-kanban-sticky.png" alt="随记 v1.7.5 项目看板与便利贴" width="100%" />
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/card-ai-dark.png" alt="随记星芒 AI 与护眼深色" width="100%" />
+      <img src="docs/screenshots/card-ai.png" alt="随记 v1.7.5 随记星芒 AI" width="100%" />
     </td>
   </tr>
 </table>
@@ -116,7 +116,7 @@
 
 | 版本 | 日期 | 主要更新 |
 | :--- | :--- | :--- |
-| **v1.7.5** | 2026-12-18 | 手机输入快捷栏、手机本地备份、安卓 WebDAV 与 Pro 授权恢复修复、电脑备份错误提示 |
+| **v1.7.5** | 2026-12-18 | 手机首页、手势、设置与编辑快捷栏重构，新增相册识字并优化导图和选餐；电脑视频兼容下载与更新提速，补齐手机本地备份、安卓 WebDAV 与 Pro 授权恢复 |
 | **v1.7.2** | 2026-12-12 | 本地知识库扫描、安卓离线 OCR 与应用内更新 |
 | **v1.7.0** | 2026-12-10 | 局域网加密 P2P 双端同步、应用内双轨一键更新、流式语音与多语言跟随、参考板底部创作坞与 `.docx` 图文混排、独立 4 档亮白毛玻璃右键风格、看板极简短彩条与自研日历 |
 | **v1.6.8** | 2026-12-02 | AI 本地路径只读探查与外部笔记库整理导入、全站四语言（简/繁/英/中英）与副窗同步、便利贴分享卡预览、浮动速记窗自动落盘、密码管理与待办提醒 |
