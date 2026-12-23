@@ -1,141 +1,141 @@
 {
-  "version": "1.8.0",
-  "tag": "v1.8.0",
-  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.0",
+  "version": "1.8.1",
+  "tag": "v1.8.1",
+  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.1",
   "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
   "feedbackEndpoint": "https://feedback.suijiapp.cn",
-  "notes": "## v1.8.0 · 账号体系、设计海报与双端跟手升级\n\n- **随记账号与权益随行**：支持注册登录、自定义昵称与裁剪头像，集中管理 Pro 授权、星芒 AI 订阅与最多 3 台登录设备；老用户可通过原激活码或证书找回并绑定既有 Pro 权益，原离线许可证方式继续保留。\n- **设计工作室与星芒 AI 海报**：自由画板新增 12 套设计排版模板并支持双向切换；星芒 AI 接入晚安插画、山海插画、摄影杂志、活动招贴 4 种可编辑海报构图，可关联大纲成图并导出 2 倍高清 PNG。\n- **双端统一跟手滑块与手机轻玻璃升级**：电脑 78 处分段与分类栏、手机顶栏/底栏与常用切换全面接入统一滑块；手机端优化切页与下拉刷新流畅度，新增「我的空间」滚动统计数字、大纲弯折引导线、导图单选快捷新建与两层渐进新建面板。\n- **换机迁移与多图反馈**：换机迁移首屏直接选文档，电脑与安卓支持局域网 Wi-Fi 断点续传；问题反馈支持附带最多 10 张图片与离线补发。\n- **稳定性修复**：修复桌面唱片架切页返回空白、高分屏切页或关闭设置后画面发糊、主题滑块过渡丢失、手机编辑便签跳动与惯性滚动吞点击。\n\n### 下载文件\n\n- suiji-1.8.0-windows-setup.exe\n- suiji-1.8.0-windows-portable.exe\n- suiji-1.8.0-macos-arm64.dmg\n- suiji-1.8.0-macos-x64.dmg\n- suiji-1.8.0-linux-x86_64.AppImage\n- suiji-1.8.0-linux-amd64.deb\n- suiji-1.8.0-android.apk\n- suiji-1.8.0-ios-unsigned.ipa（未签名，需自行签名）\n- suiji-1.8.0-pwa-offline.zip\n",
-  "publishedAt": "2026-12-22T16:14:34Z",
+  "notes": "- 手机和平板合计可登录 2 台，电脑可同时登录 2 台。原有激活码的 Pro 授权数量保持不变。\n- 密码库可设置独立主密码，切到后台 30 秒后自动锁定。支持生物识别的 Android 设备可选用指纹解锁。\n- Android 支持将长图保存到相册，导出文档和随记包时可选择保存位置或通过系统分享。\n- 修复手机顶部分类裁切、平板状态栏重叠和长按分段按钮后选项跳回。优化分类展开、换机迁移和长列表滚动。\n- 改进坚果云 WebDAV 首次恢复和更新下载重试。在更新按钮旁新增「官网下载」，可直接选择安装包。",
+  "publishedAt": "2026-12-23T05:23:50Z",
   "assets": [
     {
-      "name": "suiji-1.8.0-windows-setup.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-windows-setup.exe",
-      "size": 221380066,
-      "sha256": "218e4d166b5dab21115e5da5bdfbb2e60a3bfecfb76def399c22e9c5a71030e5"
+      "name": "suiji-1.8.1-windows-setup.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-windows-setup.exe",
+      "size": 221378754,
+      "sha256": "a27c0518e46f572d36bf1ed032f2ad5113f4c8eda407ba69a756893da529c4a9"
     },
     {
-      "name": "suiji-1.8.0-windows-portable.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-windows-portable.exe",
-      "size": 172099281,
-      "sha256": "3e2806335b8036b5b8c07f7e55c5ef6ab5cd0791af1c052161fc4ef4e3dc3e55"
+      "name": "suiji-1.8.1-windows-portable.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-windows-portable.exe",
+      "size": 172100354,
+      "sha256": "aa13851aebf1885ad39af4d04911b321efd41e4cdc49dcfe3138e1a93edb2f43"
     },
     {
-      "name": "suiji-1.8.0-macos-arm64.dmg",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-macos-arm64.dmg",
-      "size": 258191361,
-      "sha256": "7f3dbec72224f1269875e80619315ef8488e35cea066a3e1a9d3fe8c4e1d96c8"
+      "name": "suiji-1.8.1-macos-arm64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-macos-arm64.dmg",
+      "size": 258211765,
+      "sha256": "1d63dbc4d27b1818c953870cd4a32f6b9227720fed295dd297fe1bde1d369cfb"
     },
     {
-      "name": "suiji-1.8.0-macos-x64.dmg",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-macos-x64.dmg",
-      "size": 263242190,
-      "sha256": "d9b9dcb75aa6598920e9b98187b5aaf32fa521a8316365a7468cabb761bdc28b"
+      "name": "suiji-1.8.1-macos-x64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-macos-x64.dmg",
+      "size": 263263662,
+      "sha256": "cc6f6e1a2e4b43bf09855a34161e346e917c667381470b14ee609f5a2afd4011"
     },
     {
-      "name": "suiji-1.8.0-linux-x86_64.AppImage",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-linux-x86_64.AppImage",
-      "size": 271757841,
-      "sha256": "c932978a8da91ad791a07960e6cb1b7a02439486a1a3bb8d8af5532b93c9c9dc"
+      "name": "suiji-1.8.1-linux-x86_64.AppImage",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-linux-x86_64.AppImage",
+      "size": 271761988,
+      "sha256": "b28b60ca3c6b20facf5eb3d7a1baf258fb07da9a0fd7e1fcc4db8414646030e1"
     },
     {
-      "name": "suiji-1.8.0-linux-amd64.deb",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-linux-amd64.deb",
-      "size": 218201052,
-      "sha256": "369d7bdc858164dc56d59e74b800b3b7889fe1762b566a37081d8960272db316"
+      "name": "suiji-1.8.1-linux-amd64.deb",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-linux-amd64.deb",
+      "size": 218206924,
+      "sha256": "608e4f04f7c1f78ac8236679ec620bcd628d2a442b4741a98f7637d4ff441c65"
     },
     {
-      "name": "suiji-1.8.0-android.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-android.apk",
-      "size": 40721276,
-      "sha256": "5b4d35ee9c417ee8bf5645561b6c184ab2d010056130c93ad9e1869553bbd6f3"
+      "name": "suiji-1.8.1-android.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-android.apk",
+      "size": 40732750,
+      "sha256": "9c4f380717c948d13a0ade3095120728024fec6d6ef58b8e50165aeddcdeba73"
     },
     {
-      "name": "suiji-1.8.0-ios-unsigned.ipa",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-ios-unsigned.ipa",
-      "size": 17936079,
-      "sha256": "30ba176061204b175518c0657d1f6f9d3d10f20f5f3dca88292259de3354b549"
+      "name": "suiji-1.8.1-ios-unsigned.ipa",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-ios-unsigned.ipa",
+      "size": 17940681,
+      "sha256": "d3d6414b14cc0e09841e02f3bc74f680e11073c6af9aa4f16f4d30493bfa924a"
     },
     {
-      "name": "suiji-1.8.0-pwa-offline.zip",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-pwa-offline.zip",
-      "size": 27297911,
-      "sha256": "8e4436cf5d30876204253d2f7b3416eff4995fee77214e698788a3680296ece4"
+      "name": "suiji-1.8.1-pwa-offline.zip",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-pwa-offline.zip",
+      "size": 27302518,
+      "sha256": "9a47ff9ce55c58fd6238d0f720f9f1237322d7c657773e04252f5cea089150b0"
     }
   ],
   "channels": {
     "desktop": {
-      "version": "1.8.0",
-      "tag": "v1.8.0",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.0",
+      "version": "1.8.1",
+      "tag": "v1.8.1",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.1",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "## v1.8.0 · 账号体系、设计海报与双端跟手升级\n\n- **随记账号与权益随行**：支持注册登录、自定义昵称与裁剪头像，集中管理 Pro 授权、星芒 AI 订阅与最多 3 台登录设备；老用户可通过原激活码或证书找回并绑定既有 Pro 权益，原离线许可证方式继续保留。\n- **设计工作室与星芒 AI 海报**：自由画板新增 12 套设计排版模板并支持双向切换；星芒 AI 接入晚安插画、山海插画、摄影杂志、活动招贴 4 种可编辑海报构图，可关联大纲成图并导出 2 倍高清 PNG。\n- **双端统一跟手滑块与手机轻玻璃升级**：电脑 78 处分段与分类栏、手机顶栏/底栏与常用切换全面接入统一滑块；手机端优化切页与下拉刷新流畅度，新增「我的空间」滚动统计数字、大纲弯折引导线、导图单选快捷新建与两层渐进新建面板。\n- **换机迁移与多图反馈**：换机迁移首屏直接选文档，电脑与安卓支持局域网 Wi-Fi 断点续传；问题反馈支持附带最多 10 张图片与离线补发。\n- **稳定性修复**：修复桌面唱片架切页返回空白、高分屏切页或关闭设置后画面发糊、主题滑块过渡丢失、手机编辑便签跳动与惯性滚动吞点击。\n\n### 下载文件\n\n- suiji-1.8.0-windows-setup.exe\n- suiji-1.8.0-windows-portable.exe\n- suiji-1.8.0-macos-arm64.dmg\n- suiji-1.8.0-macos-x64.dmg\n- suiji-1.8.0-linux-x86_64.AppImage\n- suiji-1.8.0-linux-amd64.deb\n- suiji-1.8.0-android.apk\n- suiji-1.8.0-ios-unsigned.ipa（未签名，需自行签名）\n- suiji-1.8.0-pwa-offline.zip\n",
-      "publishedAt": "2026-12-22T16:14:34Z",
+      "notes": "- 手机和平板合计可登录 2 台，电脑可同时登录 2 台。原有激活码的 Pro 授权数量保持不变。\n- 密码库可设置独立主密码，切到后台 30 秒后自动锁定。支持生物识别的 Android 设备可选用指纹解锁。\n- Android 支持将长图保存到相册，导出文档和随记包时可选择保存位置或通过系统分享。\n- 修复手机顶部分类裁切、平板状态栏重叠和长按分段按钮后选项跳回。优化分类展开、换机迁移和长列表滚动。\n- 改进坚果云 WebDAV 首次恢复和更新下载重试。在更新按钮旁新增「官网下载」，可直接选择安装包。",
+      "publishedAt": "2026-12-23T05:23:50Z",
       "assets": [
         {
-          "name": "suiji-1.8.0-windows-setup.exe",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-windows-setup.exe",
-          "size": 221380066,
-          "sha256": "218e4d166b5dab21115e5da5bdfbb2e60a3bfecfb76def399c22e9c5a71030e5"
+          "name": "suiji-1.8.1-windows-setup.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-windows-setup.exe",
+          "size": 221378754,
+          "sha256": "a27c0518e46f572d36bf1ed032f2ad5113f4c8eda407ba69a756893da529c4a9"
         },
         {
-          "name": "suiji-1.8.0-windows-portable.exe",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-windows-portable.exe",
-          "size": 172099281,
-          "sha256": "3e2806335b8036b5b8c07f7e55c5ef6ab5cd0791af1c052161fc4ef4e3dc3e55"
+          "name": "suiji-1.8.1-windows-portable.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-windows-portable.exe",
+          "size": 172100354,
+          "sha256": "aa13851aebf1885ad39af4d04911b321efd41e4cdc49dcfe3138e1a93edb2f43"
         },
         {
-          "name": "suiji-1.8.0-macos-arm64.dmg",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-macos-arm64.dmg",
-          "size": 258191361,
-          "sha256": "7f3dbec72224f1269875e80619315ef8488e35cea066a3e1a9d3fe8c4e1d96c8"
+          "name": "suiji-1.8.1-macos-arm64.dmg",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-macos-arm64.dmg",
+          "size": 258211765,
+          "sha256": "1d63dbc4d27b1818c953870cd4a32f6b9227720fed295dd297fe1bde1d369cfb"
         },
         {
-          "name": "suiji-1.8.0-macos-x64.dmg",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-macos-x64.dmg",
-          "size": 263242190,
-          "sha256": "d9b9dcb75aa6598920e9b98187b5aaf32fa521a8316365a7468cabb761bdc28b"
+          "name": "suiji-1.8.1-macos-x64.dmg",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-macos-x64.dmg",
+          "size": 263263662,
+          "sha256": "cc6f6e1a2e4b43bf09855a34161e346e917c667381470b14ee609f5a2afd4011"
         },
         {
-          "name": "suiji-1.8.0-linux-x86_64.AppImage",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-linux-x86_64.AppImage",
-          "size": 271757841,
-          "sha256": "c932978a8da91ad791a07960e6cb1b7a02439486a1a3bb8d8af5532b93c9c9dc"
+          "name": "suiji-1.8.1-linux-x86_64.AppImage",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-linux-x86_64.AppImage",
+          "size": 271761988,
+          "sha256": "b28b60ca3c6b20facf5eb3d7a1baf258fb07da9a0fd7e1fcc4db8414646030e1"
         },
         {
-          "name": "suiji-1.8.0-linux-amd64.deb",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-linux-amd64.deb",
-          "size": 218201052,
-          "sha256": "369d7bdc858164dc56d59e74b800b3b7889fe1762b566a37081d8960272db316"
+          "name": "suiji-1.8.1-linux-amd64.deb",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-linux-amd64.deb",
+          "size": 218206924,
+          "sha256": "608e4f04f7c1f78ac8236679ec620bcd628d2a442b4741a98f7637d4ff441c65"
         }
       ]
     },
     "mobile": {
-      "version": "1.8.0",
-      "tag": "v1.8.0",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.0",
+      "version": "1.8.1",
+      "tag": "v1.8.1",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.1",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "## v1.8.0 · 账号体系、设计海报与双端跟手升级\n\n- **随记账号与权益随行**：支持注册登录、自定义昵称与裁剪头像，集中管理 Pro 授权、星芒 AI 订阅与最多 3 台登录设备；老用户可通过原激活码或证书找回并绑定既有 Pro 权益，原离线许可证方式继续保留。\n- **设计工作室与星芒 AI 海报**：自由画板新增 12 套设计排版模板并支持双向切换；星芒 AI 接入晚安插画、山海插画、摄影杂志、活动招贴 4 种可编辑海报构图，可关联大纲成图并导出 2 倍高清 PNG。\n- **双端统一跟手滑块与手机轻玻璃升级**：电脑 78 处分段与分类栏、手机顶栏/底栏与常用切换全面接入统一滑块；手机端优化切页与下拉刷新流畅度，新增「我的空间」滚动统计数字、大纲弯折引导线、导图单选快捷新建与两层渐进新建面板。\n- **换机迁移与多图反馈**：换机迁移首屏直接选文档，电脑与安卓支持局域网 Wi-Fi 断点续传；问题反馈支持附带最多 10 张图片与离线补发。\n- **稳定性修复**：修复桌面唱片架切页返回空白、高分屏切页或关闭设置后画面发糊、主题滑块过渡丢失、手机编辑便签跳动与惯性滚动吞点击。\n\n### 下载文件\n\n- suiji-1.8.0-windows-setup.exe\n- suiji-1.8.0-windows-portable.exe\n- suiji-1.8.0-macos-arm64.dmg\n- suiji-1.8.0-macos-x64.dmg\n- suiji-1.8.0-linux-x86_64.AppImage\n- suiji-1.8.0-linux-amd64.deb\n- suiji-1.8.0-android.apk\n- suiji-1.8.0-ios-unsigned.ipa（未签名，需自行签名）\n- suiji-1.8.0-pwa-offline.zip\n",
-      "publishedAt": "2026-12-22T16:14:34Z",
+      "notes": "- 手机和平板合计可登录 2 台，电脑可同时登录 2 台。原有激活码的 Pro 授权数量保持不变。\n- 密码库可设置独立主密码，切到后台 30 秒后自动锁定。支持生物识别的 Android 设备可选用指纹解锁。\n- Android 支持将长图保存到相册，导出文档和随记包时可选择保存位置或通过系统分享。\n- 修复手机顶部分类裁切、平板状态栏重叠和长按分段按钮后选项跳回。优化分类展开、换机迁移和长列表滚动。\n- 改进坚果云 WebDAV 首次恢复和更新下载重试。在更新按钮旁新增「官网下载」，可直接选择安装包。",
+      "publishedAt": "2026-12-23T05:23:50Z",
       "assets": [
         {
-          "name": "suiji-1.8.0-android.apk",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-android.apk",
-          "size": 40721276,
-          "sha256": "5b4d35ee9c417ee8bf5645561b6c184ab2d010056130c93ad9e1869553bbd6f3"
+          "name": "suiji-1.8.1-android.apk",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-android.apk",
+          "size": 40732750,
+          "sha256": "9c4f380717c948d13a0ade3095120728024fec6d6ef58b8e50165aeddcdeba73"
         },
         {
-          "name": "suiji-1.8.0-ios-unsigned.ipa",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-ios-unsigned.ipa",
-          "size": 17936079,
-          "sha256": "30ba176061204b175518c0657d1f6f9d3d10f20f5f3dca88292259de3354b549"
+          "name": "suiji-1.8.1-ios-unsigned.ipa",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-ios-unsigned.ipa",
+          "size": 17940681,
+          "sha256": "d3d6414b14cc0e09841e02f3bc74f680e11073c6af9aa4f16f4d30493bfa924a"
         },
         {
-          "name": "suiji-1.8.0-pwa-offline.zip",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.0/suiji-1.8.0-pwa-offline.zip",
-          "size": 27297911,
-          "sha256": "8e4436cf5d30876204253d2f7b3416eff4995fee77214e698788a3680296ece4"
+          "name": "suiji-1.8.1-pwa-offline.zip",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.1/suiji-1.8.1-pwa-offline.zip",
+          "size": 27302518,
+          "sha256": "9a47ff9ce55c58fd6238d0f720f9f1237322d7c657773e04252f5cea089150b0"
         }
       ]
     }
