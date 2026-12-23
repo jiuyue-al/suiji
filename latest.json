@@ -44,10 +44,10 @@
       "sha256": "1e996167db1974edb28e82a24aa48a148bf5962deeddc7dfa028392d24e60bd8"
     },
     {
-      "name": "suiji-1.8.6-android.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.6-mobile/suiji-1.8.6-android.apk",
-      "size": 40760177,
-      "sha256": "d62ac074beafdd5115af55ab2f9c5685f7c81a79a6b937d5ac1fa878449c8e7a"
+      "name": "suiji-1.8.7-android.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.7-mobile/suiji-1.8.7-android.apk",
+      "size": 40751729,
+      "sha256": "0d53d44b00a0e2683a92a9197dbea8008bc876819fda6a4fcac038bbd09b7859"
     },
     {
       "name": "suiji-1.8.6-ios-unsigned.ipa",
@@ -111,19 +111,19 @@
       ]
     },
     "mobile": {
-      "version": "1.8.6",
-      "tag": "v1.8.6-mobile",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.6-mobile",
+      "version": "1.8.7",
+      "tag": "v1.8.7-mobile",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.7-mobile",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "- 修复手机端点击右上角菜单时的动画卡顿与底层内容透出，改为纯 GPU 合成过渡与纯白瓷实底。\n- 修复折叠态分类标签栏与右上角菜单重叠遮挡的问题，精简重复的「展开标签」入口。\n- 修复手机端网格视图下文件夹卡片外圈出现灰黑边框线的问题，与文档卡片统一为无边框白瓷样式。",
-      "publishedAt": "2026-12-23T10:49:01Z",
+      "notes": "- 修复荣耀及部分旧版系统 WebView（Chromium < 116）因不支持 AbortSignal.any / AbortSignal.timeout 导致「我的账号 → 星芒 AI」报错「无法连接星芒服务，请重试」的问题。\n- 公告中心支持同步远端隐藏清单，后台撤回或隐藏的公告可实时在客户端生效。",
+      "publishedAt": "2026-12-23T13:55:00Z",
       "assets": [
         {
-          "name": "suiji-1.8.6-android.apk",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.6-mobile/suiji-1.8.6-android.apk",
-          "size": 40760177,
-          "sha256": "d62ac074beafdd5115af55ab2f9c5685f7c81a79a6b937d5ac1fa878449c8e7a"
+          "name": "suiji-1.8.7-android.apk",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.7-mobile/suiji-1.8.7-android.apk",
+          "size": 40751729,
+          "sha256": "0d53d44b00a0e2683a92a9197dbea8008bc876819fda6a4fcac038bbd09b7859"
         },
         {
           "name": "suiji-1.8.6-ios-unsigned.ipa",
