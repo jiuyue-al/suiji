@@ -44,22 +44,22 @@
       "sha256": "1e996167db1974edb28e82a24aa48a148bf5962deeddc7dfa028392d24e60bd8"
     },
     {
-      "name": "suiji-1.8.4-android.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-android.apk",
-      "size": 40745818,
-      "sha256": "f9e3e452d383b676e462a2c13209795f75a11dc92dae178cf29795d9ee704ceb"
+      "name": "suiji-1.8.5-android.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.5-mobile/suiji-1.8.5-android.apk",
+      "size": 40760928,
+      "sha256": "4a6b6ebbe6ac910b68057535653a0ff0a0abd8a3428fa53da6977d2f1d740495"
     },
     {
-      "name": "suiji-1.8.4-ios-unsigned.ipa",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-ios-unsigned.ipa",
-      "size": 17952655,
-      "sha256": "6719efdc383db8c8f6d06d8a39b39175d694a2315809251a3fe4ebb5b50a6605"
+      "name": "suiji-1.8.5-ios-unsigned.ipa",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.5-mobile/suiji-1.8.5-ios-unsigned.ipa",
+      "size": 17963699,
+      "sha256": "f4d2676c7204aa7d7810bc472aa8c6f288b306ddd5dfe5f92b9ab214202d4b37"
     },
     {
-      "name": "suiji-1.8.4-pwa-offline.zip",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-pwa-offline.zip",
-      "size": 27314449,
-      "sha256": "55560e03db306e431b179af98cd71767fc45f4204338d22d0b13bf79cea55ae6"
+      "name": "suiji-1.8.5-pwa-offline.zip",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.5-mobile/suiji-1.8.5-pwa-offline.zip",
+      "size": 27325444,
+      "sha256": "2215009ef8c167d11480dd36e162f3cd618d26ed2a8a7774a80a2760f7bc78f1"
     }
   ],
   "channels": {
@@ -111,31 +111,31 @@
       ]
     },
     "mobile": {
-      "version": "1.8.4",
-      "tag": "v1.8.4",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.4",
+      "version": "1.8.5",
+      "tag": "v1.8.5-mobile",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.5-mobile",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "- 手机读取不到设备码时也可以登录。已绑定的 Pro 随账号恢复，保留两台电脑和两台移动设备的登录上限。\n- 手机打字时保留上文，光标与键盘工具栏之间留出约两行。\n- 分享时可直接选高清图片、Word 或 PDF，长图新增随记图标。\n- 附近餐厅支持选择高德、美团或大众点评搜索，也可让 AI 从地图返回的门店里挑选。",
-      "publishedAt": "2026-12-23T09:12:51Z",
+      "notes": "- 安卓端把抖音、小红书、B 站公开视频分享文字或微信公众号文章链接发给星芒 AI，在聊天里看摘要，按需存为文档。视频会标注抽样画面、字幕或转写等实际依据，受限或失效链接可能无法读取。\n- 优化部分安卓设备读取设备码失败时的登录和重试，保留已有授权绑定。\n- 手机侧栏常用入口调整为待办、星芒 AI、密码和工具箱。优化长列表横滑，修复滚动时底栏玻璃效果闪烁。\n- 安卓应用更新支持恢复下载，回到应用后可继续已验证的进度。",
+      "publishedAt": "2026-12-23T09:47:32Z",
       "assets": [
         {
-          "name": "suiji-1.8.4-android.apk",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-android.apk",
-          "size": 40745818,
-          "sha256": "f9e3e452d383b676e462a2c13209795f75a11dc92dae178cf29795d9ee704ceb"
+          "name": "suiji-1.8.5-android.apk",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.5-mobile/suiji-1.8.5-android.apk",
+          "size": 40760928,
+          "sha256": "4a6b6ebbe6ac910b68057535653a0ff0a0abd8a3428fa53da6977d2f1d740495"
         },
         {
-          "name": "suiji-1.8.4-ios-unsigned.ipa",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-ios-unsigned.ipa",
-          "size": 17952655,
-          "sha256": "6719efdc383db8c8f6d06d8a39b39175d694a2315809251a3fe4ebb5b50a6605"
+          "name": "suiji-1.8.5-ios-unsigned.ipa",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.5-mobile/suiji-1.8.5-ios-unsigned.ipa",
+          "size": 17963699,
+          "sha256": "f4d2676c7204aa7d7810bc472aa8c6f288b306ddd5dfe5f92b9ab214202d4b37"
         },
         {
-          "name": "suiji-1.8.4-pwa-offline.zip",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-pwa-offline.zip",
-          "size": 27314449,
-          "sha256": "55560e03db306e431b179af98cd71767fc45f4204338d22d0b13bf79cea55ae6"
+          "name": "suiji-1.8.5-pwa-offline.zip",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.5-mobile/suiji-1.8.5-pwa-offline.zip",
+          "size": 27325444,
+          "sha256": "2215009ef8c167d11480dd36e162f3cd618d26ed2a8a7774a80a2760f7bc78f1"
         }
       ]
     }
