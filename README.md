@@ -82,7 +82,7 @@
 
 ---
 
-## 下载随记 v1.8.3
+## 下载随记 v1.8.4
 
 普通版和 Pro 共用安装包，激活后即可用 Pro 功能。安卓用户请保留原应用，直接覆盖安装。
 
@@ -90,14 +90,14 @@
 
 | 平台 | 文件 | 说明 |
 | :--- | :--- | :--- |
-| **Windows 10 / 11 (x64)** | [suiji-1.8.3-windows-setup.exe](https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-windows-setup.exe) | 标准安装版，支持覆盖升级与软件内一键更新 |
-| **Windows 10 / 11 (x64)** | [suiji-1.8.3-windows-portable.exe](https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-windows-portable.exe) | 免安装便携版，双击即用 |
-| **macOS (Apple Silicon M1–M4)** | [suiji-1.8.3-macos-arm64.dmg](https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-macos-arm64.dmg) | 苹果 M 芯片原生包 |
-| **macOS (Intel x64)** | [suiji-1.8.3-macos-x64.dmg](https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-macos-x64.dmg) | Intel 芯片机型 |
-| **Linux (x86_64)** | [suiji-1.8.3-linux-x86_64.AppImage](https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-linux-x86_64.AppImage) / [suiji-1.8.3-linux-amd64.deb](https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-linux-amd64.deb) | 通用免安装与 Ubuntu / Debian 安装包 |
-| **Android 8.0+** | [suiji-1.8.3-android.apk](https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-android.apk) | 手机与平板原生安装包（内置拍照文档扫描） |
-| **iOS / iPadOS 14+** | [suiji-1.8.3-ios-unsigned.ipa](https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-ios-unsigned.ipa) | 未签名包，支持侧载安装 |
-| **浏览器 / 离线 PWA** | [suiji-1.8.3-pwa-offline.zip](https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-pwa-offline.zip) | 静态托管，支持添加到主屏幕离线使用 |
+| **Windows 10 / 11 (x64)** | [suiji-1.8.4-windows-setup.exe](https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-windows-setup.exe) | 标准安装版，支持覆盖升级与软件内一键更新 |
+| **Windows 10 / 11 (x64)** | [suiji-1.8.4-windows-portable.exe](https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-windows-portable.exe) | 免安装便携版，双击即用 |
+| **macOS (Apple Silicon M1–M4)** | [suiji-1.8.4-macos-arm64.dmg](https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-macos-arm64.dmg) | 苹果 M 芯片原生包 |
+| **macOS (Intel x64)** | [suiji-1.8.4-macos-x64.dmg](https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-macos-x64.dmg) | Intel 芯片机型 |
+| **Linux (x86_64)** | [suiji-1.8.4-linux-x86_64.AppImage](https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-linux-x86_64.AppImage) / [suiji-1.8.4-linux-amd64.deb](https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-linux-amd64.deb) | 通用免安装与 Ubuntu / Debian 安装包 |
+| **Android 8.0+** | [suiji-1.8.4-android.apk](https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-android.apk) | 手机与平板原生安装包（内置拍照文档扫描） |
+| **iOS / iPadOS 14+** | [suiji-1.8.4-ios-unsigned.ipa](https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-ios-unsigned.ipa) | 未签名包，支持侧载安装 |
+| **浏览器 / 离线 PWA** | [suiji-1.8.4-pwa-offline.zip](https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-pwa-offline.zip) | 静态托管，支持添加到主屏幕离线使用 |
 
 <details>
 <summary>平台首次安装提示（macOS / Linux / iOS）</summary>
@@ -112,10 +112,11 @@
 </details>
 
 <details>
-<summary>查看历史版本演进（v1.3.0 ～ v1.8.3）</summary>
+<summary>查看历史版本演进（v1.3.0 ～ v1.8.4）</summary>
 
 | 版本 | 日期 | 主要更新 |
 | :--- | :--- | :--- |
+| **v1.8.4** | 2026-12-23 | 账号权益恢复与手机写作、分享和选餐优化 |
 | **v1.8.3** | 2026-12-23 | 昵称与头像保存优化、反馈页模块裁切修复 |
 | **v1.8.2** | 2026-12-23 | 登录前后均可查看和复制本机设备码 |
 | **v1.8.1** | 2026-12-23 | 手机与电脑分组登录、密码库防护、Android 相册与文档导出、官网下载入口 |

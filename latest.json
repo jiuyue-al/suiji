@@ -1,141 +1,141 @@
 {
-  "version": "1.8.3",
-  "tag": "v1.8.3",
-  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.3",
+  "version": "1.8.4",
+  "tag": "v1.8.4",
+  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.4",
   "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
   "feedbackEndpoint": "https://feedback.suijiapp.cn",
-  "notes": "- 只改昵称时，保存后直接显示新名字，减少等待。\n- 同时更换头像和昵称时，两项一起提交。若其中一项失败，重试时只提交未保存的修改。\n- 修复笔记同步期间资料保存按钮不可用，以及后台编辑冲突提示出现在账号页的问题。\n- 修复反馈页「涉及模块」首项被裁切的问题，窄窗口下模块选项自动换行。",
-  "publishedAt": "2026-12-23T07:14:08Z",
+  "notes": "- 手机读取不到设备码时也可以登录。已绑定的 Pro 随账号恢复，保留两台电脑和两台移动设备的登录上限。\n- 手机打字时保留上文，光标与键盘工具栏之间留出约两行。\n- 分享时可直接选高清图片、Word 或 PDF，长图新增随记图标。\n- 附近餐厅支持选择高德、美团或大众点评搜索，也可让 AI 从地图返回的门店里挑选。",
+  "publishedAt": "2026-12-23T09:12:51Z",
   "assets": [
     {
-      "name": "suiji-1.8.3-windows-setup.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-windows-setup.exe",
-      "size": 221382639,
-      "sha256": "978cff76adbb484291c2feab43f0f662a91755736c2f614263e5b0c72a762d51"
+      "name": "suiji-1.8.4-windows-setup.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-windows-setup.exe",
+      "size": 221386739,
+      "sha256": "83f30f5a8fc0c9a20b67a89b304da7e7c6617c0951c1a2532ee00f858865f5f0"
     },
     {
-      "name": "suiji-1.8.3-windows-portable.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-windows-portable.exe",
-      "size": 172112066,
-      "sha256": "c708b4755d8b13a29bc447eb618d0fc95282badc38d52796764b90341d8d05eb"
+      "name": "suiji-1.8.4-windows-portable.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-windows-portable.exe",
+      "size": 172111410,
+      "sha256": "0019916ad89863dd9301c3f628a822d7da67c84c996a011c41680a070bce876b"
     },
     {
-      "name": "suiji-1.8.3-macos-arm64.dmg",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-macos-arm64.dmg",
-      "size": 258217443,
-      "sha256": "d4f64d507f5ed9412a779b8cbb09b71f50f470a9db6b1959a6fbe26d9b09358c"
+      "name": "suiji-1.8.4-macos-arm64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-macos-arm64.dmg",
+      "size": 258207827,
+      "sha256": "f793b5cb390ce35e175564fe9be183238569637c184f45052a82438c7a806e6a"
     },
     {
-      "name": "suiji-1.8.3-macos-x64.dmg",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-macos-x64.dmg",
-      "size": 263273810,
-      "sha256": "74d4b97ea05053fa0a1f264ad81f4aa722ecd1f460d62a2c79c9f04fa54e672d"
+      "name": "suiji-1.8.4-macos-x64.dmg",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-macos-x64.dmg",
+      "size": 263282918,
+      "sha256": "b89c89d2dbb8bf3e5c697e5595827bfea25146dd0f14fd40c492257b7b623403"
     },
     {
-      "name": "suiji-1.8.3-linux-x86_64.AppImage",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-linux-x86_64.AppImage",
-      "size": 271770428,
-      "sha256": "ef4f756d9cd60b649fdb8da37363a6356eea011f5c5c7a5f361b7f0c83ae9ae5"
+      "name": "suiji-1.8.4-linux-x86_64.AppImage",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-linux-x86_64.AppImage",
+      "size": 271784798,
+      "sha256": "3e5122e62e2cd3d2a4f1b95907c9376c9d7b9f4bf46c3f1a1ce90a2ac8b6fc12"
     },
     {
-      "name": "suiji-1.8.3-linux-amd64.deb",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-linux-amd64.deb",
-      "size": 218209652,
-      "sha256": "d510f07d0e0bab177e114bfc090113803de3f4bb2bd1450a4a5b225997736d69"
+      "name": "suiji-1.8.4-linux-amd64.deb",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-linux-amd64.deb",
+      "size": 218221112,
+      "sha256": "1e996167db1974edb28e82a24aa48a148bf5962deeddc7dfa028392d24e60bd8"
     },
     {
-      "name": "suiji-1.8.3-android.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-android.apk",
-      "size": 40735641,
-      "sha256": "16967c891cc90ce3ec21b589d26ff777c818e13ef371aa1f1ba1cb93b6f67c4c"
+      "name": "suiji-1.8.4-android.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-android.apk",
+      "size": 40745818,
+      "sha256": "f9e3e452d383b676e462a2c13209795f75a11dc92dae178cf29795d9ee704ceb"
     },
     {
-      "name": "suiji-1.8.3-ios-unsigned.ipa",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-ios-unsigned.ipa",
-      "size": 17943543,
-      "sha256": "3adfd9c25c4eeca5b0f44aefcc2927fa6de7f214d8070757fe6b8db9ac64a2b6"
+      "name": "suiji-1.8.4-ios-unsigned.ipa",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-ios-unsigned.ipa",
+      "size": 17952655,
+      "sha256": "6719efdc383db8c8f6d06d8a39b39175d694a2315809251a3fe4ebb5b50a6605"
     },
     {
-      "name": "suiji-1.8.3-pwa-offline.zip",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-pwa-offline.zip",
-      "size": 27305382,
-      "sha256": "9fef7756b1f0682cc695e3e36cf78fb1e6794a79818a1c49e0d85b0ad251db5f"
+      "name": "suiji-1.8.4-pwa-offline.zip",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-pwa-offline.zip",
+      "size": 27314449,
+      "sha256": "55560e03db306e431b179af98cd71767fc45f4204338d22d0b13bf79cea55ae6"
     }
   ],
   "channels": {
     "desktop": {
-      "version": "1.8.3",
-      "tag": "v1.8.3",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.3",
+      "version": "1.8.4",
+      "tag": "v1.8.4",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.4",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "- 只改昵称时，保存后直接显示新名字，减少等待。\n- 同时更换头像和昵称时，两项一起提交。若其中一项失败，重试时只提交未保存的修改。\n- 修复笔记同步期间资料保存按钮不可用，以及后台编辑冲突提示出现在账号页的问题。\n- 修复反馈页「涉及模块」首项被裁切的问题，窄窗口下模块选项自动换行。",
-      "publishedAt": "2026-12-23T07:14:08Z",
+      "notes": "- 手机读取不到设备码时也可以登录。已绑定的 Pro 随账号恢复，保留两台电脑和两台移动设备的登录上限。\n- 手机打字时保留上文，光标与键盘工具栏之间留出约两行。\n- 分享时可直接选高清图片、Word 或 PDF，长图新增随记图标。\n- 附近餐厅支持选择高德、美团或大众点评搜索，也可让 AI 从地图返回的门店里挑选。",
+      "publishedAt": "2026-12-23T09:12:51Z",
       "assets": [
         {
-          "name": "suiji-1.8.3-windows-setup.exe",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-windows-setup.exe",
-          "size": 221382639,
-          "sha256": "978cff76adbb484291c2feab43f0f662a91755736c2f614263e5b0c72a762d51"
+          "name": "suiji-1.8.4-windows-setup.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-windows-setup.exe",
+          "size": 221386739,
+          "sha256": "83f30f5a8fc0c9a20b67a89b304da7e7c6617c0951c1a2532ee00f858865f5f0"
         },
         {
-          "name": "suiji-1.8.3-windows-portable.exe",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-windows-portable.exe",
-          "size": 172112066,
-          "sha256": "c708b4755d8b13a29bc447eb618d0fc95282badc38d52796764b90341d8d05eb"
+          "name": "suiji-1.8.4-windows-portable.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-windows-portable.exe",
+          "size": 172111410,
+          "sha256": "0019916ad89863dd9301c3f628a822d7da67c84c996a011c41680a070bce876b"
         },
         {
-          "name": "suiji-1.8.3-macos-arm64.dmg",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-macos-arm64.dmg",
-          "size": 258217443,
-          "sha256": "d4f64d507f5ed9412a779b8cbb09b71f50f470a9db6b1959a6fbe26d9b09358c"
+          "name": "suiji-1.8.4-macos-arm64.dmg",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-macos-arm64.dmg",
+          "size": 258207827,
+          "sha256": "f793b5cb390ce35e175564fe9be183238569637c184f45052a82438c7a806e6a"
         },
         {
-          "name": "suiji-1.8.3-macos-x64.dmg",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-macos-x64.dmg",
-          "size": 263273810,
-          "sha256": "74d4b97ea05053fa0a1f264ad81f4aa722ecd1f460d62a2c79c9f04fa54e672d"
+          "name": "suiji-1.8.4-macos-x64.dmg",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-macos-x64.dmg",
+          "size": 263282918,
+          "sha256": "b89c89d2dbb8bf3e5c697e5595827bfea25146dd0f14fd40c492257b7b623403"
         },
         {
-          "name": "suiji-1.8.3-linux-x86_64.AppImage",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-linux-x86_64.AppImage",
-          "size": 271770428,
-          "sha256": "ef4f756d9cd60b649fdb8da37363a6356eea011f5c5c7a5f361b7f0c83ae9ae5"
+          "name": "suiji-1.8.4-linux-x86_64.AppImage",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-linux-x86_64.AppImage",
+          "size": 271784798,
+          "sha256": "3e5122e62e2cd3d2a4f1b95907c9376c9d7b9f4bf46c3f1a1ce90a2ac8b6fc12"
         },
         {
-          "name": "suiji-1.8.3-linux-amd64.deb",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-linux-amd64.deb",
-          "size": 218209652,
-          "sha256": "d510f07d0e0bab177e114bfc090113803de3f4bb2bd1450a4a5b225997736d69"
+          "name": "suiji-1.8.4-linux-amd64.deb",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-linux-amd64.deb",
+          "size": 218221112,
+          "sha256": "1e996167db1974edb28e82a24aa48a148bf5962deeddc7dfa028392d24e60bd8"
         }
       ]
     },
     "mobile": {
-      "version": "1.8.3",
-      "tag": "v1.8.3",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.3",
+      "version": "1.8.4",
+      "tag": "v1.8.4",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.4",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "- 只改昵称时，保存后直接显示新名字，减少等待。\n- 同时更换头像和昵称时，两项一起提交。若其中一项失败，重试时只提交未保存的修改。\n- 修复笔记同步期间资料保存按钮不可用，以及后台编辑冲突提示出现在账号页的问题。\n- 修复反馈页「涉及模块」首项被裁切的问题，窄窗口下模块选项自动换行。",
-      "publishedAt": "2026-12-23T07:14:08Z",
+      "notes": "- 手机读取不到设备码时也可以登录。已绑定的 Pro 随账号恢复，保留两台电脑和两台移动设备的登录上限。\n- 手机打字时保留上文，光标与键盘工具栏之间留出约两行。\n- 分享时可直接选高清图片、Word 或 PDF，长图新增随记图标。\n- 附近餐厅支持选择高德、美团或大众点评搜索，也可让 AI 从地图返回的门店里挑选。",
+      "publishedAt": "2026-12-23T09:12:51Z",
       "assets": [
         {
-          "name": "suiji-1.8.3-android.apk",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-android.apk",
-          "size": 40735641,
-          "sha256": "16967c891cc90ce3ec21b589d26ff777c818e13ef371aa1f1ba1cb93b6f67c4c"
+          "name": "suiji-1.8.4-android.apk",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-android.apk",
+          "size": 40745818,
+          "sha256": "f9e3e452d383b676e462a2c13209795f75a11dc92dae178cf29795d9ee704ceb"
         },
         {
-          "name": "suiji-1.8.3-ios-unsigned.ipa",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-ios-unsigned.ipa",
-          "size": 17943543,
-          "sha256": "3adfd9c25c4eeca5b0f44aefcc2927fa6de7f214d8070757fe6b8db9ac64a2b6"
+          "name": "suiji-1.8.4-ios-unsigned.ipa",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-ios-unsigned.ipa",
+          "size": 17952655,
+          "sha256": "6719efdc383db8c8f6d06d8a39b39175d694a2315809251a3fe4ebb5b50a6605"
         },
         {
-          "name": "suiji-1.8.3-pwa-offline.zip",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.3/suiji-1.8.3-pwa-offline.zip",
-          "size": 27305382,
-          "sha256": "9fef7756b1f0682cc695e3e36cf78fb1e6794a79818a1c49e0d85b0ad251db5f"
+          "name": "suiji-1.8.4-pwa-offline.zip",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-pwa-offline.zip",
+          "size": 27314449,
+          "sha256": "55560e03db306e431b179af98cd71767fc45f4204338d22d0b13bf79cea55ae6"
         }
       ]
     }
