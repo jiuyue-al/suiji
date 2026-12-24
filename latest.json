@@ -1,23 +1,23 @@
 {
-  "version": "1.8.4",
-  "tag": "v1.8.4",
-  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.4",
+  "version": "1.8.9",
+  "tag": "v1.8.9",
+  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.9",
   "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
   "feedbackEndpoint": "https://feedback.suijiapp.cn",
-  "notes": "- 手机读取不到设备码时也可以登录。已绑定的 Pro 随账号恢复，保留两台电脑和两台移动设备的登录上限。\n- 手机打字时保留上文，光标与键盘工具栏之间留出约两行。\n- 分享时可直接选高清图片、Word 或 PDF，长图新增随记图标。\n- 附近餐厅支持选择高德、美团或大众点评搜索，也可让 AI 从地图返回的门店里挑选。",
-  "publishedAt": "2026-12-23T09:12:51Z",
+  "notes": "- 修复大图预览拖动图片位置后缩放围绕图片自身中心导致图片缩出视野的问题，改为围绕整个预览视口中心缩放（滚轮、按钮与快捷键统一生效）；同步修复移动端双指捏合缩放锚点。\n- 包含 v1.8.8 全部优化：「关于随记」新增官网直达入口，修复手机端天气/标签闪烁与误选文字，新增圣诞节问候公告。",
+  "publishedAt": "2026-12-24T13:36:00Z",
   "assets": [
     {
-      "name": "suiji-1.8.4-windows-setup.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-windows-setup.exe",
-      "size": 221386739,
-      "sha256": "83f30f5a8fc0c9a20b67a89b304da7e7c6617c0951c1a2532ee00f858865f5f0"
+      "name": "suiji-1.8.9-windows-setup.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.9/suiji-1.8.9-windows-setup.exe",
+      "size": 217108228,
+      "sha256": "032bae80a2ceda4fee2db8907e6a7a377b565de175dde0e27dd23e885c1ec6ad"
     },
     {
-      "name": "suiji-1.8.4-windows-portable.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-windows-portable.exe",
-      "size": 172111410,
-      "sha256": "0019916ad89863dd9301c3f628a822d7da67c84c996a011c41680a070bce876b"
+      "name": "suiji-1.8.9-windows-portable.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.9/suiji-1.8.9-windows-portable.exe",
+      "size": 166036460,
+      "sha256": "4dec71e1128aceced170aa4e23aa2e0ce4fcc8475a3eeeba8f9151d8a7b48796"
     },
     {
       "name": "suiji-1.8.4-macos-arm64.dmg",
@@ -44,10 +44,10 @@
       "sha256": "1e996167db1974edb28e82a24aa48a148bf5962deeddc7dfa028392d24e60bd8"
     },
     {
-      "name": "suiji-1.8.8-android.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.8-mobile/suiji-1.8.8-android.apk",
-      "size": 40759828,
-      "sha256": "fc6c4d7fe88e6b1e712a8a78c2c23bdcc5b7fd4695f76199ec18a8f536187354"
+      "name": "suiji-1.8.9-android.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.9/suiji-1.8.9-android.apk",
+      "size": 40763930,
+      "sha256": "87d6485d1e3a497d301f0e1e97c7ae03b837423a89f08309dc97da99aef13b31"
     },
     {
       "name": "suiji-1.8.6-ios-unsigned.ipa",
@@ -56,33 +56,33 @@
       "sha256": "f930dc9f9c07b6b2bc3f0a60cfac12e200234b063b15441385e453b005bc2039"
     },
     {
-      "name": "suiji-1.8.6-pwa-offline.zip",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.6-mobile/suiji-1.8.6-pwa-offline.zip",
-      "size": 27324734,
-      "sha256": "6cf6b59edce16077c2d3377367725fecdfce93d201d2112b6caf79ba6b86a506"
+      "name": "suiji-1.8.9-pwa-offline.zip",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.9/suiji-1.8.9-pwa-offline.zip",
+      "size": 17497149,
+      "sha256": "58bbb8da2861a44bf5f48dbb60bb49859eb59b0fa5ad7f195694adaf75fa46c2"
     }
   ],
   "channels": {
     "desktop": {
-      "version": "1.8.4",
-      "tag": "v1.8.4",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.4",
+      "version": "1.8.9",
+      "tag": "v1.8.9",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.9",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "- 手机读取不到设备码时也可以登录。已绑定的 Pro 随账号恢复，保留两台电脑和两台移动设备的登录上限。\n- 手机打字时保留上文，光标与键盘工具栏之间留出约两行。\n- 分享时可直接选高清图片、Word 或 PDF，长图新增随记图标。\n- 附近餐厅支持选择高德、美团或大众点评搜索，也可让 AI 从地图返回的门店里挑选。",
-      "publishedAt": "2026-12-23T09:12:51Z",
+      "notes": "- 修复大图预览拖动图片位置后缩放围绕图片自身中心导致图片缩出视野的问题，改为围绕整个预览视口中心缩放（滚轮、按钮与快捷键统一生效）；同步修复移动端双指捏合缩放锚点。\n- 包含 v1.8.8 全部优化：「关于随记」新增官网直达入口，修复手机端天气/标签闪烁与误选文字，新增圣诞节问候公告。",
+      "publishedAt": "2026-12-24T13:36:00Z",
       "assets": [
         {
-          "name": "suiji-1.8.4-windows-setup.exe",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-windows-setup.exe",
-          "size": 221386739,
-          "sha256": "83f30f5a8fc0c9a20b67a89b304da7e7c6617c0951c1a2532ee00f858865f5f0"
+          "name": "suiji-1.8.9-windows-setup.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.9/suiji-1.8.9-windows-setup.exe",
+          "size": 217108228,
+          "sha256": "032bae80a2ceda4fee2db8907e6a7a377b565de175dde0e27dd23e885c1ec6ad"
         },
         {
-          "name": "suiji-1.8.4-windows-portable.exe",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.4/suiji-1.8.4-windows-portable.exe",
-          "size": 172111410,
-          "sha256": "0019916ad89863dd9301c3f628a822d7da67c84c996a011c41680a070bce876b"
+          "name": "suiji-1.8.9-windows-portable.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.9/suiji-1.8.9-windows-portable.exe",
+          "size": 166036460,
+          "sha256": "4dec71e1128aceced170aa4e23aa2e0ce4fcc8475a3eeeba8f9151d8a7b48796"
         },
         {
           "name": "suiji-1.8.4-macos-arm64.dmg",
@@ -111,19 +111,19 @@
       ]
     },
     "mobile": {
-      "version": "1.8.8",
-      "tag": "v1.8.8-mobile",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.8-mobile",
+      "version": "1.8.9",
+      "tag": "v1.8.9",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.9",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "- 「关于随记」新增官方网站地址入口（https://suijiapp.cn），支持一键复制与浏览器直达。\n- 修复手机端点击天气时的闪烁与图标跳变问题。\n- 修复手机端切换分类标签时的双高亮闪烁与网格卡片裂图闪现，全局禁止非正文 UI 文字长按误选中复制（保留笔记编辑区与 AI 回复复制）。\n- 修复「我的空间」数字滚动时穿透「月度记录与使用情况」弹窗层级的问题。\n- 新增圣诞节节日问候公告。",
-      "publishedAt": "2026-12-24T12:32:00Z",
+      "notes": "- 修复大图预览拖动图片位置后缩放围绕图片自身中心导致图片缩出视野的问题，改为围绕整个预览视口中心缩放（滚轮、按钮与快捷键统一生效）；同步修复移动端双指捏合缩放锚点。\n- 包含 v1.8.8 全部优化：「关于随记」新增官网直达入口，修复手机端天气/标签闪烁与误选文字，新增圣诞节问候公告。",
+      "publishedAt": "2026-12-24T13:36:00Z",
       "assets": [
         {
-          "name": "suiji-1.8.8-android.apk",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.8-mobile/suiji-1.8.8-android.apk",
-          "size": 40759828,
-          "sha256": "fc6c4d7fe88e6b1e712a8a78c2c23bdcc5b7fd4695f76199ec18a8f536187354"
+          "name": "suiji-1.8.9-android.apk",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.9/suiji-1.8.9-android.apk",
+          "size": 40763930,
+          "sha256": "87d6485d1e3a497d301f0e1e97c7ae03b837423a89f08309dc97da99aef13b31"
         },
         {
           "name": "suiji-1.8.6-ios-unsigned.ipa",
@@ -132,10 +132,10 @@
           "sha256": "f930dc9f9c07b6b2bc3f0a60cfac12e200234b063b15441385e453b005bc2039"
         },
         {
-          "name": "suiji-1.8.6-pwa-offline.zip",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.6-mobile/suiji-1.8.6-pwa-offline.zip",
-          "size": 27324734,
-          "sha256": "6cf6b59edce16077c2d3377367725fecdfce93d201d2112b6caf79ba6b86a506"
+          "name": "suiji-1.8.9-pwa-offline.zip",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.9/suiji-1.8.9-pwa-offline.zip",
+          "size": 17497149,
+          "sha256": "58bbb8da2861a44bf5f48dbb60bb49859eb59b0fa5ad7f195694adaf75fa46c2"
         }
       ]
     }
