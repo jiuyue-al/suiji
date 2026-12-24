@@ -44,10 +44,10 @@
       "sha256": "1e996167db1974edb28e82a24aa48a148bf5962deeddc7dfa028392d24e60bd8"
     },
     {
-      "name": "suiji-1.8.7-android.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.7-mobile/suiji-1.8.7-android.apk",
-      "size": 40751729,
-      "sha256": "0d53d44b00a0e2683a92a9197dbea8008bc876819fda6a4fcac038bbd09b7859"
+      "name": "suiji-1.8.8-android.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.8-mobile/suiji-1.8.8-android.apk",
+      "size": 40759828,
+      "sha256": "fc6c4d7fe88e6b1e712a8a78c2c23bdcc5b7fd4695f76199ec18a8f536187354"
     },
     {
       "name": "suiji-1.8.6-ios-unsigned.ipa",
@@ -111,19 +111,19 @@
       ]
     },
     "mobile": {
-      "version": "1.8.7",
-      "tag": "v1.8.7-mobile",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.7-mobile",
+      "version": "1.8.8",
+      "tag": "v1.8.8-mobile",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.8-mobile",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "- 修复荣耀及部分旧版系统 WebView（Chromium < 116）因不支持 AbortSignal.any / AbortSignal.timeout 导致「我的账号 → 星芒 AI」报错「无法连接星芒服务，请重试」的问题。\n- 公告中心支持同步远端隐藏清单，后台撤回或隐藏的公告可实时在客户端生效。",
-      "publishedAt": "2026-12-23T13:55:00Z",
+      "notes": "- 「关于随记」新增官方网站地址入口（https://suijiapp.cn），支持一键复制与浏览器直达。\n- 修复手机端点击天气时的闪烁与图标跳变问题。\n- 修复手机端切换分类标签时的双高亮闪烁与网格卡片裂图闪现，全局禁止非正文 UI 文字长按误选中复制（保留笔记编辑区与 AI 回复复制）。\n- 修复「我的空间」数字滚动时穿透「月度记录与使用情况」弹窗层级的问题。\n- 新增圣诞节节日问候公告。",
+      "publishedAt": "2026-12-24T12:32:00Z",
       "assets": [
         {
-          "name": "suiji-1.8.7-android.apk",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.7-mobile/suiji-1.8.7-android.apk",
-          "size": 40751729,
-          "sha256": "0d53d44b00a0e2683a92a9197dbea8008bc876819fda6a4fcac038bbd09b7859"
+          "name": "suiji-1.8.8-android.apk",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.8-mobile/suiji-1.8.8-android.apk",
+          "size": 40759828,
+          "sha256": "fc6c4d7fe88e6b1e712a8a78c2c23bdcc5b7fd4695f76199ec18a8f536187354"
         },
         {
           "name": "suiji-1.8.6-ios-unsigned.ipa",
