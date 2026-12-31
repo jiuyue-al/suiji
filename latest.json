@@ -1,23 +1,23 @@
 {
-  "version": "1.8.10",
-  "tag": "v1.8.10",
-  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.10",
+  "version": "1.8.11",
+  "tag": "v1.8.11",
+  "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.11",
   "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
   "feedbackEndpoint": "https://feedback.suijiapp.cn",
-  "notes": "- 文档标题改为多行自动换行并自适应高度（电脑端与手机端统一生效），长标题不再被横向截断。\n- 分享生成的笔记长图卡片移除顶部分类标签胶囊，版面更简洁聚焦正文。",
-  "publishedAt": "2026-12-29T11:40:00Z",
+  "notes": "- 思维导图手机端默认完整换行展示长文本并放宽单行宽度，长段落自动左对齐，告别细长竖条。\n- 手机端大纲点击节点圆点直达一级菜单「删除」，底栏「更多」同步补齐删除当前主题（含二次确认与全局撤回）。\n- 修复网页剪藏及全站下拉框靠右展开时右侧溢出裁切的问题。\n- 优化 Android 应用内更新下载连接复用（Keep-Alive）与 R2 主线路探测，大幅改善应用内更新速度。\n- 手机端分享高清长图、Word（.docx）与 Markdown 导出补全节点图片嵌入；节点图片加载失败时改为轻量占位并支持移除。",
+  "publishedAt": "2026-12-31T08:15:00Z",
   "assets": [
     {
-      "name": "suiji-1.8.10-windows-setup.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.10/suiji-1.8.10-windows-setup.exe",
-      "size": 217126552,
-      "sha256": "83a157fe7887ad10629bdebacfd1fa9d51d15f320cb62c299c9b0e7d93c430c7"
+      "name": "suiji-1.8.11-windows-setup.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.11/suiji-1.8.11-windows-setup.exe",
+      "size": 217125209,
+      "sha256": "a9ef32ae3e906618b33abe37ba06e24d45dea3d5f7dc04c79e0fe004eb594962"
     },
     {
-      "name": "suiji-1.8.10-windows-portable.exe",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.10/suiji-1.8.10-windows-portable.exe",
-      "size": 166057502,
-      "sha256": "157aa98541bfcd3fb4d617adc40fe683bcd50a31017c0973041ea77438bb129b"
+      "name": "suiji-1.8.11-windows-portable.exe",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.11/suiji-1.8.11-windows-portable.exe",
+      "size": 166066454,
+      "sha256": "e18fd1c5899d21cd32a322a76ec0e4b10a2fe2e667cd99049a38e15bc7dd83cb"
     },
     {
       "name": "suiji-1.8.4-macos-arm64.dmg",
@@ -44,10 +44,10 @@
       "sha256": "1e996167db1974edb28e82a24aa48a148bf5962deeddc7dfa028392d24e60bd8"
     },
     {
-      "name": "suiji-1.8.10-android.apk",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.10/suiji-1.8.10-android.apk",
-      "size": 40780220,
-      "sha256": "b20fda8fa0155db89a5a35d7c2d0d6f2b3ad95bef71602ca24c2c9e045eab68b"
+      "name": "suiji-1.8.11-android.apk",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.11/suiji-1.8.11-android.apk",
+      "size": 50966064,
+      "sha256": "3d7988bbeefaf889ed79e4035ac67a2a47787cbef33707ab2acf9cbf1409d771"
     },
     {
       "name": "suiji-1.8.6-ios-unsigned.ipa",
@@ -56,33 +56,33 @@
       "sha256": "f930dc9f9c07b6b2bc3f0a60cfac12e200234b063b15441385e453b005bc2039"
     },
     {
-      "name": "suiji-1.8.10-pwa-offline.zip",
-      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.10/suiji-1.8.10-pwa-offline.zip",
-      "size": 17518704,
-      "sha256": "185eef1ef0d42eadd459eca60ad32af6ffa5c2ee551dcf0664270063848fe5ed"
+      "name": "suiji-1.8.11-pwa-offline.zip",
+      "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.11/suiji-1.8.11-pwa-offline.zip",
+      "size": 27381716,
+      "sha256": "c2ce2023d1d9ec3b948dbe813e1b25b490d5ef3d17a7c63e6e4c14649c42e730"
     }
   ],
   "channels": {
     "desktop": {
-      "version": "1.8.10",
-      "tag": "v1.8.10",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.10",
+      "version": "1.8.11",
+      "tag": "v1.8.11",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.11",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "- 文档标题改为多行自动换行并自适应高度（电脑端与手机端统一生效），长标题不再被横向截断。\n- 分享生成的笔记长图卡片移除顶部分类标签胶囊，版面更简洁聚焦正文。",
-      "publishedAt": "2026-12-29T11:40:00Z",
+      "notes": "- 思维导图手机端默认完整换行展示长文本并放宽单行宽度，长段落自动左对齐，告别细长竖条。\n- 手机端大纲点击节点圆点直达一级菜单「删除」，底栏「更多」同步补齐删除当前主题（含二次确认与全局撤回）。\n- 修复网页剪藏及全站下拉框靠右展开时右侧溢出裁切的问题。\n- 优化 Android 应用内更新下载连接复用（Keep-Alive）与 R2 主线路探测，大幅改善应用内更新速度。\n- 手机端分享高清长图、Word（.docx）与 Markdown 导出补全节点图片嵌入；节点图片加载失败时改为轻量占位并支持移除。",
+      "publishedAt": "2026-12-31T08:15:00Z",
       "assets": [
         {
-          "name": "suiji-1.8.10-windows-setup.exe",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.10/suiji-1.8.10-windows-setup.exe",
-          "size": 217126552,
-          "sha256": "83a157fe7887ad10629bdebacfd1fa9d51d15f320cb62c299c9b0e7d93c430c7"
+          "name": "suiji-1.8.11-windows-setup.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.11/suiji-1.8.11-windows-setup.exe",
+          "size": 217125209,
+          "sha256": "a9ef32ae3e906618b33abe37ba06e24d45dea3d5f7dc04c79e0fe004eb594962"
         },
         {
-          "name": "suiji-1.8.10-windows-portable.exe",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.10/suiji-1.8.10-windows-portable.exe",
-          "size": 166057502,
-          "sha256": "157aa98541bfcd3fb4d617adc40fe683bcd50a31017c0973041ea77438bb129b"
+          "name": "suiji-1.8.11-windows-portable.exe",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.11/suiji-1.8.11-windows-portable.exe",
+          "size": 166066454,
+          "sha256": "e18fd1c5899d21cd32a322a76ec0e4b10a2fe2e667cd99049a38e15bc7dd83cb"
         },
         {
           "name": "suiji-1.8.4-macos-arm64.dmg",
@@ -111,19 +111,19 @@
       ]
     },
     "mobile": {
-      "version": "1.8.10",
-      "tag": "v1.8.10",
-      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.10",
+      "version": "1.8.11",
+      "tag": "v1.8.11",
+      "pageUrl": "https://github.com/jiuyue-al/suiji/releases/tag/v1.8.11",
       "releasesUrl": "https://github.com/jiuyue-al/suiji/releases",
       "feedbackEndpoint": "https://feedback.suijiapp.cn",
-      "notes": "- 文档标题改为多行自动换行并自适应高度（电脑端与手机端统一生效），长标题不再被横向截断。\n- 分享生成的笔记长图卡片移除顶部分类标签胶囊，版面更简洁聚焦正文。",
-      "publishedAt": "2026-12-29T11:40:00Z",
+      "notes": "- 思维导图手机端默认完整换行展示长文本并放宽单行宽度，长段落自动左对齐，告别细长竖条。\n- 手机端大纲点击节点圆点直达一级菜单「删除」，底栏「更多」同步补齐删除当前主题（含二次确认与全局撤回）。\n- 修复网页剪藏及全站下拉框靠右展开时右侧溢出裁切的问题。\n- 优化 Android 应用内更新下载连接复用（Keep-Alive）与 R2 主线路探测，大幅改善应用内更新速度。\n- 手机端分享高清长图、Word（.docx）与 Markdown 导出补全节点图片嵌入；节点图片加载失败时改为轻量占位并支持移除。",
+      "publishedAt": "2026-12-31T08:15:00Z",
       "assets": [
         {
-          "name": "suiji-1.8.10-android.apk",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.10/suiji-1.8.10-android.apk",
-          "size": 40780220,
-          "sha256": "b20fda8fa0155db89a5a35d7c2d0d6f2b3ad95bef71602ca24c2c9e045eab68b"
+          "name": "suiji-1.8.11-android.apk",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.11/suiji-1.8.11-android.apk",
+          "size": 50966064,
+          "sha256": "3d7988bbeefaf889ed79e4035ac67a2a47787cbef33707ab2acf9cbf1409d771"
         },
         {
           "name": "suiji-1.8.6-ios-unsigned.ipa",
@@ -132,10 +132,10 @@
           "sha256": "f930dc9f9c07b6b2bc3f0a60cfac12e200234b063b15441385e453b005bc2039"
         },
         {
-          "name": "suiji-1.8.10-pwa-offline.zip",
-          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.10/suiji-1.8.10-pwa-offline.zip",
-          "size": 17518704,
-          "sha256": "185eef1ef0d42eadd459eca60ad32af6ffa5c2ee551dcf0664270063848fe5ed"
+          "name": "suiji-1.8.11-pwa-offline.zip",
+          "url": "https://github.com/jiuyue-al/suiji/releases/download/v1.8.11/suiji-1.8.11-pwa-offline.zip",
+          "size": 27381716,
+          "sha256": "c2ce2023d1d9ec3b948dbe813e1b25b490d5ef3d17a7c63e6e4c14649c42e730"
         }
       ]
     }
