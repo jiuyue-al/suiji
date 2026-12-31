@@ -1,13 +1,27 @@
 {
   "announcements": [
     {
+      "id": "ann-20270101-newyear",
+      "category": "announcement",
+      "platforms": [
+        "all"
+      ],
+      "publishedAt": "2027-01-01",
+      "pinned": true,
+      "title": "元旦快乐 · 2027 与你一起记下新篇章",
+      "summary": "新年钟声已响，祝每一位随记的朋友 2027 元旦快乐！愿新的一年所念皆顺遂，每一份灵光与计划都能落地生花。",
+      "body": "各位随记的朋友，2027 元旦快乐！\n\n告别旧岁，迎来崭新的一年。感谢大家过去一年里的每一次记录、反馈与偏爱，让随记陪你走过无数个思考、创作与生活的瞬间。\n\n新的一年，随记也会继续把大纲、思维导图与多端同步打磨得更顺手、更轻快。祝你 2027 平安喜乐、万事顺意，把想做的事一点点写进现实。",
+      "actionLabel": "访问随记官网",
+      "actionUrl": "https://suijiapp.cn"
+    },
+    {
       "id": "ann-20261224-christmas",
       "category": "announcement",
       "platforms": [
         "all"
       ],
       "publishedAt": "2026-12-24",
-      "pinned": true,
+      "pinned": false,
       "title": "圣诞快乐 · 感谢一路相伴",
       "summary": "平安夜与圣诞节到来，祝每一位使用随记的朋友圣诞快乐，愿你的每一份灵感与日常都被温柔安放。",
       "body": "各位随记的朋友，圣诞快乐！\n\n感谢这一年里大家的每一次使用、反馈和陪伴，让随记一点点变得更顺手、更安静也更有温度。\n\n无论今晚是在灯火里聚会，还是在书桌前写下明年的小计划，都祝你平安顺遂、所念皆安，灵感常在。",
@@ -43,5 +57,5 @@
       "actionUrl": "https://suijiapp.cn/download"
     }
   ],
-  "updatedAt": "2026-12-24"
+  "updatedAt": "2027-01-01"
 }
